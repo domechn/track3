@@ -23,7 +23,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Track3 uses Face ID to protect access to your portfolio when you enable it.</string>
+	<string>Track3 uses Face ID to protect access to your portfolio and to unlock sync when you enable it.</string>
 	<key>NSUserNotificationsUsageDescription</key>
 	<string>Track3 sends notifications for the portfolio alerts you enable.</string>
 	<key>UIFileSharingEnabled</key>

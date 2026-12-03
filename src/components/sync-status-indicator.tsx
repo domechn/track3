@@ -12,6 +12,7 @@ import { SyncDetails } from "@/components/sync-details";
 import { useTranslation } from "@/i18n";
 import { syncRuntime } from "@/middlelayers/sync/runtime";
 import { SyncRecoveryExport, SyncRecoveryUnlock } from "@/components/settings/sync-recovery";
+import { SyncBiometricUnlock, useBiometricUnlocked } from "@/components/settings/sync-biometric";
 import { syncRetryNote, syncSkippedCount, syncSkippedLabel } from "@/components/settings/sync-status-card";
 import { serializeSyncDiagnostics, type SyncDiagnostics } from "@/middlelayers/sync/diagnostics";
 import { useWideDesktop } from "@/components/use-wide-desktop";
@@ -145,6 +146,7 @@ export function SyncStatusIndicatorView({ t, mobile = false, recordsStamp = fals
   useEffect(() => {
     if (status.mode === "locked" && syncRuntime.claimLockedPrompt()) setOpen(true);
   }, [status.mode]);
+  useBiometricUnlocked(() => setOpen(false));
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -485,6 +487,7 @@ export function SyncStatusIndicatorView({ t, mobile = false, recordsStamp = fals
               </div>
               {error ? <p id="sync-status-passphrase-error" role="alert" className="t3-sync-fidelity-error">{error}</p>
                 : <p id="sync-status-passphrase-hint" className="t3-sync-fidelity-hint">{t("sync.fidelity.passphraseHint")}</p>}
+              <SyncBiometricUnlock t={t} />
               <button type="button" className="t3-sync-fidelity-forgot" onClick={() => setShowRecovery(!showRecovery)}>{t("sync.fidelity.forgot")}</button>
               {showRecovery && <div className="t3-sync-fidelity-recovery"><SyncRecoveryUnlock t={t} /></div>}
               <div className="t3-sync-fidelity-actions">
@@ -510,6 +513,7 @@ export function SyncStatusIndicatorView({ t, mobile = false, recordsStamp = fals
               {!error && <p className="fd-sync-passphrase-hint">{t("fidelity.startup.syncHint")}</p>}
               {error && <p id="sync-status-passphrase-error" role="alert" className="ios-d3-sync-unlock-error">
                 <ExclamationTriangleIcon aria-hidden="true" />{error}</p>}
+              <SyncBiometricUnlock t={t} />
               <button type="button" className="fd-sync-forgot" onClick={() => recoveryRef.current?.scrollIntoView({ block: "start" })}>
                 {t("fidelity.startup.forgotPassphrase")}</button>
               <Button className="fd-sync-unlock" disabled={busy} onClick={() => void unlock()}>{t("fidelity.startup.unlock")}</Button>
@@ -547,6 +551,7 @@ export function SyncStatusIndicatorView({ t, mobile = false, recordsStamp = fals
               </div>
               {error && <p id="sync-status-passphrase-error" role="alert" className={mobile ? "ios-d3-sync-unlock-error" : "text-destructive"}>
                 {mobile && <InfoCircledIcon aria-hidden="true" />}{error}</p>}
+              <SyncBiometricUnlock t={t} />
               <SyncRecoveryUnlock t={t} />
               {disableError && <p role="alert" className="text-destructive">{disableError}</p>}
               <ConfirmDialog

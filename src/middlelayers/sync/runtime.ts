@@ -1,3 +1,7 @@
+import {
+  biometricEnabled, biometricIdle, biometricKeychain, biometricTransition, parseBiometricError,
+  type BiometricEvent, type BiometricFailure, type BiometricKeychain, type BiometricState,
+} from "./biometric-key";
 import { createSyncHeader, unlockSyncHeader, unlockSyncHeaderWithKey, type SyncHeader } from "./crypto";
 import { createRecoveryFile, openRecoveryFile } from "./recovery-file";
 import { createSqliteSyncEngine } from "./index";
@@ -30,6 +34,7 @@ type Dependencies = {
   resetState?(): Promise<void>;
   clearCache?(): Promise<void>;
   deviceId?(): Promise<string | undefined>;
+  biometric?: BiometricKeychain;
 };
 
 const production: Dependencies = {
@@ -44,6 +49,7 @@ const production: Dependencies = {
   },
   clearCache: async () => new SqliteSyncRepository().clearManifestCache(),
   deviceId: async () => (await new SqliteSyncRepository().loadState()).deviceId,
+  biometric: biometricKeychain,
 };
 
 export type RuntimeStatus = {
@@ -70,6 +76,8 @@ export class SyncRuntime {
   private settingsWrite: Promise<void> = Promise.resolve();
   private listeners = new Set<() => void>();
   private snapshot: RuntimeStatus = { mode: "loading", sync: { phase: "idle" } };
+  private biometricState: BiometricState = biometricIdle;
+  private biometricPromptClaimed = false;
 
   constructor(private readonly deps: Dependencies = production) {}
 
@@ -86,6 +94,21 @@ export class SyncRuntime {
     if (this.snapshot.mode !== "locked" || this.lockedPromptClaimed) return false;
     this.lockedPromptClaimed = true;
     return true;
+  }
+
+  biometricStatus = (): BiometricState => this.biometricState;
+
+  // True once per session, while sync is locked and this device holds a key: the caller then shows the system prompt.
+  claimBiometricPrompt(): boolean {
+    if (this.snapshot.mode !== "locked" || this.biometricPromptClaimed || this.biometricState.phase !== "ready") return false;
+    this.biometricPromptClaimed = true;
+    return true;
+  }
+
+  private biometric(event: BiometricEvent): BiometricState {
+    this.biometricState = biometricTransition(this.biometricState, event);
+    for (const listener of this.listeners) listener();
+    return this.biometricState;
   }
 
   skip(): void {
@@ -112,9 +135,9 @@ export class SyncRuntime {
   }
 
   // One queue: a retry-state write reads the settings when it runs, so it cannot undo a newer settings write.
-  private writeSettings(next?: SyncSettings): Promise<void> {
+  private writeSettings(next?: SyncSettings | ((current: SyncSettings) => SyncSettings)): Promise<void> {
     const write = this.settingsWrite.then(async () => {
-      const settings = next ?? this.settings;
+      const settings = typeof next === "function" ? next(this.settings) : next ?? this.settings;
       await this.deps.save(this.retry ? { ...settings, retry: this.retry } : settings);
       this.settings = settings;
     });
@@ -127,6 +150,9 @@ export class SyncRuntime {
       const { retry, ...settings } = await this.deps.load();
       this.settings = settings;
       this.retry = retry;
+      const available = await this.deps.biometric?.available().catch(() => false) ?? false;
+      this.biometricState = biometricTransition(this.biometricState,
+        { type: "checked", available, enabled: settings.enabled && !!settings.biometricUnlock });
       this.publish(this.settings.enabled ? "locked" : "disabled");
     } catch {
       this.publish("unreadable");
@@ -151,6 +177,7 @@ export class SyncRuntime {
     const store = this.deps.store(settings);
     let key: Uint8Array | undefined;
     let stopped = false;
+    let created = false;
     try {
       const result = await testSyncConnection(store, secret || "", recoveredKey);
       if (result !== "ok") return result;
@@ -158,9 +185,10 @@ export class SyncRuntime {
       if (!header) {
         if (recoveredKey) return "header";
         if (!secret) return "passphrase";
-        const created = await createSyncHeader(secret);
-        header = created.header;
-        key = created.key;
+        const fresh = await createSyncHeader(secret);
+        header = fresh.header;
+        key = fresh.key;
+        created = true;
         try {
           await writeSyncHeader(store, header);
         } catch (error) {
@@ -178,6 +206,7 @@ export class SyncRuntime {
       } else key = recoveredKey ? await unlockSyncHeaderWithKey(header, recoveredKey) : await unlockSyncHeader(header, secret || "");
       const next = { ...settings, enabled: true };
       delete next.retry;
+      delete next.biometricUnlock;
       if (this.scheduler && !await this.scheduler.stop()) {
         this.stall("timeout");
         return "timeout";
@@ -187,9 +216,13 @@ export class SyncRuntime {
       this.retry = undefined;
       const moved = (["endpoint", "region", "bucket", "prefix", "pathStyle"] as const).some((key) =>
         this.settings[key] !== next[key]);
+      // The switch belongs to the runtime, not the form. A key stored for another bucket or header is dropped.
+      const hadKey = !!this.settings.biometricUnlock;
+      if (hadKey && !moved && !created) next.biometricUnlock = true;
       await this.writeSettings(next);
       if (moved) await this.deps.resetState?.();
       this.settings = next;
+      if (hadKey && !next.biometricUnlock) await this.dropBiometric(true);
       this.activate(store, secret || "", header, key, !!recoveredKey);
       return "ok";
     } catch (error) {
@@ -270,7 +303,119 @@ export class SyncRuntime {
     }
   }
 
+  // Turning the switch on needs sync unlocked: the key is derived again and checked against the bucket before it is stored.
+  async enableBiometricUnlock(): Promise<BiometricState> {
+    const keychain = this.deps.biometric;
+    const before = this.biometricState;
+    if (!keychain || !(before.phase === "off" || (before.phase === "failed" && !before.enabled))) return before;
+    if (this.snapshot.mode !== "ready" || !this.settings.enabled) return this.biometric({ type: "failed", reason: "locked" });
+    this.biometric({ type: "store" });
+    let key: Uint8Array | undefined;
+    try {
+      try {
+        const header = await readSyncHeader(this.deps.store(this.settings));
+        if (!header) return this.biometric({ type: "failed", reason: "mismatch" });
+        key = this.rootKey ? await unlockSyncHeaderWithKey(header, this.rootKey) : await unlockSyncHeader(header, this.passphrase ?? "");
+      } catch (error) {
+        const kind = classifySyncError(error);
+        return this.biometric({ type: "failed", reason: kind === "passphrase" || kind === "header" ? "mismatch" : "connection" });
+      }
+      try {
+        await keychain.store(key);
+        await this.writeSettings((current) => ({ ...current, biometricUnlock: true }));
+      } catch (error) {
+        await keychain.delete().catch(() => {});
+        await this.clearBiometricFlag();
+        const { reason, code } = parseBiometricError(error);
+        return this.biometric({ type: "failed", reason, code });
+      }
+      // Sync was disabled while the key was being stored.
+      if (this.snapshot.mode !== "ready" || !this.settings.enabled) {
+        await this.dropBiometric();
+        return this.biometricState;
+      }
+      return this.biometric({ type: "stored" });
+    } finally {
+      key?.fill(0);
+    }
+  }
+
+  // Turning the switch off deletes the key first; if that fails the switch stays on and says so.
+  async disableBiometricUnlock(): Promise<BiometricState> {
+    const keychain = this.deps.biometric;
+    const before = this.biometricState;
+    if (!keychain || !(before.phase === "ready" || before.phase === "failed")) return before;
+    try {
+      await keychain.delete();
+    } catch (error) {
+      const { reason, code } = parseBiometricError(error);
+      return this.biometric({ type: "failed", reason, code });
+    }
+    await this.clearBiometricFlag();
+    return this.biometric({ type: "disabled" });
+  }
+
+  // Every failure leaves sync locked with the passphrase field in place. Only a missing key or a key that the
+  // bucket header rejects turns the switch off.
+  async tryBiometricUnlock(locale: string): Promise<BiometricState> {
+    const keychain = this.deps.biometric;
+    const before = this.biometricState;
+    if (!keychain || this.snapshot.mode !== "locked" || !this.settings.enabled ||
+        !(before.phase === "ready" || (before.phase === "failed" && before.enabled))) return before;
+    this.biometric({ type: "prompt" });
+    const fail = (failure: BiometricFailure) => this.biometric({ type: "failed", reason: failure });
+    let stored: Uint8Array | undefined;
+    let key: Uint8Array | undefined;
+    try {
+      try {
+        stored = await keychain.load(locale);
+      } catch (error) {
+        const { reason, code } = parseBiometricError(error);
+        if (reason === "missing") await this.clearBiometricFlag();
+        return this.biometric({ type: "failed", reason, code });
+      }
+      const store = this.deps.store(this.settings);
+      let header: SyncHeader | null;
+      try {
+        header = await readSyncHeader(store);
+        // A missing or unreadable header does not prove the key wrong, so the key stays on the device.
+        if (!header) return fail("connection");
+        key = await unlockSyncHeaderWithKey(header, stored);
+      } catch (error) {
+        if (classifySyncError(error) !== "passphrase") return fail("connection");
+        await keychain.delete().catch(() => {});
+        await this.clearBiometricFlag();
+        return fail("mismatch");
+      }
+      // The passphrase was typed while the system prompt was open.
+      if (this.snapshot.mode === "locked") this.activate(store, "", header, key, true);
+      return this.biometric({ type: "unlocked" });
+    } finally {
+      stored?.fill(0);
+      key?.fill(0);
+    }
+  }
+
+  private async clearBiometricFlag(): Promise<void> {
+    const clear = ({ biometricUnlock: _, ...rest }: SyncSettings): SyncSettings => rest;
+    if (!this.settings.biometricUnlock) return;
+    // A failed write is repaired by the next settings write or the next lock, which finds no key.
+    await this.writeSettings(clear).catch(() => {});
+    this.settings = clear(this.settings);
+  }
+
+  // Best effort: an item that could not be deleted is replaced by the next enable. `hadKey` covers a device
+  // that stored a key and now reports no biometrics: the item is still deleted.
+  private async dropBiometric(hadKey = false): Promise<void> {
+    const phase = this.biometricState.phase;
+    if ((phase === "idle" || phase === "unavailable") && !hadKey) return;
+    await this.deps.biometric?.delete().catch(() => {});
+    await this.clearBiometricFlag();
+    this.biometric({ type: "disabled" });
+  }
+
   private activate(store: S3Store, passphrase: string, header?: SyncHeader, key?: Uint8Array, recovered = false): void {
+    this.biometric({ type: "reset" });
     this.skipped = false;
     this.lastDevices = [];
     this.handle?.unregister();
@@ -355,9 +500,12 @@ export class SyncRuntime {
     const next = clearSettings
       ? { ...defaultSyncSettings, categories: { ...defaultSyncSettings.categories }, deviceNames: {} }
       : { ...this.settings, enabled: false };
+    const hadKey = !!this.settings.biometricUnlock;
+    delete next.biometricUnlock;
     this.retry = undefined;
     await this.writeSettings(next);
     this.settings = next;
+    await this.dropBiometric(hadKey);
     const scheduler = this.scheduler;
     this.stalled = false;
     this.manualDiscovery = false;

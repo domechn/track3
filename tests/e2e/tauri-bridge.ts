@@ -19,6 +19,8 @@ type BridgeOptions = {
   emptyPortfolio?: boolean;
   onboarding?: boolean;
   seedLockedSync?: boolean;
+  // Biometric sync unlock. Left out, `sync_biometric_available` answers false, as on Linux and Windows.
+  biometric?: "ready" | "not-enrolled";
   richPortfolio?: boolean;
   sparseProfitHistory?: boolean;
   partialProfitHistory?: boolean;
@@ -59,6 +61,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     seedRebalanceProfile = false,
     emptyPortfolio = false,
     seedLockedSync = false,
+    biometric,
     richPortfolio = false,
     sparseProfitHistory = false,
     partialProfitHistory = false,
@@ -397,6 +400,10 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
   let haptics = 0;
   let shares = 0;
   let authentications = 0;
+  // The fake keychain item, the next load failure (a native error code) and what the prompts were asked.
+  let biometricItem: string | undefined;
+  let biometricLoadError: string | undefined;
+  const biometricPrompts: string[] = [];
   let checkoutStatus: "pending" | "completed" | "expired" = "pending";
   let checkoutSessions = 0;
   const openedUrls: string[] = [];
@@ -442,6 +449,20 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     if (cmd === "ios_lock_enabled") return false;
     if (cmd === "ios_authenticate") { authentications++; return true; }
     if (cmd === "ios_auto_retry_allowed") return true;
+    if (cmd === "sync_biometric_available") return biometric !== undefined;
+    if (cmd === "sync_biometric_store") {
+      if (!biometric) return { __e2eReject: "not_available" };
+      if (biometric === "not-enrolled") return { __e2eReject: "not_enrolled" };
+      if (!/^[A-Za-z0-9+/]{43}=$/.test(args.rootKey)) return { __e2eReject: "failed:-50" };
+      biometricItem = args.rootKey;
+      return null;
+    }
+    if (cmd === "sync_biometric_load") {
+      biometricPrompts.push(args.locale);
+      if (biometricLoadError) return { __e2eReject: biometricLoadError };
+      return biometricItem ?? { __e2eReject: "item_missing" };
+    }
+    if (cmd === "sync_biometric_delete") { biometricItem = undefined; return null; }
     if (cmd === "ios_set_badge") return null;
     if (cmd === "ios_share_file") {
       const recovery = /^\/e2e\/cache\/[0-9a-f-]{36}\/track3-sync-[a-z0-9-]+\.t3key$/.test(args.path);
@@ -969,8 +990,10 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     const callbacks = new Map<number, Function>();
     (window as any).isTauri = true;
     (window as any).__TAURI_INTERNALS__ = {
+      // Tauri rejects with the command's serialized error; a binding can only throw an Error, so it returns a marker.
       invoke: (cmd: string, args: unknown, options: unknown) =>
-        (window as any).__e2eInvoke(cmd, args, options),
+        (window as any).__e2eInvoke(cmd, args, options).then((value: any) =>
+          value && value.__e2eReject !== undefined ? Promise.reject(value.__e2eReject) : value),
       transformCallback: (callback: Function) => {
         const id = ++callbackId;
         callbacks.set(id, callback);
@@ -1013,6 +1036,9 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
       files.set(exportedPath, text);
     },
     authentications: () => authentications,
+    biometricItem: () => biometricItem, setBiometricItem: (item?: string) => { biometricItem = item; },
+    setBiometricLoadError: (code?: string) => { biometricLoadError = code; }, biometricPrompts: () => biometricPrompts,
+    syncSettings: () => JSON.parse(String(select("SELECT data FROM configuration WHERE id = 991")[0]?.data ?? "!ent:e2e:{}").replace(/^!ent:e2e:/, "")),
     openedUrls: () => openedUrls, checkoutSessions: () => checkoutSessions, licenseDeviceRequests: () => licenseDeviceRequests, setCheckoutStatus: (status: "pending" | "completed" | "expired") => { checkoutStatus = status; },
     setPublicIpMode: (mode: "loading" | "value" | "error") => { publicIpMode = mode; }, publicIpRequests: () => publicIpRequests };
 }

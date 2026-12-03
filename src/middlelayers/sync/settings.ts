@@ -18,6 +18,8 @@ export type SyncSettings = {
   enabled: boolean;
   deviceNames: Record<string, string>;
   retry?: SyncRetryState;
+  // This device keeps the sync root key in the system keychain behind Touch ID / Face ID. Written only when on.
+  biometricUnlock?: boolean;
 };
 // Automatic retry backoff, kept across restarts so a failing sync does not start a new burst.
 export type SyncRetryState = {

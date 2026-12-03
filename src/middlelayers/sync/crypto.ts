@@ -29,13 +29,13 @@ export type SyncHeader = {
   keyCheck: Envelope;
 };
 
-function encode64(bytes: Uint8Array): string {
+export function encode64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
 
-function decode64(value: string): Uint8Array {
+export function decode64(value: string): Uint8Array {
   if (typeof value !== "string" || value.length % 4 !== 0) {
     throw new Error("Invalid sync format");
   }

@@ -14,6 +14,14 @@ unsafe extern "C" {
     fn track3_ios_keychain_read(output: *mut u8, capacity: i32) -> i32;
     fn track3_ios_keychain_write(input: *const u8, length: i32) -> i32;
     fn track3_ios_keychain_delete() -> bool;
+    fn track3_ios_sync_key_status() -> i32;
+    fn track3_ios_sync_key_store(input: *const u8, length: i32) -> i32;
+    fn track3_ios_sync_key_load(
+        reason: *const std::ffi::c_char,
+        output: *mut u8,
+        capacity: i32,
+    ) -> i32;
+    fn track3_ios_sync_key_delete() -> i32;
     fn track3_ios_pick_backup_folder(kind: i32, output: *mut u8, capacity: i32) -> i32;
     fn track3_ios_restore_backup_folder(kind: i32, output: *mut u8, capacity: i32) -> i32;
     fn track3_ios_clear_backup_folder(kind: i32);
@@ -50,6 +58,30 @@ pub fn keychain_delete() -> Result<(), String> {
     } else {
         Err("iOS Keychain delete failed".into())
     }
+}
+
+// Biometric sync unlock (docs/sync-biometric-unlock.md). Each call returns 0, an OSStatus or an LAError code.
+pub fn sync_key_status() -> i32 {
+    unsafe { track3_ios_sync_key_status() }
+}
+
+pub fn sync_key_store(key: &[u8; crate::sync_biometric::ROOT_KEY_LENGTH]) -> i32 {
+    unsafe { track3_ios_sync_key_store(key.as_ptr(), key.len() as i32) }
+}
+
+/// Blocks until the user answers the system prompt. Call it off the main thread.
+pub fn sync_key_load(
+    reason: &str,
+    output: &mut [u8; crate::sync_biometric::ROOT_KEY_LENGTH],
+) -> i32 {
+    let Ok(reason) = CString::new(reason) else {
+        return crate::sync_biometric::ERR_SEC_PARAM;
+    };
+    unsafe { track3_ios_sync_key_load(reason.as_ptr(), output.as_mut_ptr(), output.len() as i32) }
+}
+
+pub fn sync_key_delete() -> i32 {
+    unsafe { track3_ios_sync_key_delete() }
 }
 
 pub fn install() {

@@ -150,7 +150,72 @@ function grantsCommand(identifier: string, wanted: string, seen = new Set<string
   return manifest.permissions[name]?.commands.allow?.some((command) => wanted === `${plugin}|${command}`) ?? false;
 }
 
+// Application commands the frontend calls with a literal name: `invoke("name")` and `invoke<T>("name")`.
+function appCommandsUsed(): Use[] {
+  const uses: Use[] = [];
+  for (const file of sourceFiles(join(root, "src"))) {
+    const text = readFileSync(file, "utf8");
+    if (!text.includes("invoke")) continue;
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "invoke") {
+        const name = node.arguments[0];
+        if (name && ts.isStringLiteralLike(name) && !name.text.startsWith("plugin:")) {
+          uses.push({ command: name.text, file: relative(root, file) });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+  }
+  return uses;
+}
+
+// The four `generate_handler!` lists in app.rs, keyed by the `cfg` line above each.
+function handlerLists(): Record<"iosDebug" | "iosRelease" | "desktopDebug" | "desktopRelease", string[]> {
+  const app = readFileSync(join(root, "src-tauri/src/app.rs"), "utf8");
+  const lists = [...app.matchAll(/#\[cfg\(all\((not\()?debug_assertions\)?, (not\()?target_os = "ios"\)?\)\)\]\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([^\]]*)\]/g)];
+  const named = Object.fromEntries(lists.map(([, release, desktop, body]) => [
+    `${desktop ? "desktop" : "ios"}${release ? "Release" : "Debug"}`,
+    body.split(",").map((name) => name.trim()).filter(Boolean),
+  ]));
+  expect(Object.keys(named).sort()).toEqual(["desktopDebug", "desktopRelease", "iosDebug", "iosRelease"]);
+  return named as ReturnType<typeof handlerLists>;
+}
+
 describe("Tauri ACL", () => {
+  it("registers every application command the frontend invokes, in the release list wherever it is in the debug list", () => {
+    const lists = handlerLists();
+    const debugOnly = new Set(["mark_frontend_ready", "record_frontend_error"]);
+    const used = appCommandsUsed();
+    expect(used.length).toBeGreaterThan(20);
+    for (const { command, file } of used) {
+      const registered = Object.values(lists).some((list) => list.includes(command));
+      expect(registered, `${file}: ${command} is in no generate_handler! list`).toBe(true);
+      if (command.startsWith("ios_")) {
+        expect(lists.iosDebug.includes(command) && lists.iosRelease.includes(command), `${file}: ${command} is missing from an iOS list`).toBe(true);
+      }
+      if (debugOnly.has(command)) continue;
+      for (const platform of ["ios", "desktop"] as const) {
+        expect(lists[`${platform}Release`].includes(command), `${file}: ${command} differs between the ${platform} debug and release lists`)
+          .toBe(lists[`${platform}Debug`].includes(command));
+      }
+    }
+  });
+
+  it("registers the biometric sync unlock commands on every platform and adds no capability for them", () => {
+    const commands = ["sync_biometric_available", "sync_biometric_store", "sync_biometric_load", "sync_biometric_delete"];
+    const used = new Set(appCommandsUsed().map((use) => use.command));
+    for (const command of commands) {
+      expect(used.has(command), `${command} is not invoked by the frontend`).toBe(true);
+      for (const [name, list] of Object.entries(handlerLists())) {
+        expect(list.includes(command), `${command} is missing from the ${name} handler list`).toBe(true);
+      }
+    }
+    expect(JSON.stringify(capabilities)).not.toMatch(/biometric|keychain/i);
+    const audit = readFileSync(join(root, "docs/tauri-acl-audit.md"), "utf8");
+    for (const command of commands) expect(audit).toContain(`\`${command}\``);
+  });
+
   it("places the Windows GUI subsystem attribute on the binary crate", () => {
     const main = readFileSync(join(root, "src-tauri/src/main.rs"), "utf8");
     const app = readFileSync(join(root, "src-tauri/src/app.rs"), "utf8");
