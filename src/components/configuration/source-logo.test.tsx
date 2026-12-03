@@ -10,7 +10,7 @@ vi.mock("@/middlelayers/license", () => ({
 
 it("puts OKX and Binance images on the shared source logo tile", async () => {
   const noop = () => {};
-  render(<SourceDesign loading={false} tab="exchanges" setTab={noop}
+  render(<SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[
       { type: "okex", alias: "OKX", apiKey: "okx-key", secret: "", active: true },
       { type: "binance", alias: "Binance", apiKey: "binance-key", secret: "", active: true },

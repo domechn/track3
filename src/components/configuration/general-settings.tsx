@@ -29,8 +29,6 @@ const querySizeOptions = [
 const GeneralSettings = memo(function GeneralSettings({
   groupUSD,
   onGroupUSDChange,
-  hideInactive,
-  onHideInactiveChange,
   querySize,
   onQuerySizeChange,
   preferCurrency,
@@ -59,16 +57,6 @@ const GeneralSettings = memo(function GeneralSettings({
           />
           <Label htmlFor="groupUSD" className="text-sm touch:flex touch:min-h-11 touch:items-center">
             Group stable coins into USDT (USDC, TUSD, DAI...)
-          </Label>
-        </div>
-        <div className="flex items-center space-x-2">
-          <Checkbox
-            id="hideInactive"
-            checked={hideInactive}
-            onCheckedChange={(v) => onHideInactiveChange(!!v)}
-          />
-          <Label htmlFor="hideInactive" className="text-sm touch:flex touch:min-h-11 touch:items-center">
-            Hide inactive exchanges, brokers, and wallets
           </Label>
         </div>
         <div className="grid gap-4 md:grid-cols-2">

@@ -17,12 +17,16 @@ test("mouse layout stays compact at narrow and wide desktop widths", async ({ pa
     expect((await sidebar.boundingBox())!.height).toBe(40);
     expect((await page.locator("aside").boundingBox())!.width).toBe(56);
     await page.goto("/#/settings/configuration?section=currency");
-    const labels = page.locator('label[for="groupUSD"], label[for="hideInactive"]');
-    await expect(labels).toHaveCount(2);
-    const switchRowPitch = await labels.evaluateAll(
-      (labels) => labels[1].getBoundingClientRect().top - labels[0].getBoundingClientRect().top,
-    );
-    expect(switchRowPitch).toBeLessThanOrEqual(width === 600 ? 60.01 : 40.01);
+    const groupRow = page.locator('label[for="groupUSD"]').locator("xpath=..");
+    await expect(groupRow).toBeVisible();
+    const nextRow = groupRow.locator("xpath=following-sibling::*[1]");
+    const rowPitch = (await nextRow.boundingBox())!.y - (await groupRow.boundingBox())!.y;
+    expect(rowPitch).toBeLessThanOrEqual(width === 600 ? 60.01 : 40.01);
+    await expect(page.locator("#hideInactive")).toHaveCount(0);
+    await page.goto("/#/settings/configuration?section=sources");
+    const sourceControl = page.locator(".t3-settings-source-tabs .t3-hide-inactive-source-control");
+    await expect(sourceControl.locator("#hideInactive")).toBeVisible();
+    expect((await sourceControl.boundingBox())!.height).toBeLessThanOrEqual(44);
     await page.goto("/#/assistant");
     const send = page.getByTestId("chat-send");
     await expect(send).toBeVisible();

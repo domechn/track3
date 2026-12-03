@@ -34,8 +34,6 @@ const querySizeOptions = [
 const GeneralSettings = memo(function GeneralSettings({
   groupUSD,
   onGroupUSDChange,
-  hideInactive,
-  onHideInactiveChange,
   querySize,
   onQuerySizeChange,
   preferCurrency,
@@ -53,7 +51,6 @@ const GeneralSettings = memo(function GeneralSettings({
   const [picker, setPicker] = useState<"size" | "currency">();
 
   if (mobile && fidelityLayout) return <FidelityCurrency groupUSD={groupUSD} onGroupUSDChange={onGroupUSDChange}
-    hideInactive={hideInactive} onHideInactiveChange={onHideInactiveChange}
     querySize={querySize} onQuerySizeChange={onQuerySizeChange}
     preferCurrency={preferCurrency} preferCurrencyLoading={preferCurrencyLoading}
     preferCurrencyOptions={preferCurrencyOptions} preferredCurrencyDetail={preferredCurrencyDetail}
@@ -63,7 +60,6 @@ const GeneralSettings = memo(function GeneralSettings({
   if (mobile) return <div className="ios-d3-mobile-general">
     <InsetGroup>
       <ListRow trailing={<Switch id="groupUSD" checked={groupUSD} onCheckedChange={onGroupUSDChange} aria-label={t("config.groupStablecoins")} />}>{t("config.groupStablecoins")}</ListRow>
-      <ListRow trailing={<Switch id="hideInactive" checked={hideInactive} onCheckedChange={onHideInactiveChange} aria-label={t("config.hideInactiveSources")} />}>{t("config.hideInactiveSources")}</ListRow>
       <ListRow onClick={() => setPicker("size")} value={String(querySize)}>{t("config.mobile.countOfResults")}</ListRow>
       <ListRow onClick={() => setPicker("currency")} value={preferCurrencyLoading ? <Skeleton className="h-4 w-12" /> : preferCurrency}>{t("config.mobile.baseCurrency")}</ListRow>
     </InsetGroup>
@@ -103,16 +99,6 @@ const GeneralSettings = memo(function GeneralSettings({
           />}
           <Label htmlFor="groupUSD" className="text-sm touch:flex touch:min-h-11 touch:items-center">
             {t("config.groupStablecoins")}
-          </Label>
-        </div>
-        <div className={mobile ? "ios-d3-currency-toggle flex items-center" : "flex items-center space-x-2"}>
-          {mobile ? <Switch id="hideInactive" checked={hideInactive} onCheckedChange={onHideInactiveChange} /> : <Checkbox
-            id="hideInactive"
-            checked={hideInactive}
-            onCheckedChange={(v) => onHideInactiveChange(!!v)}
-          />}
-          <Label htmlFor="hideInactive" className="text-sm touch:flex touch:min-h-11 touch:items-center">
-            {t("config.hideInactiveSources")}
           </Label>
         </div>
         <div className="grid gap-4 md:grid-cols-2">

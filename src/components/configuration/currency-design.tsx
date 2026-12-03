@@ -23,7 +23,7 @@ const number = (value: number, digits: number) => value.toLocaleString("en-US", 
 const money = (value: number) => `$${number(value, 2)}`;
 
 export function CurrencyDesign({
-  groupUSD, onGroupUSDChange, hideInactive, onHideInactiveChange,
+  groupUSD, onGroupUSDChange,
   querySize, onQuerySizeChange, preferCurrency, preferCurrencyLoading,
   currencies, onPreferCurrencyChange, refreshCurrencyLoading,
   onUpdateCurrencyRatesClick, rateError,
@@ -88,11 +88,6 @@ export function CurrencyDesign({
         <div><b>{t("fidelity.currency.stable")}</b><small>{t("fidelity.currency.stableNote")}</small></div>
         <button className="switch" role="switch" aria-checked={groupUSD} aria-label={t("fidelity.currency.stable")}
           onClick={() => onGroupUSDChange(!groupUSD)}><span /></button>
-      </div>
-      <div className="setting-row">
-        <div><b>{t("fidelity.currency.hide")}</b><small>{t("fidelity.currency.hideNote")}</small></div>
-        <button className="switch" role="switch" aria-checked={hideInactive} aria-label={t("fidelity.currency.hide")}
-          onClick={() => onHideInactiveChange(!hideInactive)}><span /></button>
       </div>
       <div className="setting-row last">
         <div><b>{t("fidelity.currency.history")}</b><small>{t("fidelity.currency.historyNote")}</small></div>

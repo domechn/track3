@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("react-router-dom", async (original) => ({
-  ...await original<typeof import("react-router-dom")>(), useOutletContext: () => "currency",
+  ...await original<typeof import("react-router-dom")>(), useOutletContext: () => "sources",
 }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/middlelayers/license", () => ({
@@ -38,8 +38,8 @@ const stored = configurationFromForm({
   stockBrokers: [], wallets: [], others: [],
 });
 
-const hideSwitches = () => screen.queryAllByRole("switch", { name: "Hide inactive sources" });
-const renderPage = () => render(<MemoryRouter initialEntries={["/settings/configuration?section=currency"]}>
+const hideSwitches = () => screen.queryAllByRole("checkbox", { name: "Hide inactive exchanges, brokers, and wallets" });
+const renderPage = () => render(<MemoryRouter initialEntries={["/settings/configuration?section=sources"]}>
   <DesktopConfiguration initialPreferCurrency="USD" />
 </MemoryRouter>);
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -53,7 +53,7 @@ beforeEach(() => {
 it("saves a toggle after a successful load with the loaded exchange intact", async () => {
   mocks.load.mockResolvedValue(structuredClone(stored));
   renderPage();
-  await waitFor(() => expect(hideSwitches()[0]).toHaveAttribute("aria-checked", "true"));
+  await waitFor(() => expect(hideSwitches()[0]).toBeChecked());
   expect(mocks.saved).toHaveLength(0);
 
   fireEvent.click(hideSwitches()[0]);
@@ -71,7 +71,7 @@ it("reports a failed load with the reason and never saves the empty form", async
   }));
 
   // Whatever is still clickable must not write the never-loaded form over the stored sources.
-  for (const control of screen.queryAllByRole("switch")) fireEvent.click(control);
+  for (const control of [...screen.queryAllByRole("switch"), ...hideSwitches()]) fireEvent.click(control);
   await flush();
   expect(mocks.saved).toHaveLength(0);
   expect(view.container.firstElementChild).toHaveAttribute("data-state", "failed");
@@ -80,7 +80,7 @@ it("reports a failed load with the reason and never saves the empty form", async
 
   mocks.load.mockResolvedValue(structuredClone(stored));
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(hideSwitches()[0]).toHaveAttribute("aria-checked", "true"));
+  await waitFor(() => expect(hideSwitches()[0]).toBeChecked());
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(view.container.firstElementChild).toHaveAttribute("data-state", "ready");
 

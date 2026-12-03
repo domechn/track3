@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   getCachedPreferCurrency,
   getConfiguration,
@@ -79,6 +79,13 @@ const defaultExChangeConfig = {
   secret: "",
   active: true,
 };
+const sourceFidelityQuery = "(min-width: 1500px)";
+const subscribeSourceLayout = (notify: () => void) => {
+  const media = window.matchMedia(sourceFidelityQuery);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+};
+const getSourceLayout = () => window.matchMedia(sourceFidelityQuery).matches;
 
 const defaultWalletConfig = {
   type: "btc",
@@ -114,6 +121,7 @@ const App = ({
   const { t } = useTranslation();
   const section = useOutletContext<string | null>();
   const [sourceTab, setSourceTab] = useState<"exchanges" | "wallets" | "brokers" | "custom">("exchanges");
+  const fidelitySourcesLayout = useSyncExternalStore(subscribeSourceLayout, getSourceLayout, () => false);
   const warmStartPreferCurrency =
     initialPreferCurrency || getCachedPreferCurrency();
 
@@ -225,6 +233,9 @@ const App = ({
     () => wallets.filter((w) => w.active || !hideInactive),
     [wallets, hideInactive],
   );
+  const hiddenSourceCount = sourceTab === "exchanges" ? exchanges.length - visibleExchanges.length
+    : sourceTab === "wallets" ? wallets.length - visibleWallets.length
+      : sourceTab === "brokers" ? stockBrokers.length - visibleStockBrokers.length : 0;
 
   const CONFIG_LIST_PAGE_SIZE = 30;
 
@@ -1197,8 +1208,6 @@ const App = ({
       {section === "currency" && <div className="t3-settings-legacy-currency"><GeneralSettings
         groupUSD={groupUSD}
         onGroupUSDChange={onGroupUSDSelectChange}
-        hideInactive={hideInactive}
-        onHideInactiveChange={onHideInactiveSelectChange}
         querySize={querySize}
         onQuerySizeChange={onQuerySizeChanged}
         preferCurrency={preferCurrency}
@@ -1212,8 +1221,6 @@ const App = ({
       {section === "currency" && <CurrencyDesign
         groupUSD={groupUSD}
         onGroupUSDChange={onGroupUSDSelectChange}
-        hideInactive={hideInactive}
-        onHideInactiveChange={onHideInactiveSelectChange}
         querySize={querySize}
         onQuerySizeChange={onQuerySizeChanged}
         preferCurrency={preferCurrency}
@@ -1236,6 +1243,14 @@ const App = ({
             onClick={() => setSourceTab(tab)}>{t(`settings.phase6.sourceTab.${tab}`)}{" "}
             <span className="ml-1 text-muted-foreground">{({ exchanges: exchanges.length, wallets: wallets.length, brokers: stockBrokers.length, custom: others.length })[tab]}</span>
           </button>)}
+        {sourceTab !== "custom" && !fidelitySourcesLayout && <label className="t3-hide-inactive-source-control">
+          <input id="hideInactive" type="checkbox" checked={hideInactive}
+            aria-labelledby="hideInactiveLabel"
+            aria-describedby={hiddenSourceCount > 0 ? "hiddenInactiveSourceCount" : undefined}
+            onChange={(event) => onHideInactiveSelectChange(event.target.checked)} />
+          <span id="hideInactiveLabel">{t("config.hideInactiveSources")}</span>
+          {hiddenSourceCount > 0 && <small id="hiddenInactiveSourceCount">{t("config.hiddenSourcesCount").replace("{count}", String(hiddenSourceCount))}</small>}
+        </label>}
       </div></>}
 
       {section === "sources" && sourceTab === "brokers" && <StockBrokerSection
@@ -1334,6 +1349,10 @@ const App = ({
         loading={loadState !== "ready"}
         tab={sourceTab}
         setTab={setSourceTab}
+        showFilter={fidelitySourcesLayout}
+        hideInactive={hideInactive}
+        onHideInactiveChange={onHideInactiveSelectChange}
+        hiddenSourceCount={hiddenSourceCount}
         exchanges={exchanges}
         wallets={wallets}
         brokers={stockBrokers}

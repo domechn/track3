@@ -88,12 +88,6 @@ export function FidelityCurrency(props: GeneralSettingsProps & { rateError?: boo
           aria-label={`${t("fidelity.settings.currency.group")} · ${t("config.groupStablecoins")}`} />
       </div>
       <div className="fidelity-currency-row">
-        <div><strong>{t("fidelity.settings.currency.hide")}</strong>
-          <p>{t("fidelity.settings.currency.hideHint")}</p></div>
-        <Switch checked={props.hideInactive} onCheckedChange={props.onHideInactiveChange}
-          aria-label={t("fidelity.settings.currency.hide")} />
-      </div>
-      <div className="fidelity-currency-row">
         <div><strong>{t("fidelity.settings.currency.history")}</strong>
           <p>{t("fidelity.settings.currency.historyHint")}</p></div>
         <div className="fidelity-currency-control">

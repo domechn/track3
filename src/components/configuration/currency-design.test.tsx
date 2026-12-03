@@ -15,7 +15,7 @@ vi.mock("@/middlelayers/entities/currency", () => ({
 }));
 
 it("previews stablecoin values from the latest portfolio snapshot", async () => {
-  render(<CurrencyDesign groupUSD onGroupUSDChange={vi.fn()} hideInactive={false} onHideInactiveChange={vi.fn()}
+  render(<CurrencyDesign groupUSD onGroupUSDChange={vi.fn()}
     querySize={20} onQuerySizeChange={vi.fn()} preferCurrency="USD" preferCurrencyLoading={false}
     preferCurrencyOptions={[]} preferredCurrencyDetail={undefined} onPreferCurrencyChange={vi.fn()}
     refreshCurrencyLoading={false} onUpdateCurrencyRatesClick={vi.fn()}
@@ -23,4 +23,5 @@ it("previews stablecoin values from the latest portfolio snapshot", async () => 
   expect(await screen.findByText("$30.00")).toBeInTheDocument();
   expect(queryHistoricalData).toHaveBeenCalledWith(1, true, { includeTransactions: false });
   expect(CURRENCY_RATE_HANDLER.getCurrencyRateByCurrency).toHaveBeenCalledWith("EUR");
+  expect(screen.queryByRole("switch", { name: /Hide inactive/i })).not.toBeInTheDocument();
 });

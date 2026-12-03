@@ -10,8 +10,6 @@ import { GeneralSettings } from "@/mobile/components/configuration/general-setti
 const baseProps = {
   groupUSD: true,
   onGroupUSDChange: vi.fn(),
-  hideInactive: false,
-  onHideInactiveChange: vi.fn(),
   querySize: 10,
   onQuerySizeChange: vi.fn(),
   preferCurrency: "USD",
@@ -44,20 +42,22 @@ describe("GeneralSettings", () => {
     expect(checkbox).toBeInTheDocument();
   });
 
-  it("renders hideInactive checkbox", () => {
+  it("does not show the source filter in general settings", () => {
     render(<GeneralSettings {...baseProps} />);
-
-    const checkbox = screen.getByRole("checkbox", {
-      name: /Hide inactive/i,
-    });
-    expect(checkbox).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Hide inactive/i })).not.toBeInTheDocument();
   });
 
   it("uses native style switches for source preferences on iPhone", () => {
     vi.mocked(isIOS).mockReturnValue(true);
     render(<GeneralSettings {...baseProps} />);
     expect(screen.getByRole("switch", { name: /Group stable coins/i })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: /Hide inactive/i })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: /Hide inactive/i })).not.toBeInTheDocument();
+    vi.mocked(isIOS).mockReturnValue(false);
+  });
+  it("omits the source filter from the iPhone fidelity layout", () => {
+    vi.mocked(isIOS).mockReturnValue(true);
+    render(<GeneralSettings {...baseProps} fidelityLayout />);
+    expect(screen.queryByRole("switch", { name: /Hide inactive/i })).not.toBeInTheDocument();
     vi.mocked(isIOS).mockReturnValue(false);
   });
 

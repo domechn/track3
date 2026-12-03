@@ -57,6 +57,7 @@ import { QuickLookDialog } from "@/mobile/components/configuration/quick-look-di
 import { AttachModal } from "@/mobile/components/configuration/attach-modal";
 import { MobileSources } from "@/mobile/components/configuration/mobile-sources";
 import { MobileOthers } from "@/mobile/components/configuration/mobile-others";
+import { Switch } from "@/mobile/components/ui/switch";
 
 import type {
   ExchangeRow,
@@ -1119,6 +1120,9 @@ const App = ({
 
   const mobileSection = searchParams.get("section");
   const [sourceTab, setSourceTab] = useState<"exchanges" | "wallets" | "brokers" | "custom">("exchanges");
+  const hiddenSourceCount = sourceTab === "exchanges" ? exchanges.length - visibleExchanges.length
+    : sourceTab === "wallets" ? wallets.length - visibleWallets.length
+      : sourceTab === "brokers" ? stockBrokers.length - visibleStockBrokers.length : 0;
   const [sourceAddRequest, setSourceAddRequest] = useState(0);
   const sourceSummary = t("fidelity.settings.sources.summaryRich")
     .replace("{exchanges}", String(exchanges.length))
@@ -1137,8 +1141,6 @@ const App = ({
         fidelityLayout
         groupUSD={groupUSD}
         onGroupUSDChange={onGroupUSDSelectChange}
-        hideInactive={hideInactive}
-        onHideInactiveChange={onHideInactiveSelectChange}
         querySize={querySize}
         onQuerySizeChange={onQuerySizeChanged}
         preferCurrency={preferCurrency}
@@ -1172,8 +1174,16 @@ const App = ({
               <span aria-hidden="true">{({ exchanges: exchanges.length, wallets: wallets.length, brokers: stockBrokers.length, custom: others.length })[tab]}</span>
             </button>)}
         </div>
+        {sourceTab !== "custom" && <label className="t3-mobile-hide-inactive-source-control">
+          <span>{t("config.hideInactiveSources")}</span>
+          {hiddenSourceCount > 0 && <small id="mobileHiddenInactiveSourceCount">{t("config.hiddenSourcesCount").replace("{count}", String(hiddenSourceCount))}</small>}
+          <Switch id="hideInactive" checked={hideInactive} onCheckedChange={onHideInactiveSelectChange}
+            aria-label={t("config.hideInactiveSources")}
+            aria-describedby={hiddenSourceCount > 0 ? "mobileHiddenInactiveSourceCount" : undefined} />
+        </label>}
       </>}
       {(mobileSection !== "sources" || sourceTab !== "custom") && <MobileSources
+        hideInactive={mobileSection === "sources" && hideInactive}
         renameNames={renameNames}
         fidelityLayout={mobileSection === "sources"}
         fromOnboarding={Boolean((location.state as { fromOnboarding?: boolean } | null)?.fromOnboarding)}
@@ -1294,8 +1304,6 @@ const App = ({
       <GeneralSettings
         groupUSD={groupUSD}
         onGroupUSDChange={onGroupUSDSelectChange}
-        hideInactive={hideInactive}
-        onHideInactiveChange={onHideInactiveSelectChange}
         querySize={querySize}
         onQuerySizeChange={onQuerySizeChanged}
         preferCurrency={preferCurrency}

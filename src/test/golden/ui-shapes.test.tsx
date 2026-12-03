@@ -245,7 +245,7 @@ describe("0.9.4 UI persistence shapes", () => {
         renderDesktopCurrency();
       }
       const toggle = await screen.findByRole("switch",
-        { name: tree === "mobile" ? "Toggle Alias binance" : "Group USD stablecoins" });
+        { name: tree === "mobile" ? "Hide inactive exchanges, brokers, and wallets" : "Group USD stablecoins" });
       if (tree === "desktop") await waitFor(() =>
         expect(screen.getByRole("button", { name: "History results per page" })).toHaveTextContent("10"));
       fireEvent.click(toggle);
@@ -275,7 +275,7 @@ describe("0.9.4 UI persistence shapes", () => {
         renderDesktopCurrency();
       }
       const toggle = await screen.findByRole("switch",
-        { name: tree === "mobile" ? "Toggle Alias binance" : "Group USD stablecoins" });
+        { name: tree === "mobile" ? "Hide inactive exchanges, brokers, and wallets" : "Group USD stablecoins" });
       if (tree === "desktop") await waitFor(() =>
         expect(screen.getByRole("button", { name: "History results per page" })).toHaveTextContent("10"));
       fireEvent.click(toggle);
