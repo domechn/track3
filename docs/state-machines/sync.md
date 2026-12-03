@@ -1,6 +1,6 @@
 # Sync state machines
 
-Sync has four machines worth knowing before you change it: the scheduler (rounds and retries), the runtime (mode), the badge (what every surface shows) and the per-setting config conflict. Each section gives the states, the events, the one place that changes the state, and what a test can read. Protocol and bucket layout are in [`docs/sync.md`](../sync.md).
+Sync has five machines worth knowing before you change it: the scheduler (rounds and retries), the runtime (mode), the badge (what every surface shows), biometric unlock and the per-setting config conflict. Each section gives the states, the events, the one place that changes the state, and what a test can read. Protocol and bucket layout are in [`docs/sync.md`](../sync.md).
 
 ## What a test can read
 
@@ -10,6 +10,9 @@ Sync has four machines worth knowing before you change it: the scheduler (rounds
 | `data-busy` | same element | empty when idle, else the running action: `test`, `save`, `unlock`, `now`, `disable`, `forget`, `rename-<device id>`, `conflict-<config id>-<local or remote>` |
 | `data-sync-state` | top bar sync button (`.t3-topbar-sync-button`) | `off`, `offline`, `error`, `conflict`, `partial`, `locked`, `syncing`, `synced`, `ready` |
 | `data-sync-retry` | same button, only when the state is `error` | `scheduled`, `stopped`, `blocked` |
+| `data-state` | biometric unlock block (`.sync-biometric`), present only on macOS and iOS/iPadOS | `off`, `storing`, `ready`, `prompting`, `failed` |
+| `data-biometric` | same block | `on` while a keychain item should exist, else `off` |
+| `data-reason` | same block, only when the state is `failed` | `cancelled`, `lockout`, `not-enrolled`, `unavailable`, `missing`, `mismatch`, `connection`, `locked`, `failed` |
 
 The top bar also holds a `role="status"` `aria-live="polite"` line with the same state in words. Wait for `data-busy=""` instead of sleeping after an action.
 
@@ -77,7 +80,7 @@ stateDiagram-v2
   loading --> locked: initialize() ok, sync enabled
   loading --> disabled: initialize() ok, sync off
   loading --> unreadable: initialize() throws
-  locked --> ready: unlock or recovery file ok
+  locked --> ready: unlock, recovery file or biometric unlock ok
   locked --> ready: configure ok
   disabled --> ready: configure ok
   unreadable --> ready: configure ok
@@ -96,6 +99,8 @@ stateDiagram-v2
 | `initialize()` throws | loading | unreadable |
 | `skip()` | locked | locked, `skipped: true` |
 | `unlock` / `unlockRecoveryFile` ok | locked | ready, new scheduler, `trigger("start")` |
+| `tryBiometricUnlock` ok | locked | ready, on the recovery-key path (root key, no passphrase) |
+| `tryBiometricUnlock` fails | locked | locked; only the biometric state changes |
 | `configure` ok | any | ready |
 | `configure` fails before it stops the round | any | unchanged, the result is returned |
 | `configure` / `unlock*`: old round not settled in 5 s | ready | ready, stalled: `{ phase: "error", error: "timeout", retryStopped: true }` |
@@ -187,6 +192,63 @@ stateDiagram-v2
 | `passphrase` | the recovery file, passphrase or bucket did not match |
 | `network`, `timeout`, `access`, `bucket`, `header`, `configuration`, `conditions` | the matching `sync.connection.*` text |
 | the call throws | the generic did-not-match text |
+
+## Biometric unlock
+
+`BiometricState` and `biometricTransition` in `src/middlelayers/sync/biometric-key.ts`. The runtime holds the state and changes it only in `SyncRuntime.biometric` (`src/middlelayers/sync/runtime.ts`); `biometricStatus()` exposes it through the same `subscribe` as the mode. `SyncBiometricSetting` and `SyncBiometricUnlock` in `src/components/settings/sync-biometric.tsx` render it on the settings pages and next to every locked passphrase field. What is stored, and why each failure is handled as it is, is in [`docs/sync-biometric-unlock.md`](../sync-biometric-unlock.md).
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> unavailable: checked, no biometrics on this platform
+  idle --> off: checked, switch off
+  idle --> ready: checked, switch on
+  off --> storing: store
+  storing --> ready: stored
+  storing --> failed: failed (switch stays off)
+  ready --> prompting: prompt
+  prompting --> ready: unlocked
+  prompting --> failed: failed
+  ready --> failed: failed (the key could not be deleted)
+  failed --> prompting: prompt (switch still on)
+  failed --> storing: store (switch off)
+  failed --> ready: reset (switch still on)
+  failed --> off: reset (switch off)
+  ready --> off: disabled
+  prompting --> off: disabled
+  storing --> off: disabled
+  failed --> off: disabled
+```
+
+| state | meaning |
+|---|---|
+| `idle` | before `initialize()` has asked the platform |
+| `unavailable` | Windows, Linux, a device without biometric hardware, or a build that may not use the keychain; nothing is rendered and no event changes it |
+| `off` | available, no keychain item |
+| `storing` | the key is being checked against the bucket and written to the keychain |
+| `ready` | the switch is on and a keychain item should exist |
+| `prompting` | the system prompt is open |
+| `failed` | carries `reason`, `enabled` (is the switch still on) and, for an unexpected keychain status, `code` |
+
+| event | from | to |
+|---|---|---|
+| `checked` (`initialize()`) | idle | unavailable, off, or ready when the saved settings have `biometricUnlock` |
+| `store` (`enableBiometricUnlock()`, mode `ready` only) | off, failed with the switch off | storing |
+| `enableBiometricUnlock()` while the mode is not `ready` | off | failed `locked`, switch off |
+| `stored` | storing | ready; `biometricUnlock: true` is saved |
+| `prompt` (`tryBiometricUnlock()`, mode `locked` only) | ready, failed with the switch on | prompting |
+| `unlocked` | prompting | ready; the runtime mode becomes `ready` |
+| `failed` `cancelled`, `lockout`, `not-enrolled`, `unavailable`, `connection`, `failed` | prompting | failed, switch on, key kept |
+| `failed` `missing` | prompting | failed, switch off, `biometricUnlock` cleared |
+| `failed` `mismatch` (the bucket header rejects the key) | prompting | failed, switch off, keychain item deleted, `biometricUnlock` cleared |
+| `failed` (any reason) | storing | failed, switch off, keychain item deleted |
+| `failed` (`disableBiometricUnlock()` could not delete the item) | ready, failed | failed, switch as before |
+| `reset` (any successful unlock or configure) | failed | ready or off, by the switch |
+| `disabled` (`disableBiometricUnlock()` ok, `disable()`, `forgetRemote()`, `configure` with another bucket or a new header) | any but idle, unavailable | off, keychain item deleted |
+
+The automatic prompt: `claimBiometricPrompt()` returns `true` once per app session, while the mode is `locked` and the state is `ready`. The first `SyncBiometricUnlock` that mounts takes it and calls `tryBiometricUnlock`; a second surface or a remount does not prompt again, and a failed prompt is retried only from the button.
+
+Pinned by `biometric-key.test.ts` (transitions), `runtime-biometric.test.ts` (what each event does to the keychain, the settings and the mode), `sync-biometric.test.tsx` (markers and the single automatic prompt) and the browser specs `sync-biometric.spec.ts` / `ios-sync-biometric.spec.ts`.
 
 ## Config conflict (per synced setting)
 

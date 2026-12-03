@@ -18,6 +18,8 @@ pub mod snapshot_partial;
 pub mod startup_security;
 #[path = "../../src/startup_state.rs"]
 pub mod startup_state;
+#[path = "../../src/sync_biometric.rs"]
+pub mod sync_biometric;
 #[path = "../../src/sync_persistence.rs"]
 pub mod sync_persistence;
 #[path = "../../src/types.rs"]

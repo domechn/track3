@@ -9,6 +9,7 @@ import ConfirmDeleteDialog from "@/mobile/components/common/confirm-delete-dialo
 import { ConfigConflictChoices } from "@/components/sync-conflict-choices";
 import { isIOS } from "@/utils/platform";
 import { SyncActionButton } from "@/components/settings/sync-action-button";
+import { SyncBiometricSetting, SyncBiometricUnlock } from "@/components/settings/sync-biometric";
 import { SyncRecoveryUnlock } from "@/components/settings/sync-recovery";
 import { SyncStatusCard, syncSkippedCount, syncSkippedLabel } from "@/components/settings/sync-status-card";
 import { useSyncFeedback, waitForSyncResult } from "@/components/settings/use-sync-feedback";
@@ -262,9 +263,10 @@ export default function SyncSettingsPage() {
           <div role="note" className="rounded-lg border-2 border-destructive bg-destructive/10 p-4 font-semibold text-destructive dark:border-red-400 dark:text-red-300">
             {t(status.mode === "ready" || status.mode === "locked" ? "sync.recovery.passphraseWarning" : "sync.passphrase.warning")}
           </div>
-          {status.mode === "ready" ? (
+          {status.mode === "ready" ? (<>
             <p className="text-sm text-muted-foreground">{t("sync.recovery.session")}</p>
-          ) : (
+            <SyncBiometricSetting t={t} Toggle={Switch} />
+          </>) : (
             <>
               <div className="space-y-2">
                 <Label htmlFor="sync-passphrase">{t("sync.passphrase.label")}</Label>
@@ -290,6 +292,7 @@ export default function SyncSettingsPage() {
                 onClick={() => void (status.mode === "locked" ? unlock() : enable())}>
                 {t(status.mode === "locked" ? "sync.unlock" : "sync.enable")}
               </SyncActionButton>
+              {status.mode === "locked" && <SyncBiometricUnlock t={t} />}
               {status.mode === "locked" && <SyncRecoveryUnlock t={t} />}
             </>
           )}

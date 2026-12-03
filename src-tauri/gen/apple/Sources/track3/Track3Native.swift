@@ -264,6 +264,72 @@ public func track3IOSKeychainDelete() -> Bool {
     return status == errSecSuccess || status == errSecItemNotFound
 }
 
+// Biometric sync unlock (docs/sync-biometric-unlock.md). The sync root key is a separate keychain item:
+// this device only, never iCloud, readable only while unlocked and after Face ID, Touch ID or the device
+// passcode. There is no simulator file fallback: without the keychain the feature reports "not available".
+private enum Track3SyncKey {
+    static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "dev.track3.ios.sync-biometric",
+         kSecAttrAccount as String: "sync-root-key",
+         kSecAttrSynchronizable as String: false]
+    }
+}
+
+/// 0 when biometrics are set up, an LAError code when they are not, or errSecMissingEntitlement when
+/// this build cannot use the keychain (an unsigned simulator build).
+@_cdecl("track3_ios_sync_key_status")
+public func track3IOSSyncKeyStatus() -> Int32 {
+    var error: NSError?
+    let ready = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    let status = ready ? 0 : Int32(error?.code ?? LAError.Code.biometryNotAvailable.rawValue)
+    var probe = Track3SyncKey.query
+    probe[kSecMatchLimit as String] = kSecMatchLimitOne
+    probe[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
+    if SecItemCopyMatching(probe as CFDictionary, nil) == errSecMissingEntitlement { return Int32(errSecMissingEntitlement) }
+    return status
+}
+
+@_cdecl("track3_ios_sync_key_store")
+public func track3IOSSyncKeyStore(_ input: UnsafePointer<UInt8>?, _ length: Int32) -> Int32 {
+    guard let input, length == 32 else { return Int32(errSecParam) }
+    // User presence: Face ID, Touch ID or the passcode, and the item survives a change of enrolled biometrics.
+    guard let access = SecAccessControlCreateWithFlags(
+        nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, nil
+    ) else { return Int32(errSecParam) }
+    // An older item would make SecItemAdd fail as a duplicate.
+    let deleted = SecItemDelete(Track3SyncKey.query as CFDictionary)
+    guard deleted == errSecSuccess || deleted == errSecItemNotFound else { return Int32(deleted) }
+    var item = Track3SyncKey.query
+    item[kSecAttrAccessControl as String] = access
+    item[kSecValueData as String] = Data(bytes: input, count: 32)
+    return Int32(SecItemAdd(item as CFDictionary, nil))
+}
+
+/// Blocks until the user answers the system prompt; Rust calls it off the main thread.
+@_cdecl("track3_ios_sync_key_load")
+public func track3IOSSyncKeyLoad(_ reason: UnsafePointer<CChar>?, _ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+    guard let reason, let output, capacity == 32 else { return Int32(errSecParam) }
+    let context = LAContext()
+    context.localizedReason = String(cString: reason)
+    var query = Track3SyncKey.query
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    query[kSecUseAuthenticationContext as String] = context
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    guard status == errSecSuccess else { return Int32(status) }
+    guard let data = result as? Data, data.count == 32 else { return Int32(errSecDecode) }
+    data.copyBytes(to: output, count: 32)
+    return 0
+}
+
+@_cdecl("track3_ios_sync_key_delete")
+public func track3IOSSyncKeyDelete() -> Int32 {
+    let status = SecItemDelete(Track3SyncKey.query as CFDictionary)
+    return status == errSecItemNotFound || status == errSecMissingEntitlement ? 0 : Int32(status)
+}
+
 @_cdecl("track3_ios_install_native")
 public func track3IOSInstallNative() {
     DispatchQueue.main.async { Track3PrivacyLock.shared.install() }

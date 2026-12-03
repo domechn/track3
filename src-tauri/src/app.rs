@@ -22,6 +22,10 @@ use crate::{
     migration::run_migrations,
     refresh_persistence::persist_refresh as persist_refresh_atomically,
     startup_security::{acquire_app_instance_lock, LEGACY_ENCRYPTION_KEY},
+    sync_biometric::{
+        availability, keychain_result, prompt_reason, supported, wipe_string, BiometricError,
+        RootKey,
+    },
     sync_persistence::{
         delete_local_snapshot as delete_local_snapshot_atomically,
         delete_sync_snapshot as delete_sync_snapshot_atomically,
@@ -420,6 +424,79 @@ fn ios_share_file(handle: tauri::AppHandle, path: String) -> Result<(), String> 
     crate::ios_native::share_file(&handle, &path)
 }
 
+// Biometric sync unlock (docs/sync-biometric-unlock.md). The commands exist on every platform so the
+// frontend can ask; Linux and Windows have no backend and answer "not available".
+#[cfg(target_os = "ios")]
+use crate::ios_native as biometric_backend;
+#[cfg(target_os = "macos")]
+use crate::macos_biometric as biometric_backend;
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+mod biometric_backend {
+    use crate::sync_biometric::{LA_BIOMETRY_NOT_AVAILABLE, ROOT_KEY_LENGTH};
+
+    pub fn sync_key_status() -> i32 {
+        LA_BIOMETRY_NOT_AVAILABLE
+    }
+
+    pub fn sync_key_store(_key: &[u8; ROOT_KEY_LENGTH]) -> i32 {
+        crate::sync_biometric::ERR_SEC_NOT_AVAILABLE
+    }
+
+    pub fn sync_key_load(_reason: &str, _output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
+        crate::sync_biometric::ERR_SEC_NOT_AVAILABLE
+    }
+
+    pub fn sync_key_delete() -> i32 {
+        0
+    }
+}
+
+// Keychain calls can wait for the user, so they never run on the main thread.
+async fn biometric_task<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, BiometricError> + Send + 'static,
+) -> Result<T, BiometricError> {
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .unwrap_or(Err(BiometricError::Failed(
+            crate::sync_biometric::TASK_FAILED,
+        )))
+}
+
+#[tauri::command]
+async fn sync_biometric_available() -> bool {
+    biometric_task(|| Ok(supported(biometric_backend::sync_key_status())))
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+async fn sync_biometric_store(mut root_key: String) -> Result<(), BiometricError> {
+    let decoded = RootKey::decode(&root_key);
+    wipe_string(&mut root_key);
+    let key = decoded?;
+    biometric_task(move || {
+        availability(biometric_backend::sync_key_status())?;
+        keychain_result(biometric_backend::sync_key_store(key.bytes()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sync_biometric_load(locale: String) -> Result<String, BiometricError> {
+    biometric_task(move || {
+        let mut key = RootKey::empty();
+        let reason = prompt_reason(&locale, cfg!(target_os = "ios"));
+        keychain_result(biometric_backend::sync_key_load(reason, key.bytes_mut()))?;
+        Ok(key.encode())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sync_biometric_delete() -> Result<(), BiometricError> {
+    biometric_task(|| keychain_result(biometric_backend::sync_key_delete())).await
+}
+
 #[cfg(target_os = "ios")]
 fn allow_backup_folder(handle: &tauri::AppHandle, path: &str) -> Result<(), String> {
     let selected = std::path::Path::new(path);
@@ -802,6 +879,10 @@ pub fn run() {
         restore_local_snapshot,
         save_sync_state,
         get_database_url,
+        sync_biometric_available,
+        sync_biometric_store,
+        sync_biometric_load,
+        sync_biometric_delete,
         ios_key_recovery_needed,
         ios_startup_failure,
         ios_startup_status,
@@ -844,6 +925,10 @@ pub fn run() {
         restore_local_snapshot,
         save_sync_state,
         get_database_url,
+        sync_biometric_available,
+        sync_biometric_store,
+        sync_biometric_load,
+        sync_biometric_delete,
         ios_key_recovery_needed,
         ios_startup_failure,
         ios_startup_status,
@@ -886,6 +971,10 @@ pub fn run() {
         restore_local_snapshot,
         save_sync_state,
         get_database_url,
+        sync_biometric_available,
+        sync_biometric_store,
+        sync_biometric_load,
+        sync_biometric_delete,
         mark_frontend_ready,
         record_frontend_error,
     ]);
@@ -913,6 +1002,10 @@ pub fn run() {
         restore_local_snapshot,
         save_sync_state,
         get_database_url,
+        sync_biometric_available,
+        sync_biometric_store,
+        sync_biometric_load,
+        sync_biometric_delete,
     ]);
     builder
         .run(tauri::generate_context!())

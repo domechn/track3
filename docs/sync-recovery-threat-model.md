@@ -4,6 +4,8 @@
 
 The `.t3key` file contains only the 32 byte sync root key, encrypted under a required, separate file passphrase. It contains no local encryption key, S3 endpoint, bucket name, settings, or credentials. The root key can decrypt and forge every object in the configured sync bucket. Treat the file and its passphrase as sensitive. Losing both the sync passphrase and a usable recovery file makes the remote data unreadable.
 
+The optional keychain copy of the same root key (biometric unlock on macOS and iOS/iPadOS) has its own model in [`sync-biometric-unlock.md`](sync-biometric-unlock.md).
+
 The file is independent of existing Track3 exports and backups. It adds no database schema or sync object kind, and it does not change the sync header or 0.9.4 wire format.
 
 ## Attackers and controls

@@ -276,8 +276,24 @@ needs the existing passphrase. **The sync passphrase can NEVER be recovered.** L
 remote data permanently unreadable, even with valid S3 credentials. Store it
 in a safe place before enabling. Track3 keeps the passphrase and derived key in
 memory only for the current unlocked session. After a restart, unlock sync from the status
-indicator or Sync settings; automatic sync starts after unlock. There is no
-OS keychain option because Track3 has no existing keychain integration.
+indicator or Sync settings; automatic sync starts after unlock.
+
+On macOS and iOS/iPadOS, **Unlock sync with Touch ID / Face ID** in Sync
+settings is an optional shortcut for that unlock. It is off by default and can
+be turned on only while sync is unlocked. It stores the derived sync key (not
+the passphrase and not the S3 credentials) in this device's system keychain,
+readable only on this device, never in iCloud Keychain, and only after Touch
+ID, Face ID or the device password. At the next start Track3 shows the system
+prompt once; if you cancel it, or it fails for any reason, the passphrase
+field is still there and says why. Anyone who can pass the device's
+biometrics or knows the device password can then unlock sync on this device,
+so keep the switch off on a shared device. Turning the switch off, disabling
+sync, turning off sync on this device, forgetting remote data or pointing
+sync at another bucket deletes the stored key. The switch is not a backup:
+keep the passphrase or a recovery file. It is not available on Windows or
+Linux, and on macOS only in a build signed with the keychain entitlement.
+Details, limits and the checks still to be done on real devices are in
+[`docs/sync-biometric-unlock.md`](sync-biometric-unlock.md).
 
 The category switches cover snapshot history, settings, exchange/wallet/
 assistant secrets, rebalance targets, and assistant chats. Goals and alerts

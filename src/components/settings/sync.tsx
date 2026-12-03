@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/use-toast";
 import ConfirmDeleteDialog from "@/components/common/confirm-delete-dialog";
 import { ConfigConflictChoices } from "@/components/sync-conflict-choices";
 import { SyncActionButton } from "@/components/settings/sync-action-button";
+import { SyncBiometricSetting, SyncBiometricUnlock } from "@/components/settings/sync-biometric";
 import { SyncRecoveryUnlock } from "@/components/settings/sync-recovery";
 import { SyncStatusCard, syncSkippedCount, syncSkippedLabel } from "@/components/settings/sync-status-card";
 import { useSyncFeedback, waitForSyncResult } from "@/components/settings/use-sync-feedback";
@@ -313,6 +314,7 @@ export default function SyncSettingsPage() {
                 onClick={() => void (status.mode === "locked" ? unlock() : enable())}>
                 {t(status.mode === "locked" ? "sync.unlock" : "sync.enable")}
               </SyncActionButton>
+              {status.mode === "locked" && <SyncBiometricUnlock t={t} />}
               {status.mode === "locked" && <SyncRecoveryUnlock t={t} />}
             </>
           )}
@@ -433,6 +435,8 @@ export default function SyncSettingsPage() {
                 </>}
               </div>
             ))}
+            {/* In the full-width card so the two top cards keep their heights; the switch is a setting of this device. */}
+            {status.mode === "ready" && <SyncBiometricSetting t={t} className="border-t border-border py-3" />}
             <div className="sync-device-actions flex flex-wrap gap-2 pt-2">
               {status.mode !== "disabled" && <>
                 {wide ? <ConfirmDeleteDialog
