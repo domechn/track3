@@ -402,6 +402,9 @@ for (const state of ["currency-default", "currency-select", "currency-updating",
     await page.goto("/#/settings/configuration?section=currency");
     await expect(page.getByRole("heading", { name: "Currency & display", level: 1 })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "Rates preview" })).toBeVisible();
+    if (state === "currency-default") {
+      expect((await page.locator(".fidelity-currency-card.is-settings .fidelity-currency-row:last-child").boundingBox())?.height).toBe(75);
+    }
     if (state === "currency-select") {
       await page.getByRole("button", { name: /USD.*US dollar/ }).click();
       await expect(page.getByRole("option", { name: /EUR.*Euro/ })).toBeVisible();

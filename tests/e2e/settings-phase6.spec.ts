@@ -7,6 +7,7 @@ test("desktop Settings menu opens focused source and currency sections", async (
   await expect(page).toHaveURL(/#\/settings\/configuration\?section=sources$/);
   await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "About 0.9.21" })).toBeVisible();
   await expect(page.locator(".t3-settings-source-tabs")).toBeVisible();
+  await expect(page.locator(".t3-settings-source-tabs").getByRole("checkbox", { name: /Hide inactive/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: "General", exact: true })).toHaveCount(0);
   await expect(page.evaluate(() =>
     (window as any).__e2eInvoke(["download", "coins", "logos"].join("_"), { coins: [] })))
@@ -14,11 +15,14 @@ test("desktop Settings menu opens focused source and currency sections", async (
 
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Currency & display" }).click();
   await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
+  await expect(page.locator("#hideInactive")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Exchanges", exact: true })).toHaveCount(0);
 
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Data sources" }).click();
   await expect(page.locator(".t3-settings-source-tabs").getByRole("button", { name: /^Exchanges \d+$/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "General", exact: true })).toHaveCount(0);
+  await page.locator(".t3-settings-source-tabs").getByRole("button", { name: /^Custom assets \d+$/ }).click();
+  await expect(page.locator("#hideInactive")).toHaveCount(0);
 });
 
 test("desktop Settings keeps backup, blacklist, security, appearance, and About distinct", async ({ page }) => {

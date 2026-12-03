@@ -19,9 +19,23 @@ vi.mock("@/middlelayers/ui-state/source-status-store", () => ({ readStoredStatus
 
 afterEach(() => { statusState.statuses = []; });
 
+it("explains when every source on the tab is filtered out", async () => {
+  const noop = vi.fn();
+  render(<SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive onHideInactiveChange={noop} hiddenSourceCount={1}
+    exchanges={[{ type: "binance", apiKey: "sample", secret: "sample", active: false }]}
+    wallets={[]} brokers={[]} others={[]}
+    onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
+    onExchangeRemove={noop} onWalletRemove={noop} onBrokerRemove={noop} onOtherRemove={noop} onOtherAttach={noop}
+    onExchangeQuickLook={noop} onWalletQuickLook={noop} onBrokerQuickLook={noop}
+    onSaveExchange={async () => true} onSaveWallet={async () => true}
+    onSaveBroker={async () => true} onSaveCustom={() => true} />);
+  await screen.findByText("All sources in this tab are hidden");
+  expect(screen.getByTestId("source-table")).not.toHaveTextContent("No exchanges yet");
+});
+
 it("shows a source value from the latest snapshot's holdings", async () => {
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="exchanges" setTab={noop}
+  render(<SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[{ type: "binance", apiKey: "sample", secret: "sample", active: true }]}
     wallets={[]} brokers={[]} others={[]}
     onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
@@ -36,7 +50,7 @@ it("shows a source value from the latest snapshot's holdings", async () => {
 it("renames the visible source while keeping its snapshot holding", async () => {
   const noop = vi.fn();
   const rename = vi.fn();
-  render(<SourceDesign loading={false} tab="exchanges" setTab={noop}
+  render(<SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[{ type: "binance", alias: "Main", apiKey: "sample", secret: "sample", active: true }]}
     wallets={[]} brokers={[]} others={[]}
     onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
@@ -60,7 +74,7 @@ it("renames the visible source while keeping its snapshot holding", async () => 
 
 it("opens the custom editor from the visible symbol", () => {
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="custom" setTab={noop}
+  render(<SourceDesign loading={false} tab="custom" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[]} wallets={[]} brokers={[]} others={[{ symbol: "GOLD", amount: 2 }]}
     onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
     onExchangeRemove={noop} onWalletRemove={noop} onBrokerRemove={noop} onOtherRemove={noop} onOtherAttach={noop}
@@ -77,7 +91,7 @@ it("keeps a saved status with the active wallet when an earlier wallet is paused
   statusState.statuses = [{ sourceId: "btc:0", label: "Active", provider: "BTC",
     hint: "active…1234", status: "stale" }];
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="wallets" setTab={noop}
+  render(<SourceDesign loading={false} tab="wallets" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[]} wallets={[
       { type: "btc", address: "paused-address", alias: "Paused", active: false },
       { type: "btc", address: "active-address-1234", alias: "Active", active: true },
@@ -95,7 +109,7 @@ it("does not show a paused exchange's failure on the next active exchange", asyn
   statusState.statuses = [{ sourceId: "cex:0", label: "Main", provider: "Binance", hint: "main…1234",
     status: "failed", lastSuccessAt: "2026-10-30T09:41:00.000Z" }];
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="exchanges" setTab={noop}
+  render(<SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[
       { type: "binance", alias: "Main", apiKey: "main-key-1234", secret: "", active: false },
       { type: "okex", alias: "Trading", apiKey: "trading-key-5678", secret: "", active: true },
@@ -115,7 +129,7 @@ it("shows a paused exchange's stored last-success date when its provider is uniq
   statusState.statuses = [{ sourceId: "cex:2", label: "Kraken", kind: "exchange",
     provider: "Kraken", status: "ok", lastSuccessAt: "2026-10-12T18:05:00.000Z" }];
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="exchanges" setTab={noop}
+  render(<SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[{ type: "kraken", alias: "Kraken", apiKey: "sample-kraken-key", secret: "", active: false }]}
     wallets={[]} brokers={[]} others={[]}
     onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
@@ -132,7 +146,7 @@ it("does not claim a paused broker's saved status from its numbered hint", async
     provider: "Interactive Brokers", hint: "#1", status: "ok",
     lastSuccessAt: "2026-10-30T09:41:00.000Z" }];
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="brokers" setTab={noop}
+  render(<SourceDesign loading={false} tab="brokers" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[]} wallets={[]} brokers={[{
       type: "ibkr", alias: "Retirement", queryId: "query-1234", token: "", active: false,
     }]} others={[]}
@@ -150,7 +164,7 @@ it("shows a current broker's numbered failure beside its renamed source", async 
     provider: "Interactive Brokers", hint: "#1", status: "failed",
     detail: "Source timed out" }];
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="brokers" setTab={noop}
+  render(<SourceDesign loading={false} tab="brokers" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[]} wallets={[]} brokers={[{
       type: "ibkr", alias: "Retirement", queryId: "query-1234", token: "", active: true,
     }]} others={[]}
@@ -165,7 +179,7 @@ it("shows a current broker's numbered failure beside its renamed source", async 
 
 it("previews a wallet alias against exchange names on the same source page", async () => {
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="wallets" setTab={noop}
+  render(<SourceDesign loading={false} tab="wallets" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[{ type: "binance", alias: "Main", apiKey: "sample-key-1234", secret: "", active: true }]}
     wallets={[{ type: "btc", alias: "Cold", address: "bc1q-demo-cold-storage", active: true }]}
     brokers={[]} others={[]}
@@ -183,7 +197,7 @@ it("does not assign a legacy stale status when two sources share the same masked
   statusState.statuses = [{ sourceId: "cex:0", label: "Main", kind: "exchange",
     provider: "Binance", hint: "abcd…1234", status: "stale" }];
   const noop = vi.fn();
-  render(<SourceDesign loading={false} tab="exchanges" setTab={noop}
+  render(<SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[
       { type: "binance", alias: "Main", apiKey: "abcd-first-1234", secret: "", active: true },
       { type: "binance", alias: "Other", apiKey: "abcd-second-1234", secret: "", active: true },

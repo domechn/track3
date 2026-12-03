@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GlobalConfig } from "@/middlelayers/datafetch/types";
+import { configurationFromForm } from "@/middlelayers/ui-state/config-form";
 import Configuration from "./index";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), toast: vi.fn() }));
@@ -18,7 +19,7 @@ vi.mock("@tauri-apps/api/path", () => ({ appCacheDir: vi.fn().mockResolvedValue(
 vi.mock("@/middlelayers/configuration", () => ({
   DEFAULT_AI_CONTEXT_SIZE: 12,
   getCachedPreferCurrency: () => "USD",
-  getConfiguration: async () => structuredClone(stored),
+  getConfiguration: async () => structuredClone(loaded),
   saveConfiguration: mocks.save,
   queryQuerySize: async () => 10,
   queryPreferCurrency: async () => ({ currency: "USD", rate: 1, symbol: "$" }),
@@ -29,10 +30,11 @@ const stored: GlobalConfig = {
   configs: { groupUSD: true, hideInactive: false },
   exchanges: [{ name: "binance", alias: "Main", initParams: { apiKey: "sample-key", secret: "sample-secret" }, active: true }],
   stockConfig: { brokers: [] },
-  btc: { addresses: [] }, erc20: { addresses: [] }, sol: { addresses: [] },
+  btc: { addresses: [{ address: "paused-wallet", active: false, alias: "Paused wallet" }] }, erc20: { addresses: [] }, sol: { addresses: [] },
   doge: { addresses: [] }, trc20: { addresses: [] }, ton: { addresses: [] },
   sui: { addresses: [] }, others: [],
 };
+let loaded = stored;
 
 // Each save stays pending until the test settles it, so every state is observed without waiting on time.
 let saves: { resolve: () => void; reject: (error: Error) => void }[];
@@ -56,12 +58,87 @@ async function rename(from: string, to: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  loaded = stored;
   saves = [];
   mocks.save.mockImplementation(() => new Promise<void>((resolve, reject) => { saves.push({ resolve, reject }); }));
   window.location.hash = "#/settings/configuration?section=sources";
 });
 
 describe("desktop sources auto-save", () => {
+  it("does not show a hidden count when the current tab has no inactive sources", async () => {
+    await renderSources();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Hide inactive exchanges/i }));
+    expect(screen.queryByText(/Hidden:/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("source-table")).toHaveTextContent("Main");
+  });
+  it("keeps one source filter ID in the wide fidelity layout", async () => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(min-width: 1500px)",
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    }));
+    try {
+      const view = render(<MemoryRouter initialEntries={["/settings/configuration?section=sources"]}>
+        <Configuration initialPreferCurrency="USD" />
+      </MemoryRouter>);
+      await within(document.querySelector(".t3-fidelity-source-tabs") as HTMLElement)
+        .findByRole("checkbox", { name: /Hide inactive exchanges/i });
+      expect(document.querySelectorAll("#hideInactive")).toHaveLength(1);
+      view.unmount();
+    } finally {
+      media.mockRestore();
+    }
+  });
+  it("filters the active source tab, saves the preference, and restores it after reload", async () => {
+    loaded = configurationFromForm({
+      groupUSD: true, hideInactive: false,
+      exchanges: [
+        { type: "binance", alias: "Main", apiKey: "sample-key", secret: "sample-secret", active: true },
+        { type: "okex", alias: "Dormant exchange", apiKey: "sample-key-2", secret: "sample-secret-2", active: false },
+      ],
+      wallets: [{ type: "btc", alias: "Paused wallet", address: "paused-wallet", active: false }],
+      stockBrokers: [{ type: "ibkr", alias: "Dormant broker", queryId: "sample-id", token: "sample-token", active: false }],
+      others: [],
+    });
+    const view = render(<MemoryRouter initialEntries={["/settings/configuration?section=sources"]}>
+      <Configuration initialPreferCurrency="USD" />
+    </MemoryRouter>);
+    expect(document.querySelectorAll("#hideInactive")).toHaveLength(1);
+    const toolbar = within(document.querySelector(".t3-settings-source-tabs") as HTMLElement);
+    const control = await toolbar.findByRole("checkbox", { name: /Hide inactive exchanges/i });
+    expect(toolbar.queryByText("Hidden: 1")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("source-table")).toHaveTextContent("Dormant exchange"));
+    fireEvent.click(control);
+    expect(toolbar.getByText("Hidden: 1")).toBeInTheDocument();
+    const checked = toolbar.getByRole("checkbox", { name: "Hide inactive exchanges, brokers, and wallets" });
+    expect(checked).toBeChecked();
+    expect(checked).toHaveAccessibleDescription("Hidden: 1");
+    expect(screen.getByTestId("source-table")).not.toHaveTextContent("Dormant exchange");
+    fireEvent.click(toolbar.getByRole("button", { name: /^Wallets 1$/ }));
+    expect(toolbar.getByText("Hidden: 1")).toBeInTheDocument();
+    expect(screen.getByTestId("source-table")).not.toHaveTextContent("Paused wallet");
+    fireEvent.click(toolbar.getByRole("button", { name: /^Brokers 1$/ }));
+    expect(toolbar.getByText("Hidden: 1")).toBeInTheDocument();
+    expect(screen.getByTestId("source-table")).not.toHaveTextContent("Dormant broker");
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
+      configs: { groupUSD: true, hideInactive: true },
+    })));
+    loaded = { ...loaded, configs: { ...loaded.configs, hideInactive: true } };
+    await settle(() => saves[0].resolve());
+    view.unmount();
+    await renderSources();
+    expect(within(document.querySelector(".t3-settings-source-tabs") as HTMLElement)
+      .getByRole("checkbox", { name: /Hide inactive exchanges/i })).toBeChecked();
+    fireEvent.click(within(document.querySelector(".t3-settings-source-tabs") as HTMLElement)
+      .getByRole("button", { name: /^Custom assets 0$/ }));
+    expect(within(document.querySelector(".t3-settings-source-tabs") as HTMLElement)
+      .queryByRole("checkbox", { name: /Hide inactive exchanges/i })).not.toBeInTheDocument();
+  });
   it("saves the merged configuration once for one edit", async () => {
     await renderSources();
     await rename("Main", "Trading");

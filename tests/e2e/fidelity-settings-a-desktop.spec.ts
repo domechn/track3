@@ -195,6 +195,9 @@ for (const state of ["default", "select", "updating", "rates-error"] as const) {
     await shot(page, `currency-${state}`);
     await expect(page.getByTestId("currency-settings")).toBeVisible();
     if (state === "default") {
+      const main = (await page.locator(".t3-fidelity-currency-main").boundingBox())!;
+      const stable = (await page.locator(".t3-fidelity-currency-stable").boundingBox())!;
+      expect(Math.abs(main.y + main.height - stable.y - stable.height)).toBeLessThanOrEqual(1);
       await expect(page.locator(".t3-fidelity-currency .setting-row").first()).toHaveCSS("border-top-width", "1px");
       await expect(page.locator(".t3-fidelity-currency-rates tbody td").first()).toHaveCSS("border-top-width", "1px");
       await expect(page.locator(".t3-fidelity-currency-stable .stable-row").first()).toHaveCSS("border-top-width", "1px");

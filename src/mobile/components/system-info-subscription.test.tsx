@@ -205,35 +205,40 @@ describe("System Info subscription management", () => {
     expect(within(proCard as HTMLElement).getByText("ERC20 wallet refreshes")).toBeInTheDocument();
   });
   it("shows metered Pro usage on the iOS Pro settings screen", async () => {
-    vi.mocked(isIOS).mockReturnValue(true);
-    mocks.getLicenseIfIsPro.mockResolvedValue("pro");
-    mocks.getUsage.mockResolvedValue({ enforced: true, usage: exhaustedUsage });
-    mocks.getSubscriptionInfo.mockResolvedValue({
-      planType: "monthly", status: "active", currentPeriodEnd: "2026-12-03T00:00:00.000Z",
-      cancelAtPeriodEnd: false, isLegacy: false,
-      usage: exhaustedUsage,
-    });
-    window.location.hash = "#/settings?section=pro";
-    render(<SystemInfo onProStatusChange={vi.fn()} />);
-    expect(await screen.findAllByText("ERC20 wallet refreshes")).toHaveLength(2);
-    expect(screen.getByRole("heading", { name: "This month's usage" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Track3 Pro" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "This month's usage" })).toBeInTheDocument();
-    expect(screen.getByText("TRON wallet refreshes")).toBeInTheDocument();
-    expect(screen.getByText("TRON / TRC20 wallet refreshes")).toBeInTheDocument();
-    const warning = screen.getByRole("alert");
-    expect(within(warning).getByText("ERC20 refresh limit reached")).toBeInTheDocument();
-    expect(warning).toHaveTextContent("300 of 300 used this month");
-    expect(warning).toHaveTextContent("3 Nov");
-    expect(warning).toHaveTextContent("TRON refreshes still work: 292 left");
-    const planCard = screen.getByRole("heading", { level: 2, name: "Track3 Pro" }).closest("[data-ui-card]");
-    expect(within(planCard?.querySelector(".fidelity-b-pro-actions") as HTMLElement)
-      .queryByRole("button", { name: "Deactivate license" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Deactivate license" })).toBeInTheDocument();
-    expect(screen.getAllByRole("progressbar")).toHaveLength(2);
-    expect(screen.getAllByText(/Resets/)).toHaveLength(1);
-    expect(within(screen.getByTestId("system-info-card")).getByText("0.6.1").parentElement).toHaveTextContent(/Track3 0.6.1/);
-    await waitFor(() => expect(screen.getByRole("progressbar", { name: "ERC20 wallet refreshes" }).firstElementChild).toHaveClass("bg-destructive"));
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-02T00:00:00.000Z"));
+    try {
+      vi.mocked(isIOS).mockReturnValue(true);
+      mocks.getLicenseIfIsPro.mockResolvedValue("pro");
+      mocks.getUsage.mockResolvedValue({ enforced: true, usage: exhaustedUsage });
+      mocks.getSubscriptionInfo.mockResolvedValue({
+        planType: "monthly", status: "active", currentPeriodEnd: "2026-12-03T00:00:00.000Z",
+        cancelAtPeriodEnd: false, isLegacy: false,
+        usage: exhaustedUsage,
+      });
+      window.location.hash = "#/settings?section=pro";
+      render(<SystemInfo onProStatusChange={vi.fn()} />);
+      expect(await screen.findAllByText("ERC20 wallet refreshes")).toHaveLength(2);
+      expect(screen.getByRole("heading", { name: "This month's usage" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 2, name: "Track3 Pro" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 3, name: "This month's usage" })).toBeInTheDocument();
+      expect(screen.getByText("TRON wallet refreshes")).toBeInTheDocument();
+      expect(screen.getByText("TRON / TRC20 wallet refreshes")).toBeInTheDocument();
+      const warning = screen.getByRole("alert");
+      expect(within(warning).getByText("ERC20 refresh limit reached")).toBeInTheDocument();
+      expect(warning).toHaveTextContent("300 of 300 used this month");
+      expect(warning).toHaveTextContent("3 Nov");
+      expect(warning).toHaveTextContent("TRON refreshes still work: 292 left");
+      const planCard = screen.getByRole("heading", { level: 2, name: "Track3 Pro" }).closest("[data-ui-card]");
+      expect(within(planCard?.querySelector(".fidelity-b-pro-actions") as HTMLElement)
+        .queryByRole("button", { name: "Deactivate license" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Deactivate license" })).toBeInTheDocument();
+      expect(screen.getAllByRole("progressbar")).toHaveLength(2);
+      expect(screen.getAllByText(/Resets/)).toHaveLength(1);
+      expect(within(screen.getByTestId("system-info-card")).getByText("0.6.1").parentElement).toHaveTextContent(/Track3 0.6.1/);
+      await waitFor(() => expect(screen.getByRole("progressbar", { name: "ERC20 wallet refreshes" }).firstElementChild).toHaveClass("bg-destructive"));
+    } finally {
+      now.mockRestore();
+    }
   });
   it("shows the reported expiry date and paused features on the iOS Pro screen", async () => {
     vi.mocked(isIOS).mockReturnValue(true);

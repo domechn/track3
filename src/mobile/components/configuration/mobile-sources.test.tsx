@@ -219,6 +219,19 @@ describe("mobile data sources", () => {
     expect(screen.queryByRole("button", { name: "Add source" })).toBeNull();
   });
 
+  it("explains when every source on the phone tab is filtered out", () => {
+    render(<MobileSources {...props} fidelityLayout selectedKind="exchange" hideInactive
+      exchanges={[{ ...props.exchanges[0], active: false }]} />);
+    expect(screen.getByText("All sources in this tab are hidden")).toBeVisible();
+    expect(screen.queryByText("No data sources yet")).not.toBeInTheDocument();
+  });
+
+  it("keeps paused sources in the phone footer after filtering", async () => {
+    render(<MobileSources {...props} fidelityLayout selectedKind="exchange" hideInactive
+      exchanges={[props.exchanges[0], { ...props.exchanges[0], apiKey: "paused-key", active: false }]} />);
+    expect(await screen.findByText("1 active, 1 paused")).toBeVisible();
+  });
+
   it("uses a full empty state for an unconfigured section beside an existing source", () => {
     render(<MobileSources {...props} />);
     const wallets = screen.getByRole("region", { name: "Wallets" });

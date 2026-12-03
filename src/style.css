@@ -1789,6 +1789,13 @@ button.analyze-source-list-name { height: 44px; line-height: 44px; }
 }
 .t3-settings-source-tabs button[aria-pressed="true"] { color: hsl(var(--foreground)); }
 .t3-settings-source-tabs button[aria-pressed="true"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: hsl(var(--primary)); content: ""; }
+.t3-hide-inactive-source-control { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 34px; margin-left: auto; color: hsl(var(--muted-foreground)); font-size: 11px; white-space: nowrap; cursor: pointer; }
+.t3-hide-inactive-source-control input { width: 16px; height: 16px; margin: 0; accent-color: hsl(var(--primary)); }
+.t3-hide-inactive-source-control small { color: hsl(var(--foreground)); font-size: 11px; }
+@media (max-width: 1100px) {
+  .t3-settings-source-tabs { flex-wrap: wrap; overflow: visible; }
+  .t3-settings-source-tabs .t3-hide-inactive-source-control { min-height: 42px; }
+}
 .sync-settings-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
 .sync-settings-page.space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
 .sync-settings-page > [role="alert"], .sync-settings-page > .t3-settings-page-head, .sync-settings-page > .t3-sync-categories, .sync-settings-page > .t3-sync-conflicts, .sync-settings-page > .t3-sync-devices { grid-column: 1 / -1; }
@@ -2166,6 +2173,7 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-fidelity-source-tabs button span { color: hsl(var(--faint)); }
   .t3-fidelity-source-tabs button[aria-pressed="true"] { color: hsl(var(--foreground)); }
   .t3-fidelity-source-tabs button[aria-pressed="true"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: hsl(var(--accent-data)); content: ""; }
+  .t3-fidelity-source-tabs .t3-hide-inactive-source-control { align-self: center; }
   .t3-fidelity-source-card { overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--card)); }
   .t3-fidelity-source-head, .t3-fidelity-source-row, .t3-fidelity-source-foot { display: grid; grid-template-columns: minmax(220px,1fr) 110px 120px 140px 64px 172px; align-items: center; gap: 16px; padding-right: 20px; padding-left: 20px; }
   .t3-fidelity-source-head { height: 36px; border-bottom: 1px solid hsl(var(--border)); color: hsl(var(--faint)); font-size: 12px; }

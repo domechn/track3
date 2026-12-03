@@ -24,13 +24,17 @@ import { configurationFromForm } from "@/middlelayers/ui-state/config-form";
 type Tab = "exchanges" | "wallets" | "brokers" | "custom";
 type Holding = { wallet: string; symbol: string; amount: number; value: number; price: number };
 type SourceEntry =
-  | { kind: "exchange"; row: ExchangeRow; name: string; identity: string; active: boolean }
-  | { kind: "wallet"; row: WalletRow; name: string; identity: string; active: boolean }
-  | { kind: "broker"; row: StockBrokerRow; name: string; identity: string; active: boolean };
+  | { kind: "exchange"; row: ExchangeRow; name: string; identity: string; active: boolean; index: number }
+  | { kind: "wallet"; row: WalletRow; name: string; identity: string; active: boolean; index: number }
+  | { kind: "broker"; row: StockBrokerRow; name: string; identity: string; active: boolean; index: number };
 type Props = {
   loading: boolean;
   tab: Tab;
   setTab: (tab: Tab) => void;
+  showFilter?: boolean;
+  hideInactive: boolean;
+  onHideInactiveChange: (value: boolean) => void;
+  hiddenSourceCount: number;
   exchanges: ExchangeRow[];
   wallets: WalletRow[];
   brokers: StockBrokerRow[];
@@ -67,7 +71,7 @@ const brokerIdentity = (row: StockBrokerRow) => md5(`${row.type}:${row.queryId}`
 
 export function SourceDesign({
   loading,
-  tab, setTab, exchanges, wallets, brokers, others,
+  tab, setTab, showFilter = true, hideInactive, onHideInactiveChange, hiddenSourceCount, exchanges, wallets, brokers, others,
   onExchangeToggle, onWalletToggle, onBrokerToggle,
   onExchangeRemove, onWalletRemove, onBrokerRemove, onOtherRemove, onOtherAttach,
   onExchangeQuickLook, onWalletQuickLook, onBrokerQuickLook,
@@ -125,13 +129,13 @@ export function SourceDesign({
     ? `${t("fidelity.source.today")} ${new Date(refreshedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`
     : refreshedAt ? new Date(refreshedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—";
   const counts = { exchanges: exchanges.length, wallets: wallets.length, brokers: brokers.length, custom: others.length };
-  const rows = useMemo<SourceEntry[]>(() => tab === "exchanges"
-    ? exchanges.map((row) => ({ kind: "exchange" as const, row, name: row.alias || row.type, identity: exchangeIdentity(row), active: row.active }))
+  const rows = useMemo<SourceEntry[]>(() => (tab === "exchanges"
+    ? exchanges.map((row, index) => ({ kind: "exchange" as const, row, name: row.alias || row.type, identity: exchangeIdentity(row), active: row.active, index }))
     : tab === "wallets"
-      ? wallets.map((row) => ({ kind: "wallet" as const, row, name: row.alias || `${row.address.slice(0, 4)}…${row.address.slice(-4)}`, identity: walletIdentity(row), active: row.active }))
+      ? wallets.map((row, index) => ({ kind: "wallet" as const, row, name: row.alias || `${row.address.slice(0, 4)}…${row.address.slice(-4)}`, identity: walletIdentity(row), active: row.active, index }))
       : tab === "brokers"
-        ? brokers.map((row) => ({ kind: "broker" as const, row, name: row.alias || "Interactive Brokers", identity: brokerIdentity(row), active: row.active }))
-        : [], [tab, exchanges, wallets, brokers]);
+        ? brokers.map((row, index) => ({ kind: "broker" as const, row, name: row.alias || "Interactive Brokers", identity: brokerIdentity(row), active: row.active, index }))
+        : [] as SourceEntry[]).filter((entry) => !hideInactive || entry.active), [tab, exchanges, wallets, brokers, hideInactive]);
   const renameNames = [
     ...exchanges.map((row) => row.alias || sourceAliasFallback("exchange", row.type, row.apiKey)),
     ...wallets.map((row) => row.alias || sourceAliasFallback("wallet", row.type, row.address)),
@@ -210,6 +214,14 @@ export function SourceDesign({
         <button type="button" key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
           {names[item]} <span>{counts[item]}</span>
         </button>)}
+      {tab !== "custom" && showFilter && <label className="t3-hide-inactive-source-control">
+        <input id="hideInactive" type="checkbox" checked={hideInactive}
+          aria-labelledby="hideInactiveLabel"
+          aria-describedby={hiddenSourceCount > 0 ? "hiddenInactiveSourceCount" : undefined}
+          onChange={(event) => onHideInactiveChange(event.target.checked)} />
+        <span id="hideInactiveLabel">{t("config.hideInactiveSources")}</span>
+        {hiddenSourceCount > 0 && <small id="hiddenInactiveSourceCount">{t("config.hiddenSourcesCount").replace("{count}", String(hiddenSourceCount))}</small>}
+      </label>}
     </div>
     <div className="t3-fidelity-source-card" data-testid="source-table">
       {tab !== "custom" ? loading || holdingsLoading ? <>
@@ -256,7 +268,7 @@ export function SourceDesign({
               <button type="button" className="t3-fidelity-source-quick" data-testid={`source-quicklook-${name}`} disabled={!active} onClick={() => setOverlay({ kind: "quicklook", name, identity, refresh })}><MagnifyingGlassIcon />{t("fidelity.source.quickLook")}</button>
               <AliasRename alias={row.alias} name={name}
                 fallback={aliasFallback(entry)}
-                names={renameNames} index={renameOffset + rowIndex}
+                names={renameNames} index={renameOffset + entry.index}
                 onRename={(alias) => {
                   if (kind === "exchange") onExchangeRename?.(row.type, row.apiKey, alias);
                   else if (kind === "wallet") onWalletRename?.(row.type, row.address, alias);
@@ -269,7 +281,11 @@ export function SourceDesign({
           </div>;
         })}
         <div className="t3-fidelity-source-foot"><span>{activeCount} {t("fidelity.source.activeLower")}{rows.length - activeCount ? `, ${rows.length - activeCount} ${t("fidelity.source.pausedLower")}` : ""}{rowStatuses.flatMap((status, index) => status?.status === "stale" && rows[index].active ? [` · ${t("fidelity.source.staleNote").replace("{name}", rows[index].name).replace("{time}", status.lastSuccessAt ? new Date(status.lastSuccessAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : "—")}`] : []).join("")}</span><b>{usd(total)}</b></div>
-      </> : emptySource : !others.length ? emptySource : <>
+      </> : hideInactive && counts[tab] > 0
+        ? <div className="t3-fidelity-source-empty"><EmptyState icon={BackpackIcon}
+          className="t3-fidelity-source-empty-inner"
+          title={t("config.filteredSourcesTitle")} hint={t("config.filteredSourcesHint")} /></div>
+        : emptySource : !others.length ? emptySource : <>
         <div className="t3-fidelity-source-head custom"><span>{t("fidelity.source.asset")}</span><span>{t("fidelity.source.price")}</span><span>{t("fidelity.source.attachedTo")}</span><span>{t("fidelity.source.value")}</span><span>{t("fidelity.source.active")}</span><span /></div>
         {others.map((row, index) => <div className="t3-fidelity-source-row custom" key={`${row.symbol}:${index}`}>
           <div className="t3-fidelity-source-id"><span className="t3-fidelity-source-logo">{row.symbol === "GOLD" ? "AU" : row.symbol.slice(0, 2)}</span><div><button type="button" className="t3-fidelity-source-name" aria-label={`${t("fidelity.source.edit")} ${row.symbol}`} onClick={() => setEditor(tab)}><b>{row.symbol}</b></button><small title={row.alias || row.symbol}>{row.alias || row.symbol} · {amount(row.amount)}</small></div></div>

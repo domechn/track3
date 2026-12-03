@@ -105,8 +105,6 @@ export interface SummaryCardsProps {
 export interface GeneralSettingsProps {
   groupUSD: boolean;
   onGroupUSDChange: (v: boolean) => void;
-  hideInactive: boolean;
-  onHideInactiveChange: (v: boolean) => void;
   querySize: number;
   onQuerySizeChange: (val: string) => void;
   preferCurrency: string;

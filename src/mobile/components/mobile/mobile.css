@@ -1777,6 +1777,10 @@ body:has(#app-top-bar .t3-topbar-sync-button) .ios-d3-toast-viewport > li[data-s
 .t3-mobile-source-tabs button span { color: hsl(var(--faint)); font-size: 11px; }
 .t3-mobile-source-tabs button[aria-selected="true"] { color: hsl(var(--foreground)); }
 .t3-mobile-source-tabs button[aria-selected="true"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: hsl(var(--primary)); content: ""; }
+.t3-mobile-hide-inactive-source-control { display: flex; min-height: 44px; align-items: center; gap: 8px; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 16px; }
+.t3-mobile-hide-inactive-source-control > span { min-width: 0; flex: 1; }
+.t3-mobile-hide-inactive-source-control small { flex: none; color: hsl(var(--foreground)); font-size: 11px; white-space: nowrap; }
+.t3-mobile-hide-inactive-source-control [role="switch"] { flex: none; min-width: 44px; min-height: 44px; }
 .ios-d3-settings .ios-large-title { color: hsl(var(--foreground)); font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
 .ios-d3-mobile-appearance:has(.t3-mobile-theme-choice) .mobile-inset-heading { margin: 0 0 12px; color: hsl(var(--foreground)); font-size: 18px; font-weight: 600; }
 .ios-d3-mobile-appearance:has(.t3-mobile-theme-choice) .mobile-inset-group { display: grid; gap: 10px; padding: 14px; border: 1px solid hsl(var(--border)); border-radius: var(--radius); background: hsl(var(--card)); }
@@ -3473,7 +3477,6 @@ body:has(.fidelity-history, .fidelity-history-detail) {
   .fidelity-currency-row p { margin: 2px 0 0; color: #b4b6bc; font-size: 12px; line-height: 18px; }
   .fidelity-currency-display-heading { margin: 20px 0 8px !important; }
   .fidelity-currency-display-heading + .fidelity-currency-row { height: 85px; }
-  .fidelity-currency-display-heading + .fidelity-currency-row + .fidelity-currency-row { height: 72px; }
   .fidelity-currency-row:last-child { height: 75px; padding-bottom: 4px; }
   .fidelity-currency-row:last-child > div:first-child p { max-width: 135px; }
   .fidelity-currency-control { position: relative; flex: none; }

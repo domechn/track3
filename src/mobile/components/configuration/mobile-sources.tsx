@@ -37,6 +37,7 @@ function ShieldIcon() {
 }
 
 export type MobileSourcesProps = {
+  hideInactive?: boolean;
   renameNames?: string[];
   fidelityLayout?: boolean;
   fromOnboarding?: boolean;
@@ -244,6 +245,11 @@ export function MobileSources(props: MobileSourcesProps) {
     { kind: "wallet", label: t("mobile.sources.wallets"), add: t("mobile.sources.addWallet"), rows: props.wallets, options: props.walletOptions },
     { kind: "broker", label: t("mobile.sources.brokers"), add: t("mobile.sources.addBroker"), rows: props.brokers, options: props.brokerOptions },
   ];
+  const displaySections = sections.map((section) => ({
+    ...section,
+    visibleRows: section.rows.map((row, index) => ({ row, index }))
+      .filter(({ row }) => !props.hideInactive || row.active),
+  }));
   const statusPeers = sections.flatMap(({ kind, rows }) => rows.map((row) => {
     const identifier = kind === "exchange" ? (row as ExchangeRow).apiKey
       : kind === "wallet" ? (row as WalletRow).address : (row as StockBrokerRow).queryId;
@@ -306,7 +312,7 @@ export function MobileSources(props: MobileSourcesProps) {
         </ol>
         <Button className="ios-d3-editor-primary mt-5 min-h-12 w-full" onClick={() => setKindPickerOpen(true)}>{t("mobile.sources.addSource")}</Button>
       </div>}
-      {hasSources && sections.filter(({ kind }) => !props.selectedKind || kind === props.selectedKind).map(({ kind, label, add, rows, options }) => (
+      {hasSources && displaySections.filter(({ kind }) => !props.selectedKind || kind === props.selectedKind).map(({ kind, label, add, rows, visibleRows, options }) => (
         <section key={kind} aria-label={label}
           className={`ios-d3-source-section${props.fidelityLayout ? " fidelity-source-section" : " space-y-2"}`}>
           {!props.fidelityLayout && <div className="flex items-center justify-between gap-2">
@@ -314,12 +320,13 @@ export function MobileSources(props: MobileSourcesProps) {
             <Button className="ios-d3-text-action min-h-11" variant="ghost" onClick={() => start(kind)}>{add}</Button>
           </div>}
           <div className={props.fidelityLayout ? "fidelity-source-group" : "ios-d3-source-group overflow-hidden rounded-2xl bg-card"}>
-            {props.fidelityLayout && !snapshot && rows.length > 0
-              ? <>{rows.map((row, index) => <div key={`${row.type}-${index}`} className="fidelity-source-skeleton-row" aria-hidden="true">
+            {props.fidelityLayout && !snapshot && visibleRows.length > 0
+              ? <>{visibleRows.map(({ row, index }) => <div key={`${row.type}-${index}`} className="fidelity-source-skeleton-row" aria-hidden="true">
                 <div><i /><span><i /><i /></span><i /></div><div><i /><i /></div>
               </div>)}<div className="fidelity-source-skeleton-foot" aria-hidden="true" /></>
-              : rows.length === 0 ? <EmptyState icon={BackpackIcon} title={t("mobile.sources.empty")}
-                hint={t("fidelity.settings.sources.emptyHint")} /> : rows.map((row, index) => {
+              : visibleRows.length === 0 ? <EmptyState icon={BackpackIcon}
+                title={t(props.hideInactive && rows.length > 0 ? "config.filteredSourcesTitle" : "mobile.sources.empty")}
+                hint={t(props.hideInactive && rows.length > 0 ? "config.filteredSourcesHint" : "fidelity.settings.sources.emptyHint")} /> : visibleRows.map(({ row, index }) => {
               const identity = kind === "exchange" ? maskSensitive((row as ExchangeRow).apiKey)
                 : kind === "wallet" ? truncateAddress((row as WalletRow).address)
                 : maskSensitive((row as StockBrokerRow).queryId);
