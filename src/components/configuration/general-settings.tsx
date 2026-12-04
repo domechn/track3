@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -49,15 +49,15 @@ const GeneralSettings = memo(function GeneralSettings({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="flex items-center space-x-2">
-          <Checkbox
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="groupUSD" className="text-sm touch:flex touch:min-h-11 touch:items-center">
+            {t("config.groupStablecoins")}
+          </Label>
+          <Switch
             id="groupUSD"
             checked={groupUSD}
-            onCheckedChange={(v) => onGroupUSDChange(!!v)}
+            onCheckedChange={onGroupUSDChange}
           />
-          <Label htmlFor="groupUSD" className="text-sm touch:flex touch:min-h-11 touch:items-center">
-            Group stable coins into USDT (USDC, TUSD, DAI...)
-          </Label>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2 touch:min-w-0">

@@ -814,6 +814,7 @@
   "config.manualBalanceDesc": "Manual balance entries",
   "config.baseCurrency": "Base Currency",
   "config.general": "General",
+  "config.groupStablecoins": "Group stable coins into USDT (USDC, TUSD, DAI...)",
   "config.countOfResults": "Count of Results",
   "config.activeCount": "{n} active",
   "config.exchangeShownTotal": "{shown} shown / {total} total",

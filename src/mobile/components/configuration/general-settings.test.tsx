@@ -33,13 +33,21 @@ describe("GeneralSettings", () => {
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });
-  it("renders groupUSD checkbox", () => {
+  it("renders groupUSD switch", () => {
     render(<GeneralSettings {...baseProps} />);
 
-    const checkbox = screen.getByRole("checkbox", {
+    const groupSwitch = screen.getByRole("switch", {
       name: /Group stable coins/i,
     });
-    expect(checkbox).toBeInTheDocument();
+    expect(groupSwitch).toBeInTheDocument();
+  });
+
+  it("turns off groupUSD when its label is clicked", () => {
+    const onGroupUSDChange = vi.fn();
+    render(<GeneralSettings {...baseProps} onGroupUSDChange={onGroupUSDChange} />);
+
+    fireEvent.click(screen.getByText(/Group stable coins into USDT/i));
+    expect(onGroupUSDChange).toHaveBeenCalledWith(false);
   });
 
   it("does not show the source filter in general settings", () => {
@@ -52,6 +60,15 @@ describe("GeneralSettings", () => {
     render(<GeneralSettings {...baseProps} />);
     expect(screen.getByRole("switch", { name: /Group stable coins/i })).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: /Hide inactive/i })).not.toBeInTheDocument();
+    vi.mocked(isIOS).mockReturnValue(false);
+  });
+  it("turns off groupUSD when its iPhone row label is clicked", () => {
+    vi.mocked(isIOS).mockReturnValue(true);
+    const onGroupUSDChange = vi.fn();
+    render(<GeneralSettings {...baseProps} onGroupUSDChange={onGroupUSDChange} />);
+
+    fireEvent.click(screen.getByText(/Group stable coins into USDT/i));
+    expect(onGroupUSDChange).toHaveBeenCalledWith(false);
     vi.mocked(isIOS).mockReturnValue(false);
   });
   it("omits the source filter from the iPhone fidelity layout", () => {

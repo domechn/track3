@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/mobile/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch as DesktopSwitch } from "@/components/ui/switch";
 import { Switch } from "@/mobile/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
@@ -59,7 +59,7 @@ const GeneralSettings = memo(function GeneralSettings({
 
   if (mobile) return <div className="ios-d3-mobile-general">
     <InsetGroup>
-      <ListRow trailing={<Switch id="groupUSD" checked={groupUSD} onCheckedChange={onGroupUSDChange} aria-label={t("config.groupStablecoins")} />}>{t("config.groupStablecoins")}</ListRow>
+      <ListRow trailing={<Switch id="groupUSD" checked={groupUSD} onCheckedChange={onGroupUSDChange} aria-label={t("config.groupStablecoins")} />}><label htmlFor="groupUSD">{t("config.groupStablecoins")}</label></ListRow>
       <ListRow onClick={() => setPicker("size")} value={String(querySize)}>{t("config.mobile.countOfResults")}</ListRow>
       <ListRow onClick={() => setPicker("currency")} value={preferCurrencyLoading ? <Skeleton className="h-4 w-12" /> : preferCurrency}>{t("config.mobile.baseCurrency")}</ListRow>
     </InsetGroup>
@@ -91,15 +91,11 @@ const GeneralSettings = memo(function GeneralSettings({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className={mobile ? "ios-d3-currency-toggle flex items-center" : "flex items-center space-x-2"}>
-          {mobile ? <Switch id="groupUSD" checked={groupUSD} onCheckedChange={onGroupUSDChange} /> : <Checkbox
-            id="groupUSD"
-            checked={groupUSD}
-            onCheckedChange={(v) => onGroupUSDChange(!!v)}
-          />}
+        <div className="flex items-center justify-between gap-4">
           <Label htmlFor="groupUSD" className="text-sm touch:flex touch:min-h-11 touch:items-center">
             {t("config.groupStablecoins")}
           </Label>
+          <DesktopSwitch id="groupUSD" checked={groupUSD} onCheckedChange={onGroupUSDChange} />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2 touch:min-w-0">
