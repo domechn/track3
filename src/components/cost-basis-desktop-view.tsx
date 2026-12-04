@@ -12,6 +12,7 @@ import { ArchiveIcon, BarChartIcon, ExclamationTriangleIcon, InfoCircledIcon } f
 import EmptyState from "./empty-state";
 import { directionPhysicalTone } from "@/utils/color";
 import { costBasisPageSizes } from "./cost-basis-page-sizes";
+import { buildAssetDetailsPath } from "@/utils/assets";
 
 const { lots: lotPageSize, gaps: gapPageSize } = costBasisPageSizes.desktop;
 
@@ -308,7 +309,9 @@ export function CostBasisDesktopView({ report, method, pending = false, year, qu
           {code !== previousCode && <tr className="fidelity-gap-group"><td colSpan={4}>{t(code === "dust" ? "cost.fidelity.dust" : `cost.fidelity.reason.${code}`)}</td></tr>}
           <tr>{gap.kind === "dust" ? <><td>–</td><td>–</td><td>–</td><td>{t("cost.fidelity.dustCount").replace("{count}", String(gap.count))}</td></>
             : <><td>{date(gap.date, locale)}</td><td>{gap.symbol}</td><td>{formatGapAmount(gap.amount, gap.assetType, numberLocale)} {gap.symbol}</td>
-              <td>{t(`cost.fidelity.reason.${gap.code}`)}</td></>}
+              <td>{t(`cost.fidelity.reason.${gap.code}`)}{gap.code === "possible-transfer" && <a className="fidelity-gap-resolve"
+                href={`#${buildAssetDetailsPath(gap)}&txn=${gap.eventId}`}
+                aria-label={t("cost.resolveTransferFor").replace("{asset}", gap.symbol)}>{t("cost.resolveTransfer")}</a>}</td></>}
           </tr></Fragment>;
         })}</tbody></table>
       </div>

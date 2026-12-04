@@ -25,6 +25,7 @@ import { Pager, usePager } from "./ui/pager";
 import { CoinLotsTable, CoinSourcesTable, useStickyCoinChart, type CoinLotRow } from "./coin-detail-sections";
 import { ArchiveIcon, BackpackIcon, ClockIcon } from "@radix-ui/react-icons";
 import EmptyState from "./empty-state";
+import SplitTransactionDialog from "./split-transaction-dialog";
 
 type Props = {
   symbol: string;
@@ -39,6 +40,10 @@ type Props = {
   walletAliasMap: Record<string, string | undefined>;
   quoteColor: "green-up-red-down" | "red-up-green-down";
   onEdit: (transaction: Transaction, type: TransactionType, quotePrice: number | undefined) => Promise<boolean>;
+  // Reloads the page after a split replaced a transaction with its parts.
+  onSplitApplied?: () => void;
+  // Transaction ids to mark and scroll to, from the cost basis "Resolve" link.
+  highlightIds?: readonly number[];
 };
 
 const num = (value: number, digits = 2) => value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -57,7 +62,7 @@ function line(values: number[], indices: number[], total: number, lower: number,
   return values.map((value, index) => `${index ? "L" : "M"}${(indices[index] / Math.max(1, total - 1) * width).toFixed(2)} ${coinChartY(value, lower, upper, height).toFixed(2)}`).join(" ");
 }
 
-export default function CoinFidelityView({ symbol, assetType, currency, dateRange, lastAsset, transactions, transactionsLoading = false, parentLoadError = false, onRetryParentLoad, walletAliasMap, quoteColor, onEdit }: Props) {
+export default function CoinFidelityView({ symbol, assetType, currency, dateRange, lastAsset, transactions, transactionsLoading = false, parentLoadError = false, onRetryParentLoad, walletAliasMap, quoteColor, onEdit, onSplitApplied, highlightIds = [] }: Props) {
   const walletOrdinals = useLatestWalletOrdinals();
   const { t, locale } = useTranslation();
   const money = (value: number | undefined, sign = false, digits = 2) => value === undefined || !Number.isFinite(value) ? "–" : `${sign && value > 0 ? "+" : value < 0 ? "−" : ""}${currency.symbol}${num(Math.abs(value * currency.rate), digits)}`;
@@ -78,6 +83,7 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
   const [lotsExpanded, setLotsExpanded] = useState(false);
   const [edit, setEdit] = useState<Transaction>();
   const [sheet, setSheet] = useState<Transaction>();
+  const [split, setSplit] = useState<Transaction>();
   const [editType, setEditType] = useState<TransactionType>("buy");
   const [editPrice, setEditPrice] = useState("");
   const [editPriceDirty, setEditPriceDirty] = useState(false);
@@ -222,6 +228,14 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
       unrealized: valued ? money(roundedCents(valued.gainLoss), true) : "–",
       tone: valued ? signedTone(valued.gainLoss) : "zero" };
   });
+  const highlighted = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const index = rows.findIndex((row) => row.id === highlightIds[0]);
+    if (index < 0 || highlighted.current === highlightIds[0]) return;
+    highlighted.current = highlightIds[0];
+    paging.goTo(Math.floor(index / paging.pageSize) + 1);
+    requestAnimationFrame(() => document.querySelector(".coin-fidelity-transactions tr[data-highlight]")?.scrollIntoView?.({ block: "center" }));
+  }, [rows, highlightIds[0]]);
   const sourceNames = sources.filter((source) => source.amount !== 0 || source.value !== 0)
     .map((source) => sourceName(source.wallet));
   const sourceTemplate = t(custom ? "coin.fidelity.customSubtitle" : assetType === "stock" ? "coin.fidelity.heldAtBrokerStandalone" : "coin.fidelity.held");
@@ -318,7 +332,7 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
         {!transactionsLoading && rows.length === 0 ? <EmptyState icon={ClockIcon} title={t("coin.transactions.empty.title")} hint={t("coin.transactions.empty.hint")} />
           : <table><thead><tr><th>{t("coin.fidelity.date")}</th><th>{t("coin.fidelity.type")}</th><th>{t("coin.fidelity.quantity")}</th><th>{t("coin.fidelity.price")}</th><th>{t("coin.fidelity.value")}</th><th>{t("coin.fidelity.source")}</th><th>{t("coin.fidelity.note")}</th><th /></tr></thead>
         <tbody>{transactionsLoading ? Array.from({ length: paging.pageSize }, (_, index) => <tr key={index}><td colSpan={8}><span className="coin-fidelity-row-skeleton" /></td></tr>)
-          : paging.rows.map((row) => <tr key={row.id}><td><button className="coin-fidelity-detail-link" onClick={() => setSheet(row)}><span className="sr-only">{t("coin.fidelity.detail").replace("{date}", date(row.txnCreatedAt)).replace("{type}", t(`coin.fidelity.${row.txnType}`))}</span>{date(row.txnCreatedAt)}<small>{format(new Date(row.txnCreatedAt), "HH:mm")}</small></button></td><td><span className="coin-fidelity-pill">{t(`coin.fidelity.${row.txnType}`)}</span></td><td>{num(row.amount, custom ? 2 : assetType === "stock" ? 0 : 4)}</td><td className={row.txnType === "deposit" || row.txnType === "withdraw" ? "zero" : ""}>{row.txnType === "deposit" || row.txnType === "withdraw" ? "–" : money(row.price, false, custom ? 4 : 2)}</td><td className={row.txnType === "deposit" || row.txnType === "withdraw" ? "zero" : ""}>{row.txnType === "deposit" || row.txnType === "withdraw" ? "–" : money(row.price * row.amount)}</td><td>{sourceName(row.wallet ?? "")}</td><td className="zero">–</td><td><button className="coin-fidelity-edit-button" aria-label={t("coin.fidelity.editFor").replace("{date}", date(row.txnCreatedAt))} onClick={() => openEdit(row)}><FidelityPencil /></button></td></tr>)}</tbody></table>}
+          : paging.rows.map((row) => <tr key={row.id} data-highlight={highlightIds.includes(row.id) || undefined}><td><button className="coin-fidelity-detail-link" onClick={() => setSheet(row)}><span className="sr-only">{t("coin.fidelity.detail").replace("{date}", date(row.txnCreatedAt)).replace("{type}", t(`coin.fidelity.${row.txnType}`))}</span>{date(row.txnCreatedAt)}<small>{format(new Date(row.txnCreatedAt), "HH:mm")}</small></button></td><td><span className="coin-fidelity-pill">{t(`coin.fidelity.${row.txnType}`)}</span></td><td>{num(row.amount, custom ? 2 : assetType === "stock" ? 0 : 4)}</td><td className={row.txnType === "deposit" || row.txnType === "withdraw" ? "zero" : ""}>{row.txnType === "deposit" || row.txnType === "withdraw" ? "–" : money(row.price, false, custom ? 4 : 2)}</td><td className={row.txnType === "deposit" || row.txnType === "withdraw" ? "zero" : ""}>{row.txnType === "deposit" || row.txnType === "withdraw" ? "–" : money(row.price * row.amount)}</td><td>{sourceName(row.wallet ?? "")}</td><td className="zero">–</td><td><button className="coin-fidelity-edit-button" aria-label={t("coin.fidelity.editFor").replace("{date}", date(row.txnCreatedAt))} onClick={() => openEdit(row)}><FidelityPencil /></button></td></tr>)}</tbody></table>}
       </div>
       <Pager count={rows.length} {...paging} pageSizes={[25, 50, 100]} t={t} labelPrefix="coin.fidelity" />
       <p>{t("coin.fidelity.editNote")}</p>
@@ -339,9 +353,12 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
             .replace("{percent}", price ? num(Math.abs(Number(editPrice.replaceAll(",", "")) / currency.rate / price - 1) * 100, 1) : "–")
             .replace("{direction}", Number(editPrice.replaceAll(",", "")) / currency.rate < price ? t("coin.fidelity.below") : t("coin.fidelity.above"))}</p>
         {custom && <div className="coin-fidelity-custom-settings"><hr /><strong>{t("coin.fidelity.assetNamed").replace("{symbol}", symbol)}</strong><div><label htmlFor="fidelity-asset-type">{t("coin.fidelity.assetType")}</label><label htmlFor="fidelity-current-price">{t("coin.fidelity.currentPrice")}</label><output id="fidelity-asset-type">{t("coin.assetType.crypto")}</output><output id="fidelity-current-price" title={t("coin.fidelity.assetPriceEditHint")}>{money(customPrice?.kind === "manual" ? customPrice.usd : undefined, false, 4)} <small>{currency.currency}</small></output></div><p>{t("coin.fidelity.assetSettingsNote").replace("{symbol}", symbol)}</p></div>}
-        <div className="coin-fidelity-dialog-actions"><button onClick={() => { setEditType(edit.txnType); setEditPrice(editPriceFor(edit)); setEditPriceDirty(false); }}>{t("coin.fidelity.resetChanges")}</button><span /><Button variant="outline" onClick={() => setEdit(undefined)}>{t("common.cancel")}</Button><Button disabled={saving} onClick={commitEdit}>{t("common.save")}</Button></div>
+        <div className="coin-fidelity-dialog-actions"><button onClick={() => { setEditType(edit.txnType); setEditPrice(editPriceFor(edit)); setEditPriceDirty(false); }}>{t("coin.fidelity.resetChanges")}</button><button className="coin-fidelity-split" onClick={() => { setSplit(edit); setEdit(undefined); }}>{t("coin.split.action")}</button><span /><Button variant="outline" onClick={() => setEdit(undefined)}>{t("common.cancel")}</Button><Button disabled={saving} onClick={commitEdit}>{t("common.save")}</Button></div>
       </>}
     </DialogContent></Dialog>
+    <SplitTransactionDialog transaction={split} transactions={transactions} symbol={symbol} currency={currency}
+      detail={split ? `${date(split.txnCreatedAt)}, ${format(new Date(split.txnCreatedAt), "HH:mm")} · ${sourceName(split.wallet ?? "")}` : ""}
+      sourceName={sourceName} onClose={() => setSplit(undefined)} onChanged={() => onSplitApplied?.()} />
     <Dialog open={!!sheet} onOpenChange={(open) => { if (!open) setSheet(undefined); }}><DialogContent className={`coin-fidelity-sheet${quoteColor === "red-up-green-down" ? " fidelity-reverse" : ""}`} closeIcon={<FidelityClose />}>
       {sheet && <><DialogHeader><DialogTitle>{t(`coin.fidelity.${sheet.txnType}`)} {num(sheet.amount, custom ? 2 : assetType === "stock" ? 0 : 4)} {symbol}</DialogTitle></DialogHeader><p>{date(sheet.txnCreatedAt)}, {format(new Date(sheet.txnCreatedAt), "HH:mm")} · {sourceName(sheet.wallet ?? "")}</p>
       <div className="coin-fidelity-sheet-row"><span>{t("coin.fidelity.type")}</span><span className="coin-fidelity-pill">{t(`coin.fidelity.${sheet.txnType}`)}</span></div>

@@ -31,7 +31,8 @@ mod partial_tests;
 #[cfg(test)]
 mod edit_log_tests {
     use super::edit_log::{
-        delete_local_asset, restore_local_asset, update_transaction_price, update_transaction_type,
+        delete_local_asset, restore_local_asset, split_transaction, update_transaction_price,
+        update_transaction_type, SplitPart,
     };
     use super::sync_persistence::{
         delete_local_snapshot, replace_sync_snapshot, restore_local_snapshot,
@@ -67,6 +68,314 @@ mod edit_log_tests {
             db.close().await.unwrap();
         });
         std::fs::remove_file(path).unwrap();
+    }
+
+    fn split_part(amount: &str, price: f64, txn_type: &str) -> SplitPart {
+        SplitPart {
+            amount: amount.to_string(),
+            price,
+            txn_type: txn_type.to_string(),
+        }
+    }
+
+    // One Bitget `buy` of `amount` BTC in snapshot `one`, with fixed timestamps to compare against.
+    async fn split_fixture(amount: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("track3-split-{}.db", uuid::Uuid::new_v4()));
+        let mut db = SqliteConnection::connect(&format!("sqlite://{}?mode=rwc", path.display()))
+            .await
+            .unwrap();
+        db.execute(include_str!("../../migrations/init/transactions_up.sql"))
+            .await
+            .unwrap();
+        db.execute(include_str!(
+            "../../migrations/init/snapshot_edit_log_up.sql"
+        ))
+        .await
+        .unwrap();
+        db.execute(sqlx::query(&format!(
+            "INSERT INTO transactions (id, uuid, assetID, asset_type, wallet, symbol, amount, price, txnType, txnCreatedAt, createdAt, updatedAt)
+             VALUES (7, 'one', 3, 'crypto', 'bitget', 'BTC', {amount}, 90000, 'buy', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:01.000Z', '2026-12-01T00:00:02.000Z')"
+        )))
+        .await
+        .unwrap();
+        db.close().await.unwrap();
+        path
+    }
+
+    type SplitRow = (
+        i64,
+        String,
+        i64,
+        String,
+        String,
+        String,
+        f64,
+        f64,
+        String,
+        String,
+        String,
+    );
+
+    async fn split_rows(path: &std::path::Path) -> Vec<SplitRow> {
+        let mut db = SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+            .await
+            .unwrap();
+        let rows = sqlx::query_as(
+            "SELECT id, uuid, assetID, asset_type, wallet, symbol, amount, price, txnType, txnCreatedAt, createdAt
+             FROM transactions ORDER BY id",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        db.close().await.unwrap();
+        rows
+    }
+
+    async fn split_log_count(path: &std::path::Path) -> i64 {
+        let mut db = SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+            .await
+            .unwrap();
+        let count = sqlx::query_scalar("SELECT COUNT(*) FROM snapshot_edit_log")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        db.close().await.unwrap();
+        count
+    }
+
+    #[test]
+    fn split_replaces_the_row_with_its_parts_and_writes_one_edit_log_row() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let path = split_fixture("2").await;
+            split_transaction(
+                &path,
+                7,
+                &[split_part("1", 90000.0, "deposit"), split_part("1", 91000.0, "buy")],
+            )
+            .await
+            .unwrap();
+            let rows = split_rows(&path).await;
+            let part = |id: i64, price: f64, txn_type: &str| -> SplitRow {
+                (
+                    id,
+                    "one".into(),
+                    3,
+                    "crypto".into(),
+                    "bitget".into(),
+                    "BTC".into(),
+                    1.0,
+                    price,
+                    txn_type.into(),
+                    "2026-12-01T00:00:00.000Z".into(),
+                    "2026-12-01T00:00:01.000Z".into(),
+                )
+            };
+            assert_eq!(rows, vec![part(8, 90000.0, "deposit"), part(9, 91000.0, "buy")]);
+            let mut db = SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+                .await
+                .unwrap();
+            let updated: Vec<String> =
+                sqlx::query_scalar("SELECT updatedAt FROM transactions ORDER BY id")
+                    .fetch_all(&mut db)
+                    .await
+                    .unwrap();
+            assert!(updated.iter().all(|at| at != "2026-12-01T00:00:02.000Z"));
+            let log: Vec<(String, String, String, String, String, String, String, String)> = sqlx::query_as(
+                "SELECT snapshot_uuid, origin, target, action, asset_type, symbol, wallet, new_value FROM snapshot_edit_log",
+            )
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+            assert_eq!(log.len(), 1);
+            assert_eq!(
+                log[0],
+                (
+                    "one".into(),
+                    "local".into(),
+                    "transaction".into(),
+                    "replace".into(),
+                    "crypto".into(),
+                    "BTC".into(),
+                    "bitget".into(),
+                    r#"[{"amount":"1","price":90000.0,"txnType":"deposit"},{"amount":"1","price":91000.0,"txnType":"buy"}]"#.into(),
+                )
+            );
+            let old: String = sqlx::query_scalar("SELECT old_value FROM snapshot_edit_log")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            let old: serde_json::Value = serde_json::from_str(&old).unwrap();
+            assert_eq!(old["id"], 7);
+            assert_eq!(old["amount"], 2.0);
+            assert_eq!(old["txnType"], "buy");
+            assert_eq!(old["txnCreatedAt"], "2026-12-01T00:00:00.000Z");
+            db.close().await.unwrap();
+            std::fs::remove_file(path).unwrap();
+        });
+    }
+
+    #[test]
+    fn split_compares_decimal_amounts_exactly_and_accepts_three_parts() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            // 0.1 + 0.2 is not 0.3 in binary floating point; the decimal comparison accepts it.
+            let path = split_fixture("0.3").await;
+            split_transaction(
+                &path,
+                7,
+                &[
+                    split_part("0.1", 1.0, "deposit"),
+                    split_part("0.2", 2.0, "buy"),
+                ],
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                split_rows(&path)
+                    .await
+                    .iter()
+                    .map(|row| row.6)
+                    .collect::<Vec<_>>(),
+                vec![0.1, 0.2]
+            );
+            std::fs::remove_file(path).unwrap();
+
+            let path = split_fixture("1.23456789").await;
+            split_transaction(
+                &path,
+                7,
+                &[
+                    split_part("1", 1.0, "deposit"),
+                    split_part("0.2", 1.0, "buy"),
+                    split_part("0.03456789", 0.0, "sell"),
+                ],
+            )
+            .await
+            .unwrap();
+            assert_eq!(split_rows(&path).await.len(), 3);
+            std::fs::remove_file(path).unwrap();
+        });
+    }
+
+    #[test]
+    fn split_rejections_leave_the_original_row_and_the_edit_log_untouched() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let path = split_fixture("2").await;
+            let before = split_rows(&path).await;
+            let ten_and_one: Vec<SplitPart> =
+                (0..11).map(|_| split_part("0.1", 1.0, "buy")).collect();
+            let cases: Vec<(i64, Vec<SplitPart>, &str)> = vec![
+                (
+                    7,
+                    vec![split_part("1", 1.0, "buy"), split_part("0.99", 1.0, "buy")],
+                    "Split amounts do not add up to the original amount",
+                ),
+                (
+                    7,
+                    vec![
+                        split_part("1", 1.0, "buy"),
+                        split_part("1.000000000000000001", 1.0, "buy"),
+                    ],
+                    "Split amounts do not add up to the original amount",
+                ),
+                (
+                    8,
+                    vec![split_part("1", 1.0, "buy"), split_part("1", 1.0, "buy")],
+                    "Transaction not found",
+                ),
+                (
+                    7,
+                    vec![split_part("1", 1.0, "buy"), split_part("1", 1.0, "swap")],
+                    "Invalid transaction type",
+                ),
+                (
+                    7,
+                    vec![split_part("2", 1.0, "buy")],
+                    "A split needs 2 to 10 parts",
+                ),
+                (7, vec![], "A split needs 2 to 10 parts"),
+                (7, ten_and_one, "A split needs 2 to 10 parts"),
+                (
+                    7,
+                    vec![split_part("2", 1.0, "buy"), split_part("0", 1.0, "buy")],
+                    "Invalid split amount",
+                ),
+                (
+                    7,
+                    vec![split_part("3", 1.0, "buy"), split_part("-1", 1.0, "buy")],
+                    "Invalid split amount",
+                ),
+                (
+                    7,
+                    vec![split_part("1", 1.0, "buy"), split_part("1e0", 1.0, "buy")],
+                    "Invalid split amount",
+                ),
+                (
+                    7,
+                    vec![split_part("1", 1.0, "buy"), split_part("NaN", 1.0, "buy")],
+                    "Invalid split amount",
+                ),
+                (
+                    7,
+                    vec![split_part("1", 1.0, "buy"), split_part("1.", 1.0, "buy")],
+                    "Invalid split amount",
+                ),
+                (
+                    7,
+                    vec![split_part("1", -1.0, "buy"), split_part("1", 1.0, "buy")],
+                    "Invalid transaction price",
+                ),
+                (
+                    7,
+                    vec![
+                        split_part("1", f64::NAN, "buy"),
+                        split_part("1", 1.0, "buy"),
+                    ],
+                    "Invalid transaction price",
+                ),
+            ];
+            for (id, parts, message) in cases {
+                assert_eq!(
+                    split_transaction(&path, id, &parts).await,
+                    Err(message.to_string())
+                );
+                assert_eq!(split_rows(&path).await, before);
+                assert_eq!(split_log_count(&path).await, 0);
+            }
+            std::fs::remove_file(path).unwrap();
+        });
+    }
+
+    #[test]
+    fn split_rolls_back_with_the_log_and_fails_cleanly_on_a_second_split_of_the_same_id() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let path = split_fixture("2").await;
+            let before = split_rows(&path).await;
+            let parts = [split_part("1.5", 1.0, "deposit"), split_part("0.5", 1.0, "buy")];
+            let mut db = SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+                .await
+                .unwrap();
+            db.execute("CREATE TRIGGER fail_log BEFORE INSERT ON snapshot_edit_log BEGIN SELECT RAISE(ABORT, 'injected'); END").await.unwrap();
+            db.close().await.unwrap();
+            assert!(split_transaction(&path, 7, &parts).await.is_err());
+            assert_eq!(split_rows(&path).await, before);
+            let mut db = SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+                .await
+                .unwrap();
+            db.execute("DROP TRIGGER fail_log").await.unwrap();
+            db.close().await.unwrap();
+
+            split_transaction(&path, 7, &parts).await.unwrap();
+            let after = split_rows(&path).await;
+            assert_eq!(after.iter().map(|row| row.6).collect::<Vec<_>>(), vec![1.5, 0.5]);
+            // The original id is gone: the same split cannot be applied twice.
+            assert_eq!(
+                split_transaction(&path, 7, &parts).await,
+                Err("Transaction not found".to_string())
+            );
+            assert_eq!(split_rows(&path).await, after);
+            assert_eq!(split_log_count(&path).await, 1);
+            std::fs::remove_file(path).unwrap();
+        });
     }
 
     #[test]

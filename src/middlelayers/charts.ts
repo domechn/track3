@@ -33,6 +33,8 @@ export {
   cleanTotalProfitCache,
   updateTransactionPrice,
   updateTransactionTxnType,
+  splitTransaction,
+  applyTransactionSplit,
   queryAllTransactions,
 } from "./charts-profit";
 

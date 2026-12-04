@@ -216,6 +216,19 @@ describe("Tauri ACL", () => {
     for (const command of commands) expect(audit).toContain(`\`${command}\``);
   });
 
+  it("registers the transaction split command on every platform, without a capability entry, and documents it", () => {
+    const command = "split_local_transaction";
+    expect(appCommandsUsed().filter((use) => use.command === command).map((use) => use.file))
+      .toEqual(["src/middlelayers/charts-profit.ts"]);
+    for (const [name, list] of Object.entries(handlerLists())) {
+      expect(list.includes(command), `${command} is missing from the ${name} handler list`).toBe(true);
+    }
+    const app = readFileSync(join(root, "src-tauri/src/app.rs"), "utf8");
+    expect(app).toMatch(/#\[tauri::command\]\s*async fn split_local_transaction\(/);
+    expect(JSON.stringify(capabilities)).not.toContain("split");
+    expect(readFileSync(join(root, "docs/tauri-acl-audit.md"), "utf8")).toContain(`\`${command}\``);
+  });
+
   it("places the Windows GUI subsystem attribute on the binary crate", () => {
     const main = readFileSync(join(root, "src-tauri/src/main.rs"), "utf8");
     const app = readFileSync(join(root, "src-tauri/src/app.rs"), "utf8");

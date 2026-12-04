@@ -54,6 +54,10 @@ export function displayEditValue(
           "value" in parsed && typeof parsed.value === "number") {
         return `${labels.amount} ${number(parsed.amount)}, ${labels.value} ${number(parsed.value)}`;
       }
+      // A split: the original transaction row, then the list of parts that replaced it.
+      const part = (row: { amount?: unknown; txnType?: unknown }) => `${String(row.txnType)} ${number(Number(row.amount))}`;
+      if (Array.isArray(parsed)) return parsed.map(part).join(" + ");
+      if ("amount" in parsed && "txnType" in parsed) return part(parsed);
     }
   } catch {
     // Plain price and transaction type values are stored as text.

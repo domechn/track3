@@ -191,6 +191,15 @@ async fn update_local_transaction_type(
 }
 
 #[tauri::command]
+async fn split_local_transaction(
+    database_path: tauri::State<'_, DatabasePath>,
+    id: i64,
+    parts: Vec<crate::edit_log::SplitPart>,
+) -> Result<(), String> {
+    crate::edit_log::split_transaction(&database_path.0, id, &parts).await
+}
+
+#[tauri::command]
 async fn delete_local_asset(
     database_path: tauri::State<'_, DatabasePath>,
     id: i64,
@@ -873,6 +882,7 @@ pub fn run() {
         delete_sync_snapshot,
         update_local_transaction_price,
         update_local_transaction_type,
+        split_local_transaction,
         delete_local_asset,
         restore_local_asset,
         delete_local_snapshot,
@@ -919,6 +929,7 @@ pub fn run() {
         delete_sync_snapshot,
         update_local_transaction_price,
         update_local_transaction_type,
+        split_local_transaction,
         delete_local_asset,
         restore_local_asset,
         delete_local_snapshot,
@@ -965,6 +976,7 @@ pub fn run() {
         delete_sync_snapshot,
         update_local_transaction_price,
         update_local_transaction_type,
+        split_local_transaction,
         delete_local_asset,
         restore_local_asset,
         delete_local_snapshot,
@@ -996,6 +1008,7 @@ pub fn run() {
         delete_sync_snapshot,
         update_local_transaction_price,
         update_local_transaction_type,
+        split_local_transaction,
         delete_local_asset,
         restore_local_asset,
         delete_local_snapshot,

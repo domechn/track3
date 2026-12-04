@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   queryAssetMaxAmountBySymbol: vi.fn(),
   updateTransactionPrice: vi.fn(),
   updateTransactionTxnType: vi.fn(),
+  applyTransactionSplit: vi.fn(),
   downloadCoinLogos: vi.fn(),
   getImageApiPath: vi.fn(),
   appCacheDir: vi.fn(),
@@ -59,6 +60,7 @@ vi.mock("@/middlelayers/charts", () => ({
   queryAssetMaxAmountBySymbol: mocks.queryAssetMaxAmountBySymbol,
   updateTransactionPrice: mocks.updateTransactionPrice,
   updateTransactionTxnType: mocks.updateTransactionTxnType,
+  applyTransactionSplit: mocks.applyTransactionSplit,
 }));
 
 vi.mock("@/middlelayers/configuration", async (importOriginal) => ({
@@ -614,6 +616,70 @@ it("refreshes after the type saves even if the price update fails", async () => 
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "Unable to update transaction. Please try again." })));
   expect(changed).toHaveBeenCalledTimes(1);
 });
+
+it("splits a transaction on a compact phone from the edit sheet, with the transfer prefilled and one commit", async () => {
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query.includes("pointer: coarse"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+  Element.prototype.scrollIntoView = vi.fn();
+  const sell: Transaction = { ...transaction, id: 41, assetID: 6, wallet: "wallet-0", txnType: "sell", amount: 1 };
+  const buy: Transaction = { ...transaction, id: 42, amount: 2 };
+  mocks.queryTransactionsBySymbolAndDateRange.mockResolvedValue([sell, buy]);
+  mocks.applyTransactionSplit.mockResolvedValue({ withdrawFailed: false });
+  const changed = vi.fn();
+  // `txn` is what the cost basis "Resolve" link passes: the sell and the buy it may be hidden in are marked.
+  renderCoinAnalysis(["/coins/BTC?assetType=crypto&txn=41"], usdCurrency, changed);
+  const card = (await screen.findByText("Transactions")).closest(".fd-card")!;
+  await waitFor(() => expect(card.querySelectorAll(".fd-tx-row[data-highlight]")).toHaveLength(2));
+
+  fireEvent.click(card.querySelector(".fd-tx-row")!);
+  fireEvent.click(screen.getByRole("button", { name: "Edit type or price" }));
+  fireEvent.click(screen.getByRole("button", { name: "Split" }));
+  const sheet = within(screen.getByRole("dialog", { name: "Split transaction" }));
+  const form = document.querySelector("form.split-transaction")!;
+  expect(form).toHaveAttribute("data-state", "idle");
+  expect(sheet.getByText(/^Part of this buy looks like the transfer of the sell in /)).toBeInTheDocument();
+  expect(sheet.getByRole("status")).toHaveTextContent("Allocated 2 / 2 BTC");
+  for (const control of form.querySelectorAll("input:not([type=checkbox]), select, button")) {
+    expect(control.className).toContain("min-h-11");
+  }
+  expect(sheet.getByText("Parts with the same amount may later sync their price/type edits together.")).toBeInTheDocument();
+
+  fireEvent.change(sheet.getByRole("textbox", { name: "Part 1 amount" }), { target: { value: "3" } });
+  expect(form).toHaveAttribute("data-state", "invalid");
+  expect(sheet.getByRole("button", { name: "Apply" })).toBeDisabled();
+  fireEvent.change(sheet.getByRole("textbox", { name: "Part 1 amount" }), { target: { value: "1" } });
+  expect(form).toHaveAttribute("data-state", "editing");
+  fireEvent.click(sheet.getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  expect(mocks.applyTransactionSplit).toHaveBeenCalledTimes(1);
+  expect(mocks.applyTransactionSplit).toHaveBeenCalledWith(42, [
+    { amount: "1", price: 100, txnType: "deposit" }, { amount: "1", price: 100, txnType: "buy" },
+  ], 41);
+  expect(mocks.toast).toHaveBeenCalledWith({ description: "Transaction split into 2 parts." });
+  expect(screen.queryByRole("dialog", { name: "Split transaction" })).not.toBeInTheDocument();
+}, 20_000);
+
+it("keeps the phone split sheet open with an error when the commit fails", async () => {
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query.includes("pointer: coarse"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+  mocks.queryTransactionsBySymbolAndDateRange.mockResolvedValue([{ ...transaction, amount: 2 }]);
+  mocks.applyTransactionSplit.mockRejectedValue(new Error("Transaction not found"));
+  const changed = vi.fn();
+  renderCoinAnalysis(["/coins/BTC"], usdCurrency, changed);
+  fireEvent.click((await screen.findByText("Transactions")).closest(".fd-card")!.querySelector(".fd-tx-row")!);
+  fireEvent.click(screen.getByRole("button", { name: "Edit type or price" }));
+  fireEvent.click(screen.getByRole("button", { name: "Split" }));
+  const sheet = within(screen.getByRole("dialog", { name: "Split transaction" }));
+  expect(sheet.getByRole("button", { name: "Apply" })).toBeDisabled();
+  fireEvent.change(sheet.getByRole("textbox", { name: "Part 1 amount" }), { target: { value: "0.5" } });
+  fireEvent.click(sheet.getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(document.querySelector("form.split-transaction")).toHaveAttribute("data-state", "failed"));
+  expect(sheet.getByRole("alert")).toHaveTextContent("Could not split the transaction. The original was left untouched.");
+  expect(changed).not.toHaveBeenCalled();
+  expect(mocks.toast).not.toHaveBeenCalled();
+}, 20_000);
 
 it("rejects an empty price in a compact phone transaction edit", async () => {
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

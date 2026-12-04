@@ -1693,6 +1693,88 @@ describe("SyncEngine", () => {
     expect(repos[0].snapshots.get("one")?.assets.map((asset) => asset.symbol)).toEqual(["ETH"]);
   });
 
+  // What `split_local_transaction` leaves in the local database: the original row is gone and
+  // each part is a new row with the same snapshot, asset, wallet, symbol and timestamps.
+  const splitLocally = (repo: MemoryRepository, parts: Array<{ amount: number; price: number; txnType: string }>) => {
+    const local = repo.snapshots.get("one")!;
+    const [original] = local.transactions;
+    local.transactions = parts.map((part, index) => ({ ...original, ...part, id: 100 + index, updatedAt: "2026-01-02T00:00:00Z" }));
+  };
+  const parts = (repo: MemoryRepository) => repo.snapshots.get("one")!.transactions
+    .map(({ amount, price, txnType }) => ({ amount, price, txnType }));
+
+  it("publishes a local transaction split as an ordinary snapshot edit that replaces the rows on the other device", async () => {
+    const { s3, repos, engines } = await devices(2);
+    repos[0].snapshots.set("one", snapshot("one", 2));
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    const hashBeforeSplit = repos[0].state.snapshotHashes!.one;
+    const original = repos[1].snapshots.get("one")!.transactions[0];
+
+    splitLocally(repos[0], [
+      { amount: 0.5, price: 3, txnType: "deposit" }, { amount: 1.25, price: 4, txnType: "buy" }, { amount: 0.25, price: 5, txnType: "buy" },
+    ]);
+    expect((await engines[0].syncOnce()).errors).toEqual([]);
+    expect(repos[0].state.snapshotHashes!.one).not.toBe(hashBeforeSplit);
+    expect((await s3.listObjectsV2({ prefix: `devices/${repos[0].state.deviceId}/edit/` })).objects).toHaveLength(1);
+    expect((await s3.listObjectsV2({ prefix: `devices/${repos[0].state.deviceId}/snapshot/` })).objects).toHaveLength(1);
+
+    const pulled = await engines[1].syncOnce();
+    expect(pulled.errors).toEqual([]);
+    expect(pulled.conflicts).toEqual([]);
+    expect(parts(repos[1])).toEqual(parts(repos[0]));
+    expect(parts(repos[1]).reduce((sum, part) => sum + Number(part.amount), 0)).toBe(2);
+    for (const row of repos[1].snapshots.get("one")!.transactions) {
+      expect([row.uuid, row.wallet, row.symbol, row.asset_type, row.txnCreatedAt, row.createdAt])
+        .toEqual([original.uuid, original.wallet, original.symbol, original.asset_type, original.txnCreatedAt, original.createdAt]);
+    }
+    expect(repos[1].state.snapshotHashes!.one).toBe(repos[0].state.snapshotHashes!.one);
+    // Both devices are settled: another round moves nothing.
+    expect((await engines[0].syncOnce()).pulled + (await engines[1].syncOnce()).pulled).toBe(0);
+    expect(parts(repos[0])).toEqual(parts(repos[1]));
+  });
+
+  // KNOWN LIMITATION (docs/sync.md): the per-field edit events are keyed by `transactionKey`, a hash of
+  // asset type, wallet, symbol, amount, txnCreatedAt and createdAt. It does not contain the row id, so two
+  // parts with the same amount in the same wallet share one key. The split itself replaces the snapshot
+  // correctly; a later price or type edit on the last of those parts is applied to both on the other device.
+  it("documents that a later edit on one of two identical-amount parts reaches both parts on the other device", async () => {
+    const { repos, engines } = await devices(2);
+    repos[0].snapshots.set("one", snapshot("one", 2));
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    splitLocally(repos[0], [{ amount: 1, price: 3, txnType: "deposit" }, { amount: 1, price: 4, txnType: "buy" }]);
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    // The split itself arrives intact, including the different price and type of the two parts.
+    expect(parts(repos[1])).toEqual([{ amount: 1, price: 3, txnType: "deposit" }, { amount: 1, price: 4, txnType: "buy" }]);
+
+    // An edit on the first of the two parts creates no shared event: the other device gets exactly that edit.
+    repos[0].snapshots.get("one")!.transactions[0].price = 7;
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    expect(parts(repos[1])).toEqual([{ amount: 1, price: 7, txnType: "deposit" }, { amount: 1, price: 4, txnType: "buy" }]);
+
+    // An edit on the last one is recorded under the shared key and lands on both rows of the other device.
+    repos[0].snapshots.get("one")!.transactions[1].price = 9;
+    repos[0].snapshots.get("one")!.transactions[1].txnType = "sell";
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    expect(parts(repos[0])).toEqual([{ amount: 1, price: 7, txnType: "deposit" }, { amount: 1, price: 9, txnType: "sell" }]);
+    expect(parts(repos[1])).toEqual([{ amount: 1, price: 9, txnType: "sell" }, { amount: 1, price: 9, txnType: "sell" }]);
+    // The amounts are never touched by this: the split invariant still holds on both devices.
+    expect(parts(repos[1]).reduce((sum, part) => sum + Number(part.amount), 0)).toBe(2);
+
+    // Parts with different amounts have different keys and keep their edits apart.
+    splitLocally(repos[0], [{ amount: 0.5, price: 3, txnType: "deposit" }, { amount: 1.5, price: 4, txnType: "buy" }]);
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    repos[0].snapshots.get("one")!.transactions[1].price = 11;
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    expect(parts(repos[1])).toEqual([{ amount: 0.5, price: 3, txnType: "deposit" }, { amount: 1.5, price: 11, txnType: "buy" }]);
+  });
+
   it("restores the latest edit when undoing a snapshot deletion", async () => {
     const { repos, engines } = await devices(2);
     repos[0].snapshots.set("one", snapshot("one"));

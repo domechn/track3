@@ -44,6 +44,7 @@ import {
   CaretSortIcon,
   CheckIcon,
   Pencil2Icon,
+  ScissorsIcon,
 } from "@radix-ui/react-icons";
 import { Input } from "@/components/ui/input";
 import {
@@ -88,6 +89,7 @@ import { useTranslation } from "@/mobile/i18n";
 import CoinCustomPrice from "@/components/coin-custom-price";
 import { BottomSheet, DeltaPill, MobileRecordList, useIsMobile, useSizeClass } from "@/mobile/components/mobile";
 import CoinFidelity from "@/mobile/components/coin-fidelity";
+import SplitTransactionSheet from "@/mobile/components/split-transaction-sheet";
 import { transactionSourceName } from "@/components/source-display-name";
 import { Pager, usePager } from "@/components/ui/pager";
 
@@ -265,6 +267,7 @@ const App = ({
     number | null | undefined
   >();
 
+  const [splitTarget, setSplitTarget] = useState<Transaction>();
   const [updateTxnId, setUpdateTxnId] = useState<number>(0);
   const editSessionRef = useRef(0);
   const [updatePriceValue, setUpdatePriceValue] = useState("");
@@ -799,6 +802,7 @@ const App = ({
               actions: [
                 { label: t("coin.updatePrice"), onClick: () => openUpdatePriceDialog(act) },
                 { label: t("coin.updateTxnType"), onClick: () => openUpdateTxnTypeDialog(act) },
+                { label: t("coin.split.action"), onClick: () => setSplitTarget(act) },
               ],
             }))} />}</div>}
           {!isMobile && <div ref={transactionScrollArea} className="overflow-auto" role="region" tabIndex={0} aria-label={t("coin.history")} style={orderedTransactions.length > transactionPaging.pageSize
@@ -816,7 +820,7 @@ const App = ({
               ? Array.from({ length: transactionPaging.pageSize }, (_, index) => <TableRow key={index} className="h-[56px]"><TableCell colSpan={7}><span className="block h-3 w-2/3 rounded bg-muted" /></TableCell></TableRow>)
               : transactionPaging.rows.map((act) => <TableRow key={act.id} className="h-[56px]">
               <TableCell className="whitespace-nowrap py-1.5">{timeToDateStr(new Date(act.txnCreatedAt).getTime(), true)}</TableCell>
-              <TableCell className="whitespace-nowrap py-1.5">{t(`coin.txnType.${act.txnType}`)}<button type="button" className="ml-2 inline-flex min-h-11 min-w-11 items-center justify-center align-middle" aria-label={t("coin.updateTxnType")} onClick={() => openUpdateTxnTypeDialog(act)}><Pencil2Icon /></button></TableCell>
+              <TableCell className="whitespace-nowrap py-1.5">{t(`coin.txnType.${act.txnType}`)}<button type="button" className="ml-2 inline-flex min-h-11 min-w-11 items-center justify-center align-middle" aria-label={t("coin.updateTxnType")} onClick={() => openUpdateTxnTypeDialog(act)}><Pencil2Icon /></button><button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center align-middle" aria-label={t("coin.split.action")} onClick={() => setSplitTarget(act)}><ScissorsIcon /></button></TableCell>
               <TableCell className="whitespace-nowrap py-1.5 text-right">{getAmountStr(act)}</TableCell>
               <TableCell className="whitespace-nowrap py-1.5 text-right">{act.txnType === "deposit" || act.txnType === "withdraw" ? "–" : `${currency.symbol}${prettyPriceNumberToLocaleString(currencyWrapper(currency)(act.price))}`}<button type="button" className="ml-2 inline-flex min-h-11 min-w-11 items-center justify-center align-middle" aria-label={t("coin.updatePrice")} onClick={() => openUpdatePriceDialog(act)}><Pencil2Icon /></button></TableCell>
               <TableCell className="whitespace-nowrap py-1.5 text-right">{act.txnType === "deposit" || act.txnType === "withdraw" ? "–" : getValueStr(act)}</TableCell>
@@ -901,6 +905,10 @@ const App = ({
               transactionMutationKey(updateTxnId, "type"),
             )}
           />
+          <SplitTransactionSheet transaction={splitTarget} transactions={transactions} symbol={symbol} currency={currency}
+            detail={splitTarget ? `${timeToDateStr(new Date(splitTarget.txnCreatedAt).getTime(), true)} · ${walletAliasMap[splitTarget.wallet ?? ""] || ""}` : ""}
+            sourceName={(wallet) => walletAliasMap[wallet] || wallet} onClose={() => setSplitTarget(undefined)}
+            onChanged={() => { onDataChanged?.(); void loadSymbolData(symbol, dateRange, assetType); }} />
           <div className="coin-metric-grid grid gap-4 grid-cols-6">
             {!isMobile && <FadeUp className="coin-symbol-metric col-span-6 md:col-span-2 sm:col-span-3">
               <Card>
@@ -1203,6 +1211,7 @@ const CoinAnalytics = (props: { currency: CurrencyRateDetail; dateRange: TDateRa
       assetType={parseAssetTypeSearchParam(searchParams.get("assetType"))}
       commitPrice={updateTransactionPrice}
       commitType={updateTransactionTxnType}
+      highlightTxn={searchParams.get("txn") ? Number(searchParams.get("txn")) : undefined}
       {...props}
     />;
   }

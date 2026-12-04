@@ -72,6 +72,26 @@ afterEach(() => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
 });
 
+it("links a possible transfer on the phone to its coin with the transaction to highlight", () => {
+  const withTransfer = {
+    ...report, unrealized: [],
+    warnings: [
+      { ...report.warnings[0], code: "possible-transfer", eventId: "42", symbol: "BTC", amount: 1, date: "2026-10-18T12:00:00Z" },
+      { ...report.warnings[0], date: "2026-10-18T12:00:00Z" },
+    ],
+  } as unknown as CostBasisReport;
+  const { container } = render(<PhoneCostBasis report={withTransfer} loading={false} method="FIFO" year="2026"
+    from="2026-01-01" to="2026-12-31" holdingDays="365" validRange filtersCurrent
+    quoteColor="green-up-red-down" onMethod={vi.fn()} onYear={vi.fn()} onFrom={vi.fn()}
+    onTo={vi.fn()} onHoldingDays={vi.fn()} onExport={vi.fn()} />);
+  const links = container.querySelectorAll(".fidelity-cost-gaps a");
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveTextContent("Resolve");
+  expect(links[0]).toHaveClass("fidelity-gap-resolve");
+  expect(links[0]).toHaveAccessibleName("Resolve possible transfer of BTC");
+  expect(links[0]).toHaveAttribute("href", "#/coins/BTC?assetType=crypto&txn=42");
+});
+
 it("shows realized totals and data gaps from the loaded report", async () => {
   render(<CostBasisPage />);
   expect((await screen.findAllByText("BTC"))[0]).toBeInTheDocument();

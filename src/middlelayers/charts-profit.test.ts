@@ -55,8 +55,10 @@ import {
   queryPreviousProfitSnapshotDate,
   updateTransactionPrice,
   updateTransactionTxnType,
+  splitTransaction,
+  applyTransactionSplit,
 } from "./charts-profit";
-import { selectFromDatabaseWithSql } from "./database";
+import { executeWriteWork, selectFromDatabaseWithSql } from "./database";
 import { invoke } from "@tauri-apps/api/core";
 import { ASSET_HANDLER } from "./entities/assets";
 import { TRANSACTION_HANDLER } from "./entities/transactions";
@@ -366,4 +368,48 @@ it("counts a sale before a later same-snapshot transfer in Profit", async () => 
   expect(result.coins).toEqual([
     expect.objectContaining({ buyAmount: 2, sellAmount: 1, value: 210 }),
   ]);
+});
+
+describe("splitTransaction", () => {
+  const parts = [{ amount: "0.1", price: 60_000, txnType: "deposit" }, { amount: "0.2", price: 90_000, txnType: "buy" }];
+  beforeEach(() => {
+    vi.mocked(TRANSACTION_HANDLER.getTransactionByID).mockResolvedValue({ ...transaction, id: 7, amount: 0.3 });
+  });
+
+  it("sends decimal string amounts in one write and clears the profit cache", async () => {
+    await splitTransaction(7, parts);
+    expect(TRANSACTION_HANDLER.getTransactionByID).toHaveBeenCalledWith(7);
+    expect(executeWriteWork).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("split_local_transaction", { id: 7, parts });
+    expect(cache.epoch).toBe(1);
+  });
+
+  it("does not invoke the backend when the parts do not add up to the stored amount", async () => {
+    await expect(splitTransaction(7, [parts[0], { ...parts[1], amount: "0.21" }]))
+      .rejects.toThrow("Split amounts do not add up to the original amount");
+    expect(invoke).not.toHaveBeenCalled();
+    expect(cache.epoch).toBe(0);
+  });
+
+  it("fails cleanly when the original row has already vanished", async () => {
+    vi.mocked(TRANSACTION_HANDLER.getTransactionByID).mockRejectedValue(new Error("Transaction with id 7 not found"));
+    await expect(splitTransaction(7, parts)).rejects.toThrow("not found");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("changes the sending side to withdraw after the split and reports, not throws, when only that step fails", async () => {
+    await expect(applyTransactionSplit(7, parts, 3)).resolves.toEqual({ withdrawFailed: false });
+    expect(vi.mocked(invoke).mock.calls.map(([command, args]) => [command, args])).toEqual([
+      ["split_local_transaction", { id: 7, parts }],
+      ["update_local_transaction_type", { id: 3, txnType: "withdraw" }],
+    ]);
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("locked"));
+    await expect(applyTransactionSplit(7, parts, 3)).resolves.toEqual({ withdrawFailed: true });
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockRejectedValue(new Error("Transaction not found"));
+    await expect(applyTransactionSplit(7, parts, 3)).rejects.toThrow("Transaction not found");
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
 });

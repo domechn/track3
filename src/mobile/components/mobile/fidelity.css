@@ -1007,6 +1007,9 @@ body:has(.fd-page), .app-layout:has(.fd-page) { background:hsl(var(--background)
 .fd-sheet.edit .fd-edit-footer,.fd-sheet.edit.manual .fd-edit-footer { bottom:28px; }
 .fd-sheet.edit .fd-sheet-actions button { height:46px; }
 .fd-sheet.edit .fd-edit-footer .fd-reset { min-height:46px; margin-top:8px; font-size:13px; font-weight:500; }
+.fd-sheet.edit .fd-edit-links { display:flex; }
+.fd-sheet.edit .fd-edit-links .fd-reset { flex:1; width:auto; }
+.fd-tx-row[data-highlight] { box-shadow:inset 3px 0 0 #4a8ad6; background:rgba(74,138,214,.08); }
 .fd-sheet.edit .fd-edit-summary b.fd-imported { text-transform:none; }
 .fd-coin-trend:has(.fd-chart-controls>div:first-child button:first-child[aria-pressed="true"]) .fd-coin-chart,
 .fd-coin-trend:has(.fd-chart-controls>div:first-child button:first-child[aria-pressed="true"]) .fd-coin-stats { position:relative; top:-3px; }

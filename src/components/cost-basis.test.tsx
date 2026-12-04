@@ -486,6 +486,22 @@ it("shows gap quantities with their coin and asset-specific precision", async ()
   expect(within(table).getByText("30 AAPL")).toBeInTheDocument();
 });
 
+it("links a possible transfer to its coin with the transaction to highlight, and no other gap", async () => {
+  vi.mocked(loadCostBasisReport).mockResolvedValue({
+    ...report, warnings: [
+      { ...report.warnings[0], code: "possible-transfer", eventId: "42", symbol: "BTC", amount: 1 },
+      { ...report.warnings[0], eventId: "sol", symbol: "SOL", amount: 35 },
+    ],
+  } as never);
+  render(<CostBasisPage />);
+  const table = await screen.findByRole("table", { name: "Data gaps to review" });
+  const links = within(table).getAllByRole("link");
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveTextContent("Resolve");
+  expect(links[0]).toHaveAccessibleName("Resolve possible transfer of BTC");
+  expect(links[0]).toHaveAttribute("href", "#/coins/BTC?assetType=crypto&txn=42");
+});
+
 it("lets the empty custom range choose another tax year", async () => {
   vi.mocked(loadCostBasisReport).mockResolvedValue({ ...report, disposals: [], warnings: [] } as never);
   render(<CostBasisPage />);

@@ -31,6 +31,10 @@ const schedulerStates = ["disposed", "disabled", "idle", "waiting", "blocked-hid
   "running", "stopped"];
 const refreshPhases = ["query", "generation check", "prepare", "persist"];
 
+// Values of `data-state` on the split transaction form; read from the component so a new state must be documented.
+const splitDialogStates = [...readFileSync(resolve(__dirname, "../components/split-transaction-form.tsx"), "utf8")
+  .match(/const state = ([^;]+);/)![1].matchAll(/"([a-z]+)"/g)].map((match) => match[1]);
+
 const machines: Array<[file: string, values: string[]]> = [
   ["live-total.md", [...Object.keys(liveTotalStates), ...LIVE_TOTAL_REASONS]],
   ["refresh-flow.md", [...refreshControlStates, ...refreshPhases]],
@@ -38,6 +42,7 @@ const machines: Array<[file: string, values: string[]]> = [
   ["source-status.md", [...Object.keys(sourceResultStatuses), ...Object.keys(sourceStatuses)]],
   ["ibkr-flex.md", []],
   ["sync.md", [...Object.keys(biometricPhases), ...Object.keys(biometricReasons)]],
+  ["split-transaction.md", splitDialogStates],
 ];
 
 describe("state machine docs", () => {

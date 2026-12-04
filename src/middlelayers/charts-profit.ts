@@ -19,6 +19,7 @@ import { filterByAssetType } from "./charts-shared";
 import { executeWriteWork, selectFromDatabaseWithSql } from "./database";
 import { invoke } from "@tauri-apps/api/core";
 import { calculateSnapshotProfit } from "./charts-interval-profit";
+import { planSplit } from "./transaction-split";
 
 const TOTAL_PROFIT_CACHE_TTL_SECONDS = 15 * 60;
 const TOTAL_PROFIT_CACHE_SESSION_ID =
@@ -183,6 +184,32 @@ export async function updateTransactionTxnType(
 ) {
   await executeWriteWork(() => invoke("update_local_transaction_type", { id, txnType }));
   cleanTotalProfitCache();
+}
+
+// Replaces one transaction with its parts in a single database transaction (see docs/cost-basis.md).
+// The original is read again here so the sum invariant holds against the stored amount, not a stale UI copy.
+export async function splitTransaction(
+  id: number,
+  parts: readonly { amount: string; price: number; txnType: string }[],
+) {
+  const planned = planSplit(await TRANSACTION_HANDLER.getTransactionByID(id), parts);
+  await executeWriteWork(() => invoke("split_local_transaction", { id, parts: planned }));
+  cleanTotalProfitCache();
+}
+
+// The split dialog's single commit: the split, then the optional sell-to-withdraw change on the sending side.
+// The split is atomic; a failed type change afterwards is reported, not thrown, because the split is already stored.
+export async function applyTransactionSplit(
+  id: number,
+  parts: readonly { amount: string; price: number; txnType: string }[],
+  withdrawId?: number,
+): Promise<{ withdrawFailed: boolean }> {
+  await splitTransaction(id, parts);
+  if (withdrawId === undefined) return { withdrawFailed: false };
+  return updateTransactionTxnType(withdrawId, "withdraw").then(
+    () => ({ withdrawFailed: false }),
+    () => ({ withdrawFailed: true }),
+  );
 }
 
 // return all transactions for exporting data

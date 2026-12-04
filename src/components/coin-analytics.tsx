@@ -45,6 +45,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   Pencil2Icon,
+  ScissorsIcon,
 } from "@radix-ui/react-icons";
 import { Input } from "./ui/input";
 import {
@@ -89,6 +90,8 @@ import {
 import { useTranslation } from "@/i18n";
 import CoinCustomPrice from "./coin-custom-price";
 import CoinFidelityView from "./coin-fidelity-view";
+import SplitTransactionDialog from "./split-transaction-dialog";
+import { suggestTransferSplit } from "@/middlelayers/transaction-split";
 import { transactionSourceName } from "./source-display-name";
 
 function formatEditablePrice(value: number): string {
@@ -258,6 +261,17 @@ const App = ({
     number | null | undefined
   >();
 
+  const [splitTarget, setSplitTarget] = useState<Transaction>();
+  // `?txn=<id>` comes from the cost basis "Resolve" link: mark that row and the buy its transfer may be hidden in.
+  const highlightIds = useMemo(() => {
+    const id = Number(searchParams.get("txn") ?? Number.NaN);
+    const incoming = suggestTransferSplit(transactions).find((item) => item.outgoing.id === id)?.incoming.id;
+    return Number.isFinite(id) ? [id, ...(incoming === undefined ? [] : [incoming])] : [];
+  }, [searchParams, transactions]);
+  const reloadAfterSplit = () => {
+    onDataChanged?.();
+    setLoadRetry((value) => value + 1);
+  };
   const [updateTxnId, setUpdateTxnId] = useState<number>(0);
   const editSessionRef = useRef(0);
   const [updatePriceValue, setUpdatePriceValue] = useState("");
@@ -820,7 +834,7 @@ const App = ({
               {historicalData
                 .slice(dataPage * pageSize, (dataPage + 1) * pageSize)
                 .map((act, i) => (
-                  <TableRow key={i} className="h-[42px] group">
+                  <TableRow key={i} className="h-[42px] group data-[highlight]:bg-primary/10" data-highlight={highlightIds.includes(act.id) || undefined}>
                     <TableCell className="py-1.5">
                       <div className="flex flex-row items-center">
                         <div
@@ -840,6 +854,11 @@ const App = ({
                           className="h-4 w-4 cursor-pointer hidden group-hover:inline-block text-muted-foreground"
                           onClick={() => openUpdateTxnTypeDialog(act)}
                         />
+                        <button type="button" aria-label={t("coin.split.action")} title={t("coin.split.action")}
+                          className="hidden text-muted-foreground group-hover:inline-block focus-visible:inline-block"
+                          onClick={() => setSplitTarget(act)}>
+                          <ScissorsIcon className="h-4 w-4" />
+                        </button>
                       </div>
                     </TableCell>
                     <TableCell className="py-1.5">
@@ -891,7 +910,7 @@ const App = ({
     );
   }
 
-  if (fidelity) return <CoinFidelityView symbol={symbol} assetType={assetType} currency={currency} dateRange={dateRange} lastAsset={lastAsset} transactions={transactions} transactionsLoading={transactionsLoading} parentLoadError={loadFailed} onRetryParentLoad={() => setLoadRetry((value) => value + 1)} walletAliasMap={walletAliasMap} quoteColor={quoteColor} onEdit={async (transaction, type, quotePrice) => {
+  if (fidelity) return <CoinFidelityView symbol={symbol} assetType={assetType} currency={currency} dateRange={dateRange} lastAsset={lastAsset} transactions={transactions} transactionsLoading={transactionsLoading} parentLoadError={loadFailed} onRetryParentLoad={() => setLoadRetry((value) => value + 1)} walletAliasMap={walletAliasMap} quoteColor={quoteColor} onSplitApplied={reloadAfterSplit} highlightIds={highlightIds} onEdit={async (transaction, type, quotePrice) => {
     if (quotePrice !== undefined && !await onUpdatePriceDialogSaveClick({
       id: transaction.id, value: String(quotePrice), rate: currency.rate, original: transaction.price, dirty: true,
     })) return false;
@@ -950,6 +969,9 @@ const App = ({
               transactionMutationKey(updateTxnId, "type"),
             )}
           />
+          <SplitTransactionDialog transaction={splitTarget} transactions={transactions} symbol={symbol} currency={currency}
+            detail={splitTarget ? `${timeToDateStr(new Date(splitTarget.txnCreatedAt).getTime(), true)} · ${walletAliasMap[splitTarget.wallet ?? ""] || ""}` : ""}
+            sourceName={(wallet) => walletAliasMap[wallet] || wallet} onClose={() => setSplitTarget(undefined)} onChanged={reloadAfterSplit} />
           <div className="grid gap-4 grid-cols-6">
             <FadeUp className="col-span-6 md:col-span-2 sm:col-span-3">
               <Card>
