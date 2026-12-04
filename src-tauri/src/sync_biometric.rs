@@ -1,5 +1,5 @@
-//! Pure parts of biometric sync unlock: the typed error, native status mapping, root key encoding and the
-//! prompt text. The keychain code is in `ios_native.rs` and `macos_biometric.rs`; Linux and Windows have none.
+//! Pure parts of biometric sync unlock: the typed error, native status mapping, the keychain mode, root key
+//! encoding and the prompt text. The keychain code is in `ios_native.rs` and `macos_biometric.rs`; Linux and Windows have none.
 //! See docs/sync-biometric-unlock.md. Nothing here may print, log or return key bytes inside an error.
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -15,13 +15,36 @@ const ERR_SEC_AUTH_FAILED: i32 = -25293;
 pub const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 pub const ERR_SEC_DECODE: i32 = -26275;
 pub const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
-// LocalAuthentication LAError values returned by the availability check.
+// LocalAuthentication LAError values returned by the availability check and by the app-level prompt.
+const LA_AUTHENTICATION_FAILED: i32 = -1;
+const LA_USER_CANCEL: i32 = -2;
+const LA_SYSTEM_CANCEL: i32 = -4;
+const LA_APP_CANCEL: i32 = -9;
 const LA_PASSCODE_NOT_SET: i32 = -5;
 pub const LA_BIOMETRY_NOT_AVAILABLE: i32 = -6;
 const LA_BIOMETRY_NOT_ENROLLED: i32 = -7;
 const LA_BIOMETRY_LOCKOUT: i32 = -8;
 /// The blocking task that ran the native call did not finish.
 pub const TASK_FAILED: i32 = -1;
+/// App-gated mode: the user passed the prompt and macOS still did not hand the key over. Not an OSStatus.
+pub const KEY_UNREADABLE: i32 = i32::MAX;
+
+/// Who enforces the user check before the key is read. `Strong`: the system keychain does (iOS, and macOS
+/// in a build with the keychain entitlement). `AppGated`: the key is in the macOS login keychain and Track3
+/// asks for Touch ID itself, which other software of the same user does not have to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeychainMode {
+    Strong,
+    AppGated,
+}
+
+/// What `sync_biometric_available` answers.
+#[derive(Debug, serde::Serialize)]
+pub struct BiometricStatus {
+    pub available: bool,
+    pub mode: KeychainMode,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BiometricError {
@@ -30,6 +53,7 @@ pub enum BiometricError {
     UserCancelled,
     Lockout,
     ItemMissing,
+    Unreadable,
     Failed(i32),
 }
 
@@ -42,6 +66,7 @@ impl BiometricError {
             Self::UserCancelled => "user_cancelled".into(),
             Self::Lockout => "lockout".into(),
             Self::ItemMissing => "item_missing".into(),
+            Self::Unreadable => "unreadable".into(),
             Self::Failed(status) => format!("failed:{status}"),
         }
     }
@@ -61,11 +86,33 @@ pub fn keychain_result(status: i32) -> Result<(), BiometricError> {
         ERR_SEC_ITEM_NOT_FOUND => BiometricError::ItemMissing,
         ERR_SEC_USER_CANCELED => BiometricError::UserCancelled,
         ERR_SEC_AUTH_FAILED => BiometricError::Lockout,
+        KEY_UNREADABLE => BiometricError::Unreadable,
         ERR_SEC_MISSING_ENTITLEMENT | ERR_SEC_NOT_AVAILABLE | ERR_SEC_UNIMPLEMENTED => {
             BiometricError::NotAvailable
         }
         other => BiometricError::Failed(other),
     })
+}
+
+/// App-gated mode: maps the LAError of Track3's own prompt to the keychain status that the system-enforced
+/// prompt gives for the same outcome, so both modes share `keychain_result`. Only 0 lets the read go on.
+pub fn prompt_status(la_error: i32) -> i32 {
+    match la_error {
+        0 => 0,
+        LA_USER_CANCEL | LA_SYSTEM_CANCEL | LA_APP_CANCEL => ERR_SEC_USER_CANCELED,
+        LA_AUTHENTICATION_FAILED | LA_BIOMETRY_LOCKOUT => ERR_SEC_AUTH_FAILED,
+        _ => ERR_SEC_NOT_AVAILABLE,
+    }
+}
+
+/// App-gated mode, after the prompt passed: an absent item stays "missing". Any other failure means macOS
+/// did not hand the key over (a login keychain item is tied to the signature of the build that stored it,
+/// and an ad-hoc signature changes with every update). It is one fixed status and nothing is deleted.
+pub fn app_gated_read_status(status: i32) -> i32 {
+    match status {
+        0 | ERR_SEC_ITEM_NOT_FOUND => status,
+        _ => KEY_UNREADABLE,
+    }
 }
 
 /// Maps the backend availability status: 0 or a biometric lockout means biometrics are set up; no passcode
@@ -168,6 +215,7 @@ mod tests {
             BiometricError::UserCancelled,
             BiometricError::Lockout,
             BiometricError::ItemMissing,
+            BiometricError::Unreadable,
             BiometricError::Failed(-25308),
         ]
         .iter()
@@ -181,6 +229,7 @@ mod tests {
                 "user_cancelled",
                 "lockout",
                 "item_missing",
+                "unreadable",
                 "failed:-25308"
             ]
         );
@@ -210,6 +259,93 @@ mod tests {
         for other in [-25308, -25299, -50, -26275, 1, i32::MIN] {
             assert_eq!(keychain_result(other), Err(BiometricError::Failed(other)));
         }
+    }
+
+    #[test]
+    fn the_app_level_prompt_passes_only_on_success_and_maps_to_the_keychain_statuses() {
+        assert_eq!(prompt_status(0), 0);
+        // User, system and app cancel.
+        for cancelled in [-2, -4, -9] {
+            assert_eq!(
+                keychain_result(prompt_status(cancelled)),
+                Err(BiometricError::UserCancelled)
+            );
+        }
+        // Authentication failed, biometric lockout.
+        for refused in [-1, -8] {
+            assert_eq!(
+                keychain_result(prompt_status(refused)),
+                Err(BiometricError::Lockout)
+            );
+        }
+        // Everything else fails closed, including values that are a success or a missing item elsewhere.
+        for other in [
+            -3,
+            -5,
+            -6,
+            -7,
+            -10,
+            -1004,
+            1,
+            -25300,
+            KEY_UNREADABLE,
+            i32::MIN,
+        ] {
+            assert_eq!(
+                keychain_result(prompt_status(other)),
+                Err(BiometricError::NotAvailable)
+            );
+        }
+    }
+
+    #[test]
+    fn a_login_keychain_read_that_fails_after_the_prompt_is_unreadable_and_never_missing() {
+        assert_eq!(app_gated_read_status(0), 0);
+        assert_eq!(
+            keychain_result(app_gated_read_status(-25300)),
+            Err(BiometricError::ItemMissing)
+        );
+        // Denied or cancelled keychain dialog, no interaction allowed, bad data, missing entitlement, anything.
+        for blocked in [
+            -25293,
+            -128,
+            -25308,
+            -26275,
+            -34018,
+            -25291,
+            -4,
+            1,
+            i32::MIN,
+        ] {
+            assert_eq!(app_gated_read_status(blocked), KEY_UNREADABLE);
+        }
+        assert_eq!(
+            keychain_result(KEY_UNREADABLE),
+            Err(BiometricError::Unreadable)
+        );
+        assert_eq!(BiometricError::Unreadable.code(), "unreadable");
+        assert_eq!(
+            serde_json::to_string(&BiometricError::Unreadable).unwrap(),
+            "\"unreadable\""
+        );
+    }
+
+    #[test]
+    fn the_status_names_the_keychain_mode() {
+        let status =
+            |available, mode| serde_json::to_string(&BiometricStatus { available, mode }).unwrap();
+        assert_eq!(
+            status(true, KeychainMode::Strong),
+            r#"{"available":true,"mode":"strong"}"#
+        );
+        assert_eq!(
+            status(true, KeychainMode::AppGated),
+            r#"{"available":true,"mode":"app-gated"}"#
+        );
+        assert_eq!(
+            status(false, KeychainMode::Strong),
+            r#"{"available":false,"mode":"strong"}"#
+        );
     }
 
     #[test]

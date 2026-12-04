@@ -12,7 +12,8 @@ Sync has five machines worth knowing before you change it: the scheduler (rounds
 | `data-sync-retry` | same button, only when the state is `error` | `scheduled`, `stopped`, `blocked` |
 | `data-state` | biometric unlock block (`.sync-biometric`), present only on macOS and iOS/iPadOS | `off`, `storing`, `ready`, `prompting`, `failed` |
 | `data-biometric` | same block | `on` while a keychain item should exist, else `off` |
-| `data-reason` | same block, only when the state is `failed` | `cancelled`, `lockout`, `not-enrolled`, `unavailable`, `missing`, `mismatch`, `connection`, `locked`, `failed` |
+| `data-reason` | same block, only when the state is `failed` | `cancelled`, `lockout`, `not-enrolled`, `unavailable`, `unreadable`, `missing`, `mismatch`, `connection`, `locked`, `failed` |
+| `data-keychain` | the switch block on the settings page | `strong` (the system keychain enforces the check), `app-gated` (macOS login keychain, Track3 asks itself; the block then shows the weaker-storage note) |
 
 The top bar also holds a `role="status"` `aria-live="polite"` line with the same state in words. Wait for `data-busy=""` instead of sleeping after an action.
 
@@ -223,7 +224,7 @@ stateDiagram-v2
 | state | meaning |
 |---|---|
 | `idle` | before `initialize()` has asked the platform |
-| `unavailable` | Windows, Linux, a device without biometric hardware, or a build that may not use the keychain; nothing is rendered and no event changes it |
+| `unavailable` | Windows, Linux, a device without biometric hardware, or a build that can use neither keychain; nothing is rendered and no event changes it |
 | `off` | available, no keychain item |
 | `storing` | the key is being checked against the bucket and written to the keychain |
 | `ready` | the switch is on and a keychain item should exist |
@@ -238,13 +239,15 @@ stateDiagram-v2
 | `stored` | storing | ready; `biometricUnlock: true` is saved |
 | `prompt` (`tryBiometricUnlock()`, mode `locked` only) | ready, failed with the switch on | prompting |
 | `unlocked` | prompting | ready; the runtime mode becomes `ready` |
-| `failed` `cancelled`, `lockout`, `not-enrolled`, `unavailable`, `connection`, `failed` | prompting | failed, switch on, key kept |
+| `failed` `cancelled`, `lockout`, `not-enrolled`, `unavailable`, `unreadable`, `connection`, `failed` | prompting | failed, switch on, key kept |
 | `failed` `missing` | prompting | failed, switch off, `biometricUnlock` cleared |
 | `failed` `mismatch` (the bucket header rejects the key) | prompting | failed, switch off, keychain item deleted, `biometricUnlock` cleared |
 | `failed` (any reason) | storing | failed, switch off, keychain item deleted |
 | `failed` (`disableBiometricUnlock()` could not delete the item) | ready, failed | failed, switch as before |
 | `reset` (any successful unlock or configure) | failed | ready or off, by the switch |
 | `disabled` (`disableBiometricUnlock()` ok, `disable()`, `forgetRemote()`, `configure` with another bucket or a new header) | any but idle, unavailable | off, keychain item deleted |
+
+The keychain mode is not part of the machine. `sync_biometric_available` answers `{ available, mode }`; the runtime keeps the mode from `initialize()` and `biometricMode()` returns it (`strong` unless macOS answered `app-gated`). It only decides whether `SyncBiometricSetting` shows the login keychain note. `unreadable` is the app-gated failure after a passed prompt: macOS did not hand the key over, usually after an update.
 
 The automatic prompt: `claimBiometricPrompt()` returns `true` once per app session, while the mode is `locked` and the state is `ready`. The first `SyncBiometricUnlock` that mounts takes it and calls `tryBiometricUnlock`; a second surface or a remount does not prompt again, and a failed prompt is retried only from the button.
 

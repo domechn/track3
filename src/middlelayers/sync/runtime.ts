@@ -1,6 +1,6 @@
 import {
   biometricEnabled, biometricIdle, biometricKeychain, biometricTransition, parseBiometricError,
-  type BiometricEvent, type BiometricFailure, type BiometricKeychain, type BiometricState,
+  type BiometricEvent, type BiometricFailure, type BiometricKeychain, type BiometricMode, type BiometricState,
 } from "./biometric-key";
 import { createSyncHeader, unlockSyncHeader, unlockSyncHeaderWithKey, type SyncHeader } from "./crypto";
 import { createRecoveryFile, openRecoveryFile } from "./recovery-file";
@@ -77,6 +77,7 @@ export class SyncRuntime {
   private listeners = new Set<() => void>();
   private snapshot: RuntimeStatus = { mode: "loading", sync: { phase: "idle" } };
   private biometricState: BiometricState = biometricIdle;
+  private biometricKeychainMode: BiometricMode = "strong";
   private biometricPromptClaimed = false;
 
   constructor(private readonly deps: Dependencies = production) {}
@@ -97,6 +98,8 @@ export class SyncRuntime {
   }
 
   biometricStatus = (): BiometricState => this.biometricState;
+  // Fixed for the app session: it depends on how this build is signed.
+  biometricMode = (): BiometricMode => this.biometricKeychainMode;
 
   // True once per session, while sync is locked and this device holds a key: the caller then shows the system prompt.
   claimBiometricPrompt(): boolean {
@@ -150,9 +153,10 @@ export class SyncRuntime {
       const { retry, ...settings } = await this.deps.load();
       this.settings = settings;
       this.retry = retry;
-      const available = await this.deps.biometric?.available().catch(() => false) ?? false;
+      const keychain = await this.deps.biometric?.status().catch(() => undefined);
+      this.biometricKeychainMode = keychain?.mode ?? "strong";
       this.biometricState = biometricTransition(this.biometricState,
-        { type: "checked", available, enabled: settings.enabled && !!settings.biometricUnlock });
+        { type: "checked", available: keychain?.available ?? false, enabled: settings.enabled && !!settings.biometricUnlock });
       this.publish(this.settings.enabled ? "locked" : "disabled");
     } catch {
       this.publish("unreadable");

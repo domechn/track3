@@ -19,6 +19,9 @@ it("keeps the sync status copy present in both English and Chinese desktop and m
     "sync.status.started",
     "sync.status.elapsed",
     "sync.status.upToDate",
+    "sync.biometric.reason.unreadable",
+    "sync.biometric.app-gated.warning",
+    "sync.biometric.app-gated.learn-more",
   ];
   for (const catalog of [desktopEn, desktopZh, mobileEn, mobileZh]) {
     for (const key of keys) {
