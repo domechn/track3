@@ -16,3 +16,24 @@ Track3 calculates a **USD estimate** from locally stored transactions. The trans
 The tax year and date range filter select disposals and dated warnings using the user's local calendar dates. Invalid events with no usable date remain visible as warnings in every range. Earlier transactions remain in the ledger to supply their basis. Open lots are calculated as of the filter's end date; unrealized P&L uses the latest locally stored asset price, which can be newer than that date. Missing local prices leave unrealized P&L unavailable for the asset.
 
 CSV exports one row per consumed lot, with asset, acquired date, disposed date, quantity, proceeds, basis, gain/loss, term, and method. CSV quantities are rounded to eight decimal places and USD values to cents. JSON includes the full-precision rows, totals, range, and warnings. Both exports use the displayed date range; the assistant also provides converted display-currency totals. No database migration is required: the selected method uses a separate configuration row, included in configuration exports.
+
+## Move coins between exchanges: how to record it
+
+Track3 only sees balances at each refresh. If you buy more of a coin and move everything to another exchange between two refreshes, one refresh records a `sell` on the old exchange and a single, larger `buy` on the new one. The amounts do not match, so the report cannot pair them: the sell counts as a real disposal with a gain or loss, the buy becomes one new lot at the refresh price, and the original cost basis is lost. The report flags the sell as a possible transfer.
+
+Example: 1 BTC bought on Binance at 60,000. You buy 1 more and move 2 BTC to Bitget; the refresh price is 90,000. Track3 records Binance `sell` 1 and Bitget `buy` 2. Before the fix the report shows a 30,000 gain and one 2 BTC lot at 90,000.
+
+Fix it in two steps, both in one dialog:
+
+1. Open the coin, edit the larger `buy`, and choose **Split**. (From the cost basis page, **Resolve** next to a possible transfer opens the coin with the sell and that buy marked.) Track3 prefills the split when it finds exactly one sell or withdraw in another wallet of the same refresh that is more than 1% smaller: a `deposit` of the transferred amount and a `buy` of the rest. Enter the price you really paid for the new buy.
+2. Leave **Also change the sell in (the old exchange) to a withdraw** ticked and choose **Apply**. The `withdraw` on the old exchange and the `deposit` on the new one are in different wallets, have the same amount and are within seven days, so the report pairs them as a transfer.
+
+After that the example has no disposal and no warning: one lot of 1 BTC keeps the 60,000 basis and its original date, and one lot of 1 BTC has the price you entered.
+
+Rules of a split:
+
+- The parts must add up to the original amount exactly. Apply stays disabled until they do, and the last part is always the remainder. Track3 compares the amounts as decimals, not as floating point numbers, in the dialog, before the command is sent, and again inside the database transaction.
+- A split has 2 to 10 parts. Each part has its own amount, type and price; it keeps the snapshot, wallet, symbol and time of the original.
+- The split is one database transaction: the original row is replaced by its parts, or nothing changes. It is recorded in the snapshot's edit log. There is no merge or undo; to change a part afterwards, edit its type or price.
+- When the buy is smaller than the sell in the other wallet, Track3 does not suggest a split of the buy. You can still split by hand.
+- With sync on, the split reaches other devices as an ordinary snapshot edit. See the limitation for parts with the same amount in `docs/sync.md`.

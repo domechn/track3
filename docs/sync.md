@@ -114,6 +114,21 @@ merge across concurrent edits. A whole
 snapshot deletion publishes a tombstone, including when it happened while the
 sync engine was unregistered. A snapshot tombstone wins over a concurrent edit.
 
+Splitting a transaction (see `docs/cost-basis.md`) needs no protocol change. The
+split deletes one transaction row and inserts its parts locally, the snapshot
+hash changes, and the next round publishes an ordinary snapshot edit that
+replaces the snapshot on the other devices. Known limitation: a transaction
+field event is keyed by asset type, wallet, symbol, amount, `txnCreatedAt` and
+`createdAt`, not by row id, and the parts of a split keep both timestamps of the
+original. Two parts with the same amount in the same wallet therefore share one
+key. The split itself arrives intact, with each part's own price and type. A
+later price or type edit on the last of those identical-amount parts is applied
+to both of them on the other devices, while the editing device keeps its own
+rows, so the devices can disagree on the price or type of those parts until one
+is edited again. Amounts are never affected. Parts with different amounts have
+different keys. The split dialog shows a hint when two parts have the same
+amount; `engine.test.ts` documents the behaviour.
+
 Each chat session revision has its own encrypted object. New messages receive
 an ID and append timestamp in the local encrypted session file. Merge takes
 the union of messages by ID and orders them by timestamp, then ID. Legacy messages

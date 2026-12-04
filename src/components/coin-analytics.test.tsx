@@ -514,6 +514,22 @@ it("shortens an unaliased SOL address in the legacy transaction table", async ()
   expect(table).not.toHaveTextContent(address);
 });
 
+it("opens the split dialog from a legacy transaction row and marks the row named by ?txn", async () => {
+  mocks.queryTransactionsBySymbolAndDateRange.mockResolvedValue([{ ...transaction, amount: 2 }]);
+  renderCoinAnalysis([`/coins/BTC?txn=${transaction.id}`]);
+  await screen.findByText("buy");
+  // The legacy table remounts on every page render, so the row is looked up right before it is used.
+  expect(screen.getByText("buy").closest("tr")).toHaveAttribute("data-highlight");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Split" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("Split transaction")).toBeInTheDocument();
+  expect(dialog.getByRole("status")).toHaveTextContent("Allocated 2 / 2 BTC");
+  expect(dialog.getByRole("button", { name: "Apply" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
 const hkdCurrency = {
   currency: "HKD",
   symbol: "HK$",

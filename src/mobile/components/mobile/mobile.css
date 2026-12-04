@@ -2220,6 +2220,9 @@ body:has(.fidelity-cost) {
 .fidelity-cost-gaps th { color: var(--f-faint); text-align: left; font-weight: 400; }
 .fidelity-cost-gaps td { border-top: 1px solid var(--f-rule); padding: 10px 8px 10px 0; overflow-wrap: anywhere; }
 .fidelity-cost-gaps td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.fidelity-gap-resolve { position: relative; display: inline-block; margin-left: 6px; color: #4a8ad6; text-decoration: underline; }
+/* A 44px touch target that leaves the row height alone. */
+.fidelity-gap-resolve::after { position: absolute; inset: -14px -10px; content: ""; }
 .fidelity-cost-gaps td:nth-child(2), .fidelity-cost-gaps td:nth-child(3) { white-space: nowrap; overflow-wrap: normal; }
 .fidelity-cost-gaps td:last-child { white-space: nowrap; overflow-wrap: normal; padding-right: 0; }
 .fidelity-cost-gaps th:nth-child(1) { width: 24%; }

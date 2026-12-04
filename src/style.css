@@ -3862,7 +3862,9 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 .coin-fidelity-dialog-actions { display: flex; align-items: center; gap: 10px; height: 46px; margin-top: 27px; }
 .coin-fidelity-dialog.custom .coin-fidelity-dialog-actions { margin-top: 31px; }
 .coin-fidelity-dialog-actions > span { flex: 1; }
-.coin-fidelity-dialog-actions > button:first-child { color: #b4b6bc; font-weight: 500; }
+.coin-fidelity-dialog-actions > button:first-child, .coin-fidelity-dialog-actions > .coin-fidelity-split { color: #b4b6bc; font-weight: 500; }
+.fidelity-gap-resolve { margin-left: 8px; color: #7fb0ee; text-decoration: underline; }
+.coin-fidelity-transactions tr[data-highlight] td { box-shadow: inset 0 1px 0 #4a8ad6, inset 0 -1px 0 #4a8ad6; background: rgba(74, 138, 214, .08); }
 .coin-fidelity-dialog-actions > button:last-child { color: #111; background: #fff; }
 .coin-fidelity-custom-warning { display: flex; gap: 12px; min-height: 80px; margin-top: 16px; margin-bottom: -2px; padding: 12px 14px; border: 1px solid #1f3a5c; border-radius: 6px; background: #14243a; color: #fff; font-size: 13px; line-height: 18px; }
 .coin-fidelity-custom-warning > svg { flex: none; }

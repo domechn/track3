@@ -11,6 +11,7 @@ import { ArchiveIcon, BarChartIcon } from "@radix-ui/react-icons";
 import EmptyState from "@/components/empty-state";
 import { directionPhysicalTone } from "@/utils/color";
 import { costBasisPageSizes } from "@/components/cost-basis-page-sizes";
+import { buildAssetDetailsPath } from "@/utils/assets";
 
 const { lots: lotPageSize, gaps: gapPageSize } = costBasisPageSizes.phone;
 const methods: CostBasisMethod[] = ["FIFO", "LIFO", "HIFO", "AVERAGE"];
@@ -42,7 +43,8 @@ function dateLabel(value: string | undefined, locale: string, year = true) {
   }).format(/^\d{4}-\d{2}-\d{2}$/.test(value) ? parseISO(value) : new Date(value)).replace("Sept", "Sep");
 }
 
-type GapRow = { key: string; date: string; symbol: string; amount: string; reason: string; dust?: number };
+// `resolve` is the coin detail link for a possible transfer, with the transaction to highlight.
+type GapRow = { key: string; date: string; symbol: string; amount: string; reason: string; dust?: number; resolve?: string };
 type PriceAverage = { bought: number; buyPrice: number | null; sold: number; sellPrice: number | null };
 
 function gapRows(report: CostBasisReport, locale: string): GapRow[] {
@@ -63,6 +65,7 @@ function gapRows(report: CostBasisReport, locale: string): GapRow[] {
       symbol: warning.symbol,
       amount: lotAmount(warning.amount, warning.assetType),
       reason: warning.code,
+      resolve: warning.code === "possible-transfer" ? `#${buildAssetDetailsPath(warning)}&txn=${warning.eventId}` : undefined,
     });
   }
   if (dust) rows.push({ key: "dust", date: "–", symbol: "–", amount: "–", reason: "dust", dust });
@@ -476,7 +479,8 @@ export function PhoneCostBasis({
         </tr></thead><tbody>{pagedGaps.map((row) => <tr key={row.key}>
           <td>{row.date}</td><td>{row.symbol}</td><td>{row.amount}</td>
           <td>{row.dust ? t("fidelity.cost.gapDust").replace("{count}", String(row.dust)) :
-            t(`fidelity.cost.reason.${row.reason}`)}</td>
+            t(`fidelity.cost.reason.${row.reason}`)}{row.resolve && <a className="fidelity-gap-resolve" href={row.resolve}
+              aria-label={t("cost.resolveTransferFor").replace("{asset}", row.symbol)}>{t("cost.resolveTransfer")}</a>}</td>
         </tr>)}</tbody></table>
         </div>
         {filteredGaps.length > gapPageSize && <div className="fidelity-pager">

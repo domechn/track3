@@ -1,14 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import type { Transaction } from "@/middlelayers/types";
+import { applyTransactionSplit } from "@/middlelayers/charts";
 import CoinFidelityView from "./coin-fidelity-view";
 
 vi.mock("@/middlelayers/charts", () => ({
   queryCoinsAmountChange: () => Promise.resolve({ timestamps: [], values: [], amounts: [] }),
   queryTotalValue: () => Promise.resolve({ totalValue: 0 }),
   WALLET_ANALYZER: { queryWalletAssetsPercentage: () => Promise.resolve([]) },
+  applyTransactionSplit: vi.fn(() => Promise.resolve({ withdrawFailed: false })),
 }));
 vi.mock("@/middlelayers/cost-basis-data", () => ({
   loadCostBasisReport: () => Promise.resolve({ openLots: [], unrealized: [], disposals: [] }),
@@ -24,11 +26,11 @@ const transactions = Array.from({ length: 51 }, (_, index): Transaction => ({
   txnCreatedAt: new Date(Date.UTC(2026, 9, 31) - index * 86400000).toISOString(),
 }));
 
-function view(rows: Transaction[], transactionsLoading = false) {
+function view(rows: Transaction[], transactionsLoading = false, extra: { onSplitApplied?: () => void; highlightIds?: number[] } = {}) {
   return <MemoryRouter><CoinFidelityView symbol="BTC" assetType="crypto"
     currency={{ currency: "USD", alias: "USD", symbol: "$", rate: 1 }} dateRange={{
       start: new Date("2020-01-01T00:00:00Z"), end: new Date("2026-10-31T12:00:00Z"),
-    }} transactions={rows} transactionsLoading={transactionsLoading} walletAliasMap={{}} quoteColor="green-up-red-down" onEdit={async () => true} /></MemoryRouter>;
+    }} transactions={rows} transactionsLoading={transactionsLoading} walletAliasMap={{}} quoteColor="green-up-red-down" onEdit={async () => true} {...extra} /></MemoryRouter>;
 }
 
 it("shows empty sections after transactions finish loading", () => {
@@ -65,4 +67,39 @@ it("pages transactions, resets on a filter, and clamps after a last-page deletio
   expect(card.getAllByRole("row")).toHaveLength(26);
   await user.click(card.getByRole("button", { name: "All 50" }));
   expect(card.getByText("Showing 1-25 of 50")).toBeInTheDocument();
+});
+
+it("splits from the edit dialog with the transfer suggestion prefilled and reloads after the single commit", async () => {
+  const user = userEvent.setup();
+  const onSplitApplied = vi.fn();
+  const at = "2026-10-30T00:00:00.000Z";
+  const sell: Transaction = { id: 1, uuid: "refresh", assetID: 1, assetType: "crypto", symbol: "BTC", wallet: "binance", amount: 1, price: 90_000, txnType: "sell", txnCreatedAt: at };
+  const buy: Transaction = { ...sell, id: 2, assetID: 2, wallet: "bitget", amount: 2, txnType: "buy" };
+  render(view([sell, buy], false, { onSplitApplied, highlightIds: [1, 2] }));
+  expect(document.querySelectorAll(".coin-fidelity-transactions tr[data-highlight]")).toHaveLength(2);
+
+  // Rows are newest first, then highest id first: the buy is the first row.
+  await user.click(screen.getAllByRole("button", { name: /^Edit/ })[0]);
+  await user.click(within(screen.getByRole("dialog", { name: "Edit transaction" })).getByRole("button", { name: "Split" }));
+  expect(screen.queryByRole("dialog", { name: "Edit transaction" })).not.toBeInTheDocument();
+  const dialog = within(screen.getByRole("dialog", { name: "Split transaction" }));
+  expect(dialog.getByText(/^Part of this buy looks like the transfer of the sell in /)).toBeInTheDocument();
+  expect(document.querySelector("form.split-transaction")).toHaveAttribute("data-state", "idle");
+  expect(applyTransactionSplit).not.toHaveBeenCalled();
+
+  await user.click(dialog.getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(onSplitApplied).toHaveBeenCalledTimes(1));
+  expect(applyTransactionSplit).toHaveBeenCalledTimes(1);
+  expect(applyTransactionSplit).toHaveBeenCalledWith(2, [
+    { amount: "1", price: 90_000, txnType: "deposit" }, { amount: "1", price: 90_000, txnType: "buy" },
+  ], 1);
+  expect(screen.queryByRole("dialog", { name: "Split transaction" })).not.toBeInTheDocument();
+});
+
+it("turns to the page of a highlighted transaction", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  render(view(transactions, false, { highlightIds: [51] }));
+  const card = within(document.querySelector(".coin-fidelity-transactions") as HTMLElement);
+  expect(await card.findByText("Showing 51-51 of 51")).toBeInTheDocument();
+  expect(document.querySelectorAll(".coin-fidelity-transactions tr[data-highlight]")).toHaveLength(1);
 });

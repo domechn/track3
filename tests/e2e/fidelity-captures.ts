@@ -6,6 +6,7 @@ import initSqlJs from "sql.js";
 import md5 from "md5";
 import { FakeS3, S3Error } from "../../src/middlelayers/sync/object-store";
 import { hourlyHistory } from "../../src/test/history-fixtures";
+import { planSplit } from "../../src/middlelayers/transaction-split";
 
 const schemaFiles = [
   "assets_v2", "asset_prices", "transactions", "chat_sessions",
@@ -485,6 +486,23 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
           [isPrice ? args.price : args.txnType, new Date().toISOString(), args.id]);
         logEdit(String(row.uuid), "local", "transaction", isPrice ? "price" : "txnType",
           String(row.asset_type), String(row.symbol), String(row.wallet), oldValue, newValue);
+        db.run("COMMIT");
+      } catch (error) { db.run("ROLLBACK"); throw error; }
+      return null;
+    }
+    if (cmd === "split_local_transaction") {
+      const row = select("SELECT * FROM transactions WHERE id = ?", [args.id])[0];
+      if (!row) throw new Error("Transaction not found");
+      const parts = planSplit({ amount: Number(row.amount) }, args.parts);
+      db.run("BEGIN");
+      try {
+        db.run("DELETE FROM transactions WHERE id = ?", [args.id]);
+        for (const part of parts) {
+          db.run("INSERT INTO transactions (uuid, assetID, asset_type, wallet, symbol, amount, price, txnType, txnCreatedAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [row.uuid, row.assetID, row.asset_type, row.wallet, row.symbol, Number(part.amount), part.price, part.txnType, row.txnCreatedAt, row.createdAt, new Date().toISOString()]);
+        }
+        logEdit(String(row.uuid), "local", "transaction", "replace", String(row.asset_type), String(row.symbol), String(row.wallet),
+          JSON.stringify(row), JSON.stringify(parts));
         db.run("COMMIT");
       } catch (error) { db.run("ROLLBACK"); throw error; }
       return null;

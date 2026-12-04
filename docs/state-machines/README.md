@@ -32,3 +32,4 @@ Machines (one line per file, append only):
 - [Source status](source-status.md)
 - [IBKR Flex](ibkr-flex.md)
 - [App domain: updater, Pro checkout, key rotation dialog, sources auto-save, alert rules, background auto backup](app.md)
+- [Split transaction dialog (desktop dialog and phone sheet)](split-transaction.md)

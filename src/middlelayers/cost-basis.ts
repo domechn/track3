@@ -268,7 +268,9 @@ export function fromStoredTransactions(
     byAsset.set(key, group);
   });
   for (const assetEvents of byAsset.values()) {
-    assetEvents.sort((a, b) => sortableTimestamp(a.event.date) - sortableTimestamp(b.event.date));
+    // At one timestamp (one refresh) a withdraw goes first, so the deposit it funds can pair with it in any row order.
+    assetEvents.sort((a, b) => sortableTimestamp(a.event.date) - sortableTimestamp(b.event.date) ||
+      Number(b.event.type === "withdraw") - Number(a.event.type === "withdraw"));
     const bySnapshot = new Map<string, CostBasisEvent[]>();
     for (const { event, uuid } of assetEvents) {
       const group = bySnapshot.get(uuid) ?? [];
