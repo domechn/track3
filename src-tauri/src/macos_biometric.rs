@@ -3,31 +3,56 @@
 //! This file compiles only for macOS. It has not been built or run on the Linux development host or on
 //! a real Mac; treat it as unverified until the manual checks in the document pass.
 //!
-//! The item is a generic password in the data protection keychain: never the login keychain file and
-//! never iCloud (`kSecAttrSynchronizable` is false). It is `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`
-//! behind a user-presence access control, so reading it needs Touch ID, or the login password as the
-//! system's own fallback. That keychain needs an application identifier entitlement. A build without
-//! one (the ad-hoc signed release, `tauri dev`) gets errSecMissingEntitlement and the setting stays hidden.
+//! There are two modes, and the keychain decides which one a build gets (`mode`):
+//!
+//! - Strong: a generic password in the data protection keychain, never iCloud (`kSecAttrSynchronizable`
+//!   is false), `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` behind a user-presence access control. The
+//!   system asks for Touch ID, or the login password as its own fallback, before any process gets the key.
+//!   That keychain needs an application identifier entitlement, so only a properly signed build has it.
+//! - App-gated: a build without the entitlement (the ad-hoc signed release, `tauri dev`) gets
+//!   errSecMissingEntitlement there. It keeps the key as a generic password in the login keychain instead
+//!   and asks for Touch ID itself, with `LAContext`, before every read. The keychain does not enforce that
+//!   check: other software running as the same user can ask the login keychain for the item. This is the
+//!   weaker variant and the settings row says so.
+//!
+//! The two items have different service names, so an item is only ever read by the mode that wrote it.
+//! A build that has the strong mode never reads or writes the login keychain item; it only deletes it.
 //!
 //! The framework symbols are declared by hand so that no dependency is added. The one symbol newer
 //! than the oldest macOS the app starts on is looked up at run time instead of being linked.
 
 use crate::sync_biometric::{
-    supported, ERR_SEC_DECODE, ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_MISSING_ENTITLEMENT,
-    ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM, LA_BIOMETRY_NOT_AVAILABLE, ROOT_KEY_LENGTH,
+    app_gated_read_status, prompt_status, supported, KeychainMode, ERR_SEC_DECODE,
+    ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM,
+    KEY_UNREADABLE, LA_BIOMETRY_NOT_AVAILABLE, ROOT_KEY_LENGTH,
 };
-use std::ffi::{c_char, c_void};
+use std::ffi::{c_char, c_void, CStr};
+use std::sync::mpsc;
 use std::{mem, ptr};
 
 type Ref = *const c_void;
 
 const SERVICE: &str = "dev.track3.sync.biometric";
+// The app-gated item. `security find-generic-password -s dev.track3.sync.biometric.login` shows it.
+const LOGIN_SERVICE: &str = "dev.track3.sync.biometric.login";
 const ACCOUNT: &str = "sync-root-key";
 const UTF8: u32 = 0x0800_0100;
 // kSecAccessControlUserPresence: biometrics or the device password, and it survives a fingerprint change.
 const USER_PRESENCE: usize = 1 << 0;
 // LAPolicyDeviceOwnerAuthenticationWithBiometrics
 const BIOMETRIC_POLICY: isize = 1;
+// LAPolicyDeviceOwnerAuthentication: biometrics, or the login password as the system's own fallback. It
+// accepts what kSecAccessControlUserPresence accepts, so both modes ask the user for the same thing.
+const OWNER_POLICY: isize = 2;
+// errSecInteractionNotAllowed: the keychain is locked and the query may not show a dialog.
+const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
+// Block ABI: the descriptor carries a type signature.
+const BLOCK_HAS_SIGNATURE: i32 = 1 << 30;
+// The Objective-C type encoding of `void (^)(BOOL, NSError *)`. BOOL is `bool` on arm64 and `signed char` on x86_64.
+#[cfg(target_arch = "aarch64")]
+const REPLY_SIGNATURE: &CStr = c"v20@?0B8@12";
+#[cfg(not(target_arch = "aarch64"))]
+const REPLY_SIGNATURE: &CStr = c"v20@?0c8@12";
 
 #[repr(C)]
 struct CallBacks {
@@ -89,6 +114,11 @@ extern "C" {
     fn SecItemDelete(query: Ref) -> i32;
 }
 
+extern "C" {
+    // The class of a block that lives on the stack; libSystem exports it and the callee copies the block.
+    static _NSConcreteStackBlock: [Ref; 32];
+}
+
 #[link(name = "objc")]
 extern "C" {
     fn objc_getClass(name: *const c_char) -> Ref;
@@ -123,13 +153,15 @@ unsafe fn string(text: &str) -> Owned {
 struct Query(Owned);
 
 impl Query {
-    /// `None` on a macOS without the data protection keychain (before 10.15).
-    unsafe fn item() -> Option<Self> {
+    /// The item of one mode. `None` for the strong item on a macOS without the data protection keychain
+    /// (before 10.15). Without `kSecUseDataProtectionKeychain` the query goes to the login keychain.
+    unsafe fn item(mode: KeychainMode) -> Option<Self> {
+        let strong = mode == KeychainMode::Strong;
         let data_protection = libc::dlsym(
             libc::RTLD_DEFAULT,
             c"kSecUseDataProtectionKeychain".as_ptr(),
         ) as *const Ref;
-        if data_protection.is_null() {
+        if strong && data_protection.is_null() {
             return None;
         }
         let query = Self(Owned(CFDictionaryCreateMutable(
@@ -138,7 +170,7 @@ impl Query {
             ptr::addr_of!(kCFTypeDictionaryKeyCallBacks),
             ptr::addr_of!(kCFTypeDictionaryValueCallBacks),
         ) as Ref));
-        let service = string(SERVICE);
+        let service = string(if strong { SERVICE } else { LOGIN_SERVICE });
         let account = string(ACCOUNT);
         if query.0 .0.is_null() || service.0.is_null() || account.0.is_null() {
             return None;
@@ -147,7 +179,9 @@ impl Query {
         query.set(kSecAttrService, service.0);
         query.set(kSecAttrAccount, account.0);
         query.set(kSecAttrSynchronizable, kCFBooleanFalse);
-        query.set(*data_protection, kCFBooleanTrue);
+        if strong {
+            query.set(*data_protection, kCFBooleanTrue);
+        }
         Some(query)
     }
 
@@ -215,7 +249,7 @@ unsafe fn biometric_status() -> i32 {
 
 /// Asks the data protection keychain about the item without any prompt, to learn whether this build may use it.
 unsafe fn keychain_probe() -> i32 {
-    let Some(query) = Query::item() else {
+    let Some(query) = Query::item(KeychainMode::Strong) else {
         return ERR_SEC_MISSING_ENTITLEMENT;
     };
     query.set(kSecUseAuthenticationUI, kSecUseAuthenticationUISkip);
@@ -223,10 +257,158 @@ unsafe fn keychain_probe() -> i32 {
     SecItemCopyMatching(query.dictionary(), ptr::null_mut())
 }
 
+/// The strong mode whenever this build may use the data protection keychain, else the app-gated one.
+unsafe fn mode() -> KeychainMode {
+    if keychain_probe() == ERR_SEC_MISSING_ENTITLEMENT {
+        KeychainMode::AppGated
+    } else {
+        KeychainMode::Strong
+    }
+}
+
+/// Whether the login keychain answers. This runs at every launch, also with the feature off, so the
+/// query must not show the "unlock keychain" dialog of a locked login keychain. A locked keychain still
+/// counts as answering: the read after Track3's prompt is where macOS may ask for its password.
+unsafe fn login_keychain_answers() -> bool {
+    let Some(query) = Query::item(KeychainMode::AppGated) else {
+        return false;
+    };
+    query.set(kSecUseAuthenticationUI, kSecUseAuthenticationUISkip);
+    query.set(kSecMatchLimit, kSecMatchLimitOne);
+    matches!(
+        SecItemCopyMatching(query.dictionary(), ptr::null_mut()),
+        0 | ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_INTERACTION_NOT_ALLOWED
+    )
+}
+
+#[repr(C)]
+struct BlockDescriptor {
+    reserved: usize,
+    size: usize,
+    signature: *const c_char,
+}
+
+// Read-only, and the signature points at a constant.
+unsafe impl Sync for BlockDescriptor {}
+
+/// The reply block of `evaluatePolicy:localizedReason:reply:`, laid out as the block ABI defines it.
+/// It has no copy or dispose helper: the one captured value is a plain pointer, to a boxed `Sender`
+/// that the reply owns and frees.
+#[repr(C)]
+struct ReplyBlock {
+    isa: Ref,
+    flags: i32,
+    reserved: i32,
+    invoke: unsafe extern "C" fn(*const ReplyBlock, u8, Ref),
+    descriptor: *const BlockDescriptor,
+    result: *mut mpsc::Sender<i32>,
+}
+
+static REPLY_DESCRIPTOR: BlockDescriptor = BlockDescriptor {
+    reserved: 0,
+    size: mem::size_of::<ReplyBlock>(),
+    signature: REPLY_SIGNATURE.as_ptr(),
+};
+
+/// Runs on a LocalAuthentication queue. Sends 0 only for a confirmed user, else a non-zero LAError code.
+unsafe extern "C" fn prompt_reply(block: *const ReplyBlock, success: u8, error: Ref) {
+    let mut status = LA_BIOMETRY_NOT_AVAILABLE;
+    if success != 0 {
+        status = 0;
+    } else if !error.is_null() {
+        let code: unsafe extern "C" fn(Ref, Ref) -> isize =
+            mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let reported = code(error, selector(c"code")) as i32;
+        if reported != 0 {
+            status = reported;
+        }
+    }
+    // The reply is called exactly once, so this takes the box back exactly once. The channel stays alive
+    // until `send` has returned on this thread, whatever the waiting thread has dropped by then.
+    let sender = Box::from_raw((*block).result);
+    let _ = sender.send(status);
+}
+
+/// Track3's own prompt for the app-gated mode: Touch ID, or the login password as the system's fallback.
+/// Blocks until the user answers. Returns 0 only when the system confirmed the user, else an LAError code.
+unsafe fn confirm_user(reason: &str) -> i32 {
+    let pool = objc_autoreleasePoolPush();
+    let context = new_context();
+    let text = string(reason);
+    let mut status = LA_BIOMETRY_NOT_AVAILABLE;
+    if !context.is_null() && !text.0.is_null() {
+        let (sender, receiver) = mpsc::channel();
+        let block = ReplyBlock {
+            isa: ptr::addr_of!(_NSConcreteStackBlock) as Ref,
+            flags: BLOCK_HAS_SIGNATURE,
+            reserved: 0,
+            invoke: prompt_reply,
+            descriptor: &REPLY_DESCRIPTOR,
+            result: Box::into_raw(Box::new(sender)),
+        };
+        let evaluate: unsafe extern "C" fn(Ref, Ref, isize, Ref, *const ReplyBlock) =
+            mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        evaluate(
+            context,
+            selector(c"evaluatePolicy:localizedReason:reply:"),
+            OWNER_POLICY,
+            text.0,
+            &block,
+        );
+        // The reply owns the boxed sender, so nothing on this stack is used by the LocalAuthentication thread.
+        status = receiver.recv().unwrap_or(LA_BIOMETRY_NOT_AVAILABLE);
+    }
+    if !context.is_null() {
+        release(context);
+    }
+    objc_autoreleasePoolPop(pool);
+    status
+}
+
+/// Copies the item's 32 bytes into `output`. The caller has put its authentication keys into the query.
+unsafe fn read(query: &Query, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
+    query.set(kSecReturnData, kCFBooleanTrue);
+    query.set(kSecMatchLimit, kSecMatchLimitOne);
+    let mut found: Ref = ptr::null();
+    let status = SecItemCopyMatching(query.dictionary(), &mut found);
+    let found = Owned(found);
+    if status != 0 {
+        return status;
+    }
+    if found.0.is_null()
+        || CFGetTypeID(found.0) != CFDataGetTypeID()
+        || CFDataGetLength(found.0) != ROOT_KEY_LENGTH as isize
+    {
+        return ERR_SEC_DECODE;
+    }
+    ptr::copy_nonoverlapping(
+        CFDataGetBytePtr(found.0),
+        output.as_mut_ptr(),
+        ROOT_KEY_LENGTH,
+    );
+    0
+}
+
+/// Deletes the item of one mode. A missing item, or a keychain this build may not use, is success.
+unsafe fn delete(mode: KeychainMode) -> i32 {
+    let Some(query) = Query::item(mode) else {
+        return 0;
+    };
+    match SecItemDelete(query.dictionary()) {
+        ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_MISSING_ENTITLEMENT => 0,
+        status => status,
+    }
+}
+
+pub fn sync_key_mode() -> KeychainMode {
+    unsafe { mode() }
+}
+
 pub fn sync_key_status() -> i32 {
     unsafe {
         let status = biometric_status();
-        if supported(status) && keychain_probe() == ERR_SEC_MISSING_ENTITLEMENT {
+        // With neither keychain usable the setting stays hidden.
+        if supported(status) && mode() == KeychainMode::AppGated && !login_keychain_answers() {
             return ERR_SEC_MISSING_ENTITLEMENT;
         }
         status
@@ -235,82 +417,108 @@ pub fn sync_key_status() -> i32 {
 
 pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> i32 {
     unsafe {
-        let Some(query) = Query::item() else {
-            return ERR_SEC_MISSING_ENTITLEMENT;
-        };
-        // An older item would make SecItemAdd fail as a duplicate.
-        let deleted = SecItemDelete(query.dictionary());
-        if deleted != 0 && deleted != ERR_SEC_ITEM_NOT_FOUND {
+        let mode = mode();
+        // Replace, never update: an older item of this mode would make SecItemAdd fail as a duplicate, an
+        // item of the other mode would be a second copy of the key, and a login keychain item written by
+        // an earlier build is tied to that build's signature.
+        let deleted = sync_key_delete();
+        if deleted != 0 {
             return deleted;
         }
-        let access = Owned(SecAccessControlCreateWithFlags(
-            ptr::null(),
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            USER_PRESENCE,
-            ptr::null_mut(),
-        ));
+        let Some(query) = Query::item(mode) else {
+            return ERR_SEC_MISSING_ENTITLEMENT;
+        };
         let data = Owned(CFDataCreate(ptr::null(), key.as_ptr(), key.len() as isize));
-        if access.0.is_null() || data.0.is_null() {
+        if data.0.is_null() {
             return ERR_SEC_PARAM;
         }
-        query.set(kSecAttrAccessControl, access.0);
+        // The access control exists only in the data protection keychain. The login keychain item gets the
+        // default access list: this build's own code signature.
+        let access = Owned(match mode {
+            KeychainMode::Strong => SecAccessControlCreateWithFlags(
+                ptr::null(),
+                kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                USER_PRESENCE,
+                ptr::null_mut(),
+            ),
+            KeychainMode::AppGated => ptr::null(),
+        });
+        if mode == KeychainMode::Strong {
+            if access.0.is_null() {
+                return ERR_SEC_PARAM;
+            }
+            query.set(kSecAttrAccessControl, access.0);
+        }
         query.set(kSecValueData, data.0);
         SecItemAdd(query.dictionary(), ptr::null_mut())
     }
 }
 
+/// The keychain shows the system prompt itself while it reads the item.
+unsafe fn load_strong(reason: &str, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
+    let Some(query) = Query::item(KeychainMode::Strong) else {
+        return ERR_SEC_MISSING_ENTITLEMENT;
+    };
+    let pool = objc_autoreleasePoolPush();
+    let context = new_context();
+    let text = string(reason);
+    let mut status = ERR_SEC_NOT_AVAILABLE;
+    if !context.is_null() && !text.0.is_null() {
+        let set_reason: unsafe extern "C" fn(Ref, Ref, Ref) =
+            mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        set_reason(context, selector(c"setLocalizedReason:"), text.0);
+        query.set(kSecUseAuthenticationContext, context);
+        status = read(&query, output);
+    }
+    if !context.is_null() {
+        release(context);
+    }
+    objc_autoreleasePoolPop(pool);
+    status
+}
+
+/// The login keychain does not ask for the user, so Track3 does, and only then touches the item. A
+/// cancelled, failed or locked-out prompt ends here without a keychain call.
+unsafe fn load_app_gated(reason: &str, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
+    let confirmed = prompt_status(confirm_user(reason));
+    if confirmed != 0 {
+        return confirmed;
+    }
+    let Some(query) = Query::item(KeychainMode::AppGated) else {
+        return KEY_UNREADABLE;
+    };
+    // After an update macOS may show its own "Track3 wants to use your confidential information" dialog
+    // here, or refuse. Whatever fails is reported as unreadable and the item is left alone.
+    app_gated_read_status(read(&query, output))
+}
+
 /// Blocks until the user answers the system prompt. Call it off the main thread.
 pub fn sync_key_load(reason: &str, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
     unsafe {
-        let Some(query) = Query::item() else {
-            return ERR_SEC_MISSING_ENTITLEMENT;
-        };
-        let pool = objc_autoreleasePoolPush();
-        let context = new_context();
-        let text = string(reason);
-        let mut status = ERR_SEC_NOT_AVAILABLE;
-        if !context.is_null() && !text.0.is_null() {
-            let set_reason: unsafe extern "C" fn(Ref, Ref, Ref) =
-                mem::transmute(objc_msgSend as unsafe extern "C" fn());
-            set_reason(context, selector(c"setLocalizedReason:"), text.0);
-            query.set(kSecUseAuthenticationContext, context);
-            query.set(kSecReturnData, kCFBooleanTrue);
-            query.set(kSecMatchLimit, kSecMatchLimitOne);
-            let mut found: Ref = ptr::null();
-            status = SecItemCopyMatching(query.dictionary(), &mut found);
-            let found = Owned(found);
-            if status == 0 {
-                if !found.0.is_null()
-                    && CFGetTypeID(found.0) == CFDataGetTypeID()
-                    && CFDataGetLength(found.0) == ROOT_KEY_LENGTH as isize
-                {
-                    ptr::copy_nonoverlapping(
-                        CFDataGetBytePtr(found.0),
-                        output.as_mut_ptr(),
-                        ROOT_KEY_LENGTH,
-                    );
-                } else {
-                    status = ERR_SEC_DECODE;
+        match mode() {
+            KeychainMode::AppGated => load_app_gated(reason, output),
+            KeychainMode::Strong => {
+                let status = load_strong(reason, output);
+                if status == ERR_SEC_ITEM_NOT_FOUND {
+                    // An item left by an ad-hoc build is not read by this build. The switch goes off
+                    // with "no longer on this device", so the weaker copy must not stay behind.
+                    delete(KeychainMode::AppGated);
                 }
+                status
             }
         }
-        if !context.is_null() {
-            release(context);
-        }
-        objc_autoreleasePoolPop(pool);
-        status
     }
 }
 
+/// Removes the items of both modes, whichever one this build uses.
 pub fn sync_key_delete() -> i32 {
     unsafe {
-        // Without the data protection keychain nothing can have been stored.
-        let Some(query) = Query::item() else {
-            return 0;
-        };
-        match SecItemDelete(query.dictionary()) {
-            ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_MISSING_ENTITLEMENT => 0,
-            status => status,
+        let strong = delete(KeychainMode::Strong);
+        let login = delete(KeychainMode::AppGated);
+        if strong != 0 {
+            strong
+        } else {
+            login
         }
     }
 }

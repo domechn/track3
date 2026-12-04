@@ -45,7 +45,8 @@ describe("biometric key state machine", () => {
   it("prompts from ready and keeps the switch on unless the key is gone or rejected", () => {
     expect(run([on, { type: "prompt" }])).toEqual({ phase: "prompting" });
     expect(run([on, { type: "prompt" }, { type: "unlocked" }])).toEqual({ phase: "ready" });
-    for (const reason of ["cancelled", "lockout", "not-enrolled", "unavailable", "connection", "failed"] as const) {
+    // `unreadable` (macOS did not hand the key over) keeps the switch on: nothing is deleted for it.
+    for (const reason of ["cancelled", "lockout", "not-enrolled", "unavailable", "unreadable", "connection", "failed"] as const) {
       const failed = run([on, { type: "prompt" }, { type: "failed", reason }]);
       expect(failed).toEqual({ phase: "failed", reason, enabled: true });
       expect(biometricTransition(failed, { type: "prompt" })).toEqual({ phase: "prompting" });
@@ -90,6 +91,7 @@ describe("biometric keychain bridge", () => {
     expect(parseBiometricError("user_cancelled").reason).toBe("cancelled");
     expect(parseBiometricError("lockout").reason).toBe("lockout");
     expect(parseBiometricError("item_missing").reason).toBe("missing");
+    expect(parseBiometricError("unreadable").reason).toBe("unreadable");
     const coded = parseBiometricError("failed:-25293");
     expect([coded.reason, coded.code, coded.message]).toEqual(["failed", -25293, "Biometric key error: failed (-25293)"]);
     for (const odd of ["failed:c2VjcmV0", "c2VjcmV0LWtleQ==", "constructor", { message: "c2VjcmV0" }, undefined, new Error("c2VjcmV0")]) {
@@ -98,14 +100,26 @@ describe("biometric keychain bridge", () => {
     }
   });
 
-  it("reports unavailable when the command is missing, fails or returns a non-boolean", async () => {
+  it("reports unavailable when the command is missing, fails or returns anything but the typed status", async () => {
     invoke.mockRejectedValueOnce(new Error("no bridge"));
-    expect(await biometricKeychain.available()).toBe(false);
-    invoke.mockResolvedValueOnce("yes");
-    expect(await biometricKeychain.available()).toBe(false);
-    invoke.mockResolvedValueOnce(true);
-    expect(await biometricKeychain.available()).toBe(true);
+    expect(await biometricKeychain.status()).toEqual({ available: false, mode: "strong" });
+    for (const odd of ["yes", true, null, { available: "true", mode: "strong" }, { mode: "app-gated" }]) {
+      invoke.mockResolvedValueOnce(odd);
+      expect((await biometricKeychain.status()).available).toBe(false);
+    }
     expect(invoke).toHaveBeenLastCalledWith("sync_biometric_available");
+  });
+
+  it("reads the keychain mode from the status and takes any unknown mode as strong", async () => {
+    invoke.mockResolvedValueOnce({ available: true, mode: "strong" });
+    expect(await biometricKeychain.status()).toEqual({ available: true, mode: "strong" });
+    invoke.mockResolvedValueOnce({ available: true, mode: "app-gated" });
+    expect(await biometricKeychain.status()).toEqual({ available: true, mode: "app-gated" });
+    // iOS, Windows and Linux always answer strong; a status without a mode reads the same way.
+    for (const mode of [undefined, "", "weak", 1]) {
+      invoke.mockResolvedValueOnce({ available: true, mode });
+      expect(await biometricKeychain.status()).toEqual({ available: true, mode: "strong" });
+    }
   });
 
   it("sends and reads the 32-byte key as base64 and rejects any other size", async () => {

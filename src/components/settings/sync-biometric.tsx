@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useProvidedTranslation } from "@/i18n";
+import { externalLinks } from "@/lib/external-links";
 import { biometricEnabled, biometricIdle, type BiometricState } from "@/middlelayers/sync/biometric-key";
 import { syncRuntime } from "@/middlelayers/sync/runtime";
 
@@ -47,11 +48,18 @@ export function SyncBiometricSetting({ t, Toggle = Switch, className = "" }: Pro
   const id = useId();
   if (state.phase === "idle" || state.phase === "unavailable") return null;
   const busy = state.phase === "storing" || state.phase === "prompting";
-  return <div className={`sync-biometric space-y-2 ${className}`} {...markers(state)}>
+  // The macOS build without the keychain entitlement: the weaker storage is named where the switch is.
+  const mode = syncRuntime.biometricMode?.() ?? "strong";
+  return <div className={`sync-biometric space-y-2 ${className}`} {...markers(state)} data-keychain={mode}>
     <div className="flex items-center justify-between gap-4">
       <div>
         <Label htmlFor={id}>{t("sync.biometric.switch")}</Label>
         <p className="text-xs text-muted-foreground">{t("sync.biometric.help")}</p>
+        {mode === "app-gated" && <p className="text-xs text-muted-foreground">
+          {t("sync.biometric.app-gated.warning")}{" "}
+          <a className="underline" href={`${externalLinks.github}/blob/master/docs/sync-biometric-unlock.md`}
+            target="_blank" rel="noreferrer">{t("sync.biometric.app-gated.learn-more")}</a>
+        </p>}
       </div>
       <Toggle id={id} checked={biometricEnabled(state) || state.phase === "storing"} disabled={busy}
         aria-describedby={`${id}-status`}

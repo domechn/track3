@@ -13,7 +13,7 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
   // On the phone a locked session opens the sync sheet over the page; the sheet holds the same block.
   const lockedBlock = (page: Page) => mobile ? page.getByRole("dialog").locator(".sync-biometric") : page.locator(machine);
 
-  async function open(browser: Browser, biometric?: "ready" | "not-enrolled") {
+  async function open(browser: Browser, biometric?: "ready" | "not-enrolled" | "app-gated") {
     const context = await browser.newContext({
       viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 },
       ...(mobile ? {
@@ -84,6 +84,10 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
       await expect(block.getByRole("status")).toHaveAttribute("aria-live", "polite");
       await expect(block).toContainText("Turning this off removes the stored key.");
       await expect(block).toContainText(mobile ? "knows the device passcode" : "knows the device password");
+      // The system keychain enforces the check: no weaker-storage note.
+      await expect(block).toHaveAttribute("data-keychain", "strong");
+      await expect(block).not.toContainText("login keychain");
+      await expect(block.getByRole("link")).toHaveCount(0);
       expect(bridge.biometricItem()).toBeUndefined();
       expect(bridge.syncSettings().biometricUnlock).toBeUndefined();
 
@@ -208,6 +212,54 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
       expect(bridge.syncSettings().biometricUnlock).toBeUndefined();
       await expect(page.locator(settings)).toHaveAttribute("data-mode", "locked");
       await unlockWithPassphrase(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  // The ad-hoc signed macOS build: the key is in the login keychain and Track3 asks for Touch ID itself.
+  if (!mobile) test("desktop names the login keychain storage and keeps the key when macOS blocks it after an update", async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { context, page, bridge } = await open(browser, "app-gated");
+    try {
+      const block = page.locator(machine);
+      await expect(block).toHaveAttribute("data-keychain", "app-gated");
+      await expect(block).toContainText("On this Mac the key is stored in the login keychain and the Touch ID check is enforced by Track3 itself, not by macOS.");
+      await expect(block).toContainText("Other software running as your user could still read the key.");
+      await expect(block.getByRole("link", { name: "Learn more" })).toHaveAttribute(
+        "href", "https://github.com/domechn/track3/blob/master/docs/sync-biometric-unlock.md");
+      await turnOn(page);
+      await expect(block).toContainText("On this Mac the key is stored in the login keychain");
+
+      // The note is longer than the usual row; it still stays inside the Devices card and the page width.
+      const card = (await page.locator(`${settings} .t3-sync-devices`).boundingBox())!;
+      const box = (await block.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(card.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height + 0.5);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+      // After an update macOS does not hand the key over: nothing is deleted and the passphrase unlocks.
+      const stored = bridge.biometricItem();
+      bridge.setBiometricLoadError("unreadable");
+      await relaunch(page);
+      await expect(page.locator(machine)).toHaveAttribute("data-reason", "unreadable");
+      await expect(page.locator(machine)).toHaveAttribute("data-biometric", "on");
+      await expect(page.locator(machine).getByRole("status")).toContainText(
+        "macOS blocked access to the stored key after an update. Type the passphrase; turn the option off and on again to store it again.");
+      await expect(page.locator(settings)).toHaveAttribute("data-mode", "locked");
+      expect(bridge.biometricItem()).toBe(stored);
+      expect(bridge.syncSettings().biometricUnlock).toBe(true);
+      await unlockWithPassphrase(page);
+
+      // Off and on again stores the key again.
+      const toggle = page.locator(machine).getByRole("switch");
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      await toggle.click();
+      await expect(page.locator(machine)).toHaveAttribute("data-state", "off");
+      expect(bridge.biometricItem()).toBeUndefined();
+      await turnOn(page);
+      expect(bridge.biometricItem()).toMatch(item);
     } finally {
       await context.close();
     }

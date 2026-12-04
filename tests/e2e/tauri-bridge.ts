@@ -20,8 +20,9 @@ type BridgeOptions = {
   emptyPortfolio?: boolean;
   onboarding?: boolean;
   seedLockedSync?: boolean;
-  // Biometric sync unlock. Left out, `sync_biometric_available` answers false, as on Linux and Windows.
-  biometric?: "ready" | "not-enrolled";
+  // Biometric sync unlock. Left out, `sync_biometric_available` answers unavailable, as on Linux and Windows.
+  // "app-gated" is the macOS build without the keychain entitlement: the key is in the login keychain.
+  biometric?: "ready" | "not-enrolled" | "app-gated";
   richPortfolio?: boolean;
   sparseProfitHistory?: boolean;
   partialProfitHistory?: boolean;
@@ -450,7 +451,9 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     if (cmd === "ios_lock_enabled") return false;
     if (cmd === "ios_authenticate") { authentications++; return true; }
     if (cmd === "ios_auto_retry_allowed") return true;
-    if (cmd === "sync_biometric_available") return biometric !== undefined;
+    if (cmd === "sync_biometric_available") {
+      return { available: biometric !== undefined, mode: biometric === "app-gated" ? "app-gated" : "strong" };
+    }
     if (cmd === "sync_biometric_store") {
       if (!biometric) return { __e2eReject: "not_available" };
       if (biometric === "not-enrolled") return { __e2eReject: "not_enrolled" };

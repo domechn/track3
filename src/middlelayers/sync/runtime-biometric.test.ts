@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BiometricKeyError, type BiometricKeychain } from "./biometric-key";
+import { BiometricKeyError, type BiometricKeychain, type BiometricMode } from "./biometric-key";
 import { createSyncHeader, encode64, unlockSyncHeader } from "./crypto";
 import { serializeSyncDiagnostics } from "./diagnostics";
 import { FakeS3, readSyncHeader, S3Error, writeSyncHeader } from "./object-store";
@@ -16,12 +16,13 @@ const report = { pulled: 0, pushed: 0, tombstonesApplied: 0, configChanges: 0, c
 class Keychain implements BiometricKeychain {
   item?: Uint8Array;
   isAvailable = true;
+  mode: BiometricMode = "strong";
   storeError?: BiometricKeyError;
   loadError?: BiometricKeyError;
   deleteError?: BiometricKeyError;
   calls: string[] = [];
   onLoad?: () => Promise<void>;
-  async available() { return this.isAvailable; }
+  async status() { return { available: this.isAvailable, mode: this.mode }; }
   async store(key: Uint8Array) {
     this.calls.push("store");
     if (this.storeError) throw this.storeError;
@@ -86,6 +87,7 @@ describe("SyncRuntime biometric unlock", () => {
     expect(plain.biometricStatus()).toEqual({ phase: "idle" });
     await plain.initialize();
     expect(plain.biometricStatus()).toEqual({ phase: "unavailable" });
+    expect(plain.biometricMode()).toBe("strong");
 
     const keychain = new Keychain();
     keychain.isAvailable = false;
@@ -198,9 +200,40 @@ describe("SyncRuntime biometric unlock", () => {
     runtime.stop();
   });
 
+  it("reports the app-gated keychain mode and stores the key again when the switch is turned off and on", async () => {
+    const keychain = new Keychain();
+    keychain.mode = "app-gated";
+    const first = setup({ keychain });
+    expect(first.runtime.biometricMode()).toBe("strong");
+    await first.runtime.initialize();
+    expect(first.runtime.biometricMode()).toBe("app-gated");
+    expect(await first.runtime.configure(configured, passphrase)).toBe("ok");
+    expect(await first.runtime.enableBiometricUnlock()).toEqual({ phase: "ready" });
+
+    // After an update macOS does not hand the key over: nothing is deleted and the passphrase unlocks.
+    const { runtime } = await relaunch(first);
+    expect(runtime.biometricMode()).toBe("app-gated");
+    keychain.loadError = new BiometricKeyError("unreadable");
+    keychain.calls = [];
+    expect(await runtime.tryBiometricUnlock("en")).toEqual({ phase: "failed", reason: "unreadable", enabled: true });
+    expect(keychain.calls).toEqual(["load:en"]);
+    expect(keychain.item).toBeDefined();
+    expect(runtime.getSettings().biometricUnlock).toBe(true);
+    expect(await runtime.unlock(passphrase)).toBe("ok");
+    expect(runtime.biometricStatus()).toEqual({ phase: "ready" });
+
+    // Off and on again: the item is deleted and a new one is stored.
+    expect(await runtime.disableBiometricUnlock()).toEqual({ phase: "off" });
+    expect(keychain.item).toBeUndefined();
+    expect(await runtime.enableBiometricUnlock()).toEqual({ phase: "ready" });
+    expect(keychain.calls).toEqual(["load:en", "delete", "store"]);
+    expect(keychain.item).toBeDefined();
+    runtime.stop();
+  });
+
   it.each([
     ["user_cancelled", "cancelled"], ["lockout", "lockout"], ["not_enrolled", "not-enrolled"],
-    ["not_available", "unavailable"], ["failed", "failed"],
+    ["not_available", "unavailable"], ["unreadable", "unreadable"], ["failed", "failed"],
   ] as const)("falls back to the passphrase on %s and keeps the key", async (kind, reason) => {
     const { runtime, keychain } = await relaunch(await enabled());
     keychain.loadError = new BiometricKeyError(kind, kind === "failed" ? -25308 : undefined);

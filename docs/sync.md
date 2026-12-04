@@ -297,8 +297,8 @@ On macOS and iOS/iPadOS, **Unlock sync with Touch ID / Face ID** in Sync
 settings is an optional shortcut for that unlock. It is off by default and can
 be turned on only while sync is unlocked. It stores the derived sync key (not
 the passphrase and not the S3 credentials) in this device's system keychain,
-readable only on this device, never in iCloud Keychain, and only after Touch
-ID, Face ID or the device password. At the next start Track3 shows the system
+never in iCloud Keychain, and reads it only after Touch ID, Face ID or the
+device password. At the next start Track3 shows the system
 prompt once; if you cancel it, or it fails for any reason, the passphrase
 field is still there and says why. Anyone who can pass the device's
 biometrics or knows the device password can then unlock sync on this device,
@@ -306,7 +306,20 @@ so keep the switch off on a shared device. Turning the switch off, disabling
 sync, turning off sync on this device, forgetting remote data or pointing
 sync at another bucket deletes the stored key. The switch is not a backup:
 keep the passphrase or a recovery file. It is not available on Windows or
-Linux, and on macOS only in a build signed with the keychain entitlement.
+Linux.
+
+macOS has two modes. In a build signed with the keychain entitlement
+(**strong**), and on iOS/iPadOS, the system keychain enforces the Touch ID
+check for every program and the key is readable only on this device. The
+current macOS release is ad-hoc signed and cannot use that keychain, so it
+uses the **app-gated** mode: the key is stored in the login keychain and
+Track3 itself asks for Touch ID before it reads the key. That stops someone
+who uses your unlocked Mac and opens Track3. It does not stop other software
+running as your user, which can ask the login keychain for the key without
+Track3's check. The settings row says so whenever this mode is active. After
+an update of an ad-hoc build macOS may show its own keychain dialog or block
+the read; Track3 then asks for the passphrase and keeps the stored key, and
+turning the switch off and on stores it again.
 Details, limits and the checks still to be done on real devices are in
 [`docs/sync-biometric-unlock.md`](sync-biometric-unlock.md).
 

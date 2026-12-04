@@ -4,11 +4,12 @@ import type { BiometricState } from "@/middlelayers/sync/biometric-key";
 
 const runtime = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  const current = { state: { phase: "idle" } as unknown, claim: true };
+  const current = { state: { phase: "idle" } as unknown, claim: true, mode: "strong" };
   return {
     current,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); },
     biometricStatus: () => current.state,
+    biometricMode: () => current.mode,
     claimBiometricPrompt: vi.fn((): boolean => { const claimed = current.claim; current.claim = false; return claimed; }),
     enableBiometricUnlock: vi.fn(async () => current.state),
     disableBiometricUnlock: vi.fn(async () => current.state),
@@ -28,6 +29,7 @@ const set = (state: BiometricState) => act(() => runtime.set(state));
 beforeEach(() => {
   runtime.current.state = { phase: "idle" };
   runtime.current.claim = true;
+  runtime.current.mode = "strong";
   vi.clearAllMocks();
 });
 afterEach(cleanup);
@@ -52,6 +54,10 @@ describe("SyncBiometricSetting", () => {
     expect(toggle).toHaveAttribute("aria-describedby", status.id);
     const machine = container.querySelector(".sync-biometric")!;
     expect([machine.getAttribute("data-state"), machine.getAttribute("data-biometric")]).toEqual(["off", "off"]);
+    // The system keychain enforces the check here, so there is no weaker-storage note.
+    expect(machine.getAttribute("data-keychain")).toBe("strong");
+    expect(screen.queryByText(/login keychain/)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
     fireEvent.click(toggle);
     expect(runtime.enableBiometricUnlock).toHaveBeenCalledTimes(1);
     expect(runtime.disableBiometricUnlock).not.toHaveBeenCalled();
@@ -80,9 +86,32 @@ describe("SyncBiometricSetting", () => {
     expect(screen.getByRole("status")).toHaveTextContent("The system keychain reported an error (code -25299).");
   });
 
+  it("says where the key is kept and who enforces Touch ID when the login keychain holds it", async () => {
+    const zh = (await import("@/i18n/locales/zh.json")).default as Record<string, string>;
+    runtime.current.mode = "app-gated";
+    for (const state of [{ phase: "off" }, { phase: "ready" }, { phase: "failed", reason: "locked", enabled: false }] as BiometricState[]) {
+      runtime.current.state = state;
+      const { container, unmount } = render(<SyncBiometricSetting t={t} />);
+      expect(container.querySelector(".sync-biometric")!.getAttribute("data-keychain")).toBe("app-gated");
+      const note = screen.getByText(/On this Mac the key is stored in the login keychain/);
+      expect(note).toHaveTextContent("the Touch ID check is enforced by Track3 itself, not by macOS");
+      expect(note).toHaveTextContent("Other software running as your user could still read the key.");
+      const link = screen.getByRole("link", { name: "Learn more" });
+      expect(link).toHaveAttribute("href", "https://github.com/domechn/track3/blob/master/docs/sync-biometric-unlock.md");
+      expect(link).toHaveAttribute("target", "_blank");
+      // The general help text stays.
+      expect(screen.getByText(/Turning this off removes the stored key\./)).toBeInTheDocument();
+      unmount();
+    }
+    for (const key of ["sync.biometric.app-gated.warning", "sync.biometric.app-gated.learn-more"]) {
+      expect(zh[key]).toBeTruthy();
+      expect(zh[key]).not.toBe((en as Record<string, string>)[key]);
+    }
+  });
+
   it("has a sentence for every failure reason in both catalogs", async () => {
     const zh = (await import("@/i18n/locales/zh.json")).default as Record<string, string>;
-    const reasons = ["cancelled", "lockout", "not-enrolled", "unavailable", "missing", "mismatch", "connection", "locked", "failed"] as const;
+    const reasons = ["cancelled", "lockout", "not-enrolled", "unavailable", "unreadable", "missing", "mismatch", "connection", "locked", "failed"] as const;
     runtime.current.state = { phase: "off" };
     render(<SyncBiometricSetting t={t} />);
     for (const reason of reasons) {
@@ -141,6 +170,12 @@ describe("SyncBiometricUnlock", () => {
       .toEqual(["failed", "on", "cancelled"]);
     // A cancelled prompt is not retried by itself.
     expect(runtime.tryBiometricUnlock).not.toHaveBeenCalled();
+    // macOS blocked the read after an update: the switch stays on and the sentence says what to do.
+    set({ phase: "failed", reason: "unreadable", enabled: true });
+    expect(button).toBeEnabled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "macOS blocked access to the stored key after an update. Type the passphrase; turn the option off and on again to store it again.");
+    expect([machine.getAttribute("data-biometric"), machine.getAttribute("data-reason")]).toEqual(["on", "unreadable"]);
     set({ phase: "failed", reason: "mismatch", enabled: false });
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("The sync key does not match this bucket any more");

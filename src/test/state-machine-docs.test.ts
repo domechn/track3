@@ -20,7 +20,7 @@ const biometricPhases: Record<BiometricState["phase"], true> = {
   idle: true, unavailable: true, off: true, storing: true, ready: true, prompting: true, failed: true,
 };
 const biometricReasons: Record<BiometricFailure, true> = {
-  cancelled: true, lockout: true, "not-enrolled": true, unavailable: true, missing: true, mismatch: true,
+  cancelled: true, lockout: true, "not-enrolled": true, unavailable: true, unreadable: true, missing: true, mismatch: true,
   connection: true, locked: true, failed: true,
 };
 

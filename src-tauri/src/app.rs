@@ -24,7 +24,7 @@ use crate::{
     startup_security::{acquire_app_instance_lock, LEGACY_ENCRYPTION_KEY},
     sync_biometric::{
         availability, keychain_result, prompt_reason, supported, wipe_string, BiometricError,
-        RootKey,
+        BiometricStatus, KeychainMode, RootKey,
     },
     sync_persistence::{
         delete_local_snapshot as delete_local_snapshot_atomically,
@@ -460,6 +460,14 @@ mod biometric_backend {
     }
 }
 
+// Only macOS has a second, weaker place for the key; everywhere else the system keychain enforces the check.
+#[cfg(target_os = "macos")]
+use crate::macos_biometric::sync_key_mode;
+#[cfg(not(target_os = "macos"))]
+fn sync_key_mode() -> KeychainMode {
+    KeychainMode::Strong
+}
+
 // Keychain calls can wait for the user, so they never run on the main thread.
 async fn biometric_task<T: Send + 'static>(
     task: impl FnOnce() -> Result<T, BiometricError> + Send + 'static,
@@ -472,10 +480,18 @@ async fn biometric_task<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn sync_biometric_available() -> bool {
-    biometric_task(|| Ok(supported(biometric_backend::sync_key_status())))
-        .await
-        .unwrap_or(false)
+async fn sync_biometric_available() -> BiometricStatus {
+    biometric_task(|| {
+        Ok(BiometricStatus {
+            available: supported(biometric_backend::sync_key_status()),
+            mode: sync_key_mode(),
+        })
+    })
+    .await
+    .unwrap_or(BiometricStatus {
+        available: false,
+        mode: KeychainMode::Strong,
+    })
 }
 
 #[tauri::command]

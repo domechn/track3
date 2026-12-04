@@ -3,8 +3,14 @@ import { decode64, encode64 } from "./crypto";
 
 // Why an unlock or a switch change did not happen. Each one has a plain sentence in the catalogs.
 export type BiometricFailure =
-  | "cancelled" | "lockout" | "not-enrolled" | "unavailable" | "missing" | "mismatch"
+  | "cancelled" | "lockout" | "not-enrolled" | "unavailable" | "unreadable" | "missing" | "mismatch"
   | "connection" | "locked" | "failed";
+
+// Who enforces the user check before the key is read: the system keychain ("strong"), or Track3 itself with
+// the key in the macOS login keychain ("app-gated", a build without the keychain entitlement). The second
+// is weaker and the settings row says so. See docs/sync-biometric-unlock.md.
+export type BiometricMode = "strong" | "app-gated";
+export type BiometricStatus = { available: boolean; mode: BiometricMode };
 
 export type BiometricState =
   | { phase: "idle" }
@@ -63,10 +69,10 @@ export function biometricTransition(state: BiometricState, event: BiometricEvent
   }
 }
 
-type NativeKind = "not_available" | "not_enrolled" | "user_cancelled" | "lockout" | "item_missing" | "failed";
+type NativeKind = "not_available" | "not_enrolled" | "user_cancelled" | "lockout" | "item_missing" | "unreadable" | "failed";
 const nativeFailures: Record<NativeKind, BiometricFailure> = {
   not_available: "unavailable", not_enrolled: "not-enrolled", user_cancelled: "cancelled",
-  lockout: "lockout", item_missing: "missing", failed: "failed",
+  lockout: "lockout", item_missing: "missing", unreadable: "unreadable", failed: "failed",
 };
 
 // The message is built from a fixed list and an integer, so native error text can never reach a log through it.
@@ -90,7 +96,7 @@ export function parseBiometricError(error: unknown): BiometricKeyError {
 const rethrow = (error: unknown): never => { throw parseBiometricError(error); };
 
 export type BiometricKeychain = {
-  available(): Promise<boolean>;
+  status(): Promise<BiometricStatus>;
   store(key: Uint8Array): Promise<void>;
   // The native side picks the prompt text for this locale; the webview never supplies prompt text.
   load(locale: string): Promise<Uint8Array>;
@@ -99,11 +105,12 @@ export type BiometricKeychain = {
 
 // The root key crosses IPC as a base64 string. JavaScript strings cannot be wiped; see docs/sync-biometric-unlock.md.
 export const biometricKeychain: BiometricKeychain = {
-  available: async () => {
+  status: async () => {
     try {
-      return await invoke<boolean>("sync_biometric_available") === true;
+      const status = await invoke<Partial<BiometricStatus> | null>("sync_biometric_available");
+      return { available: status?.available === true, mode: status?.mode === "app-gated" ? "app-gated" : "strong" };
     } catch {
-      return false;
+      return { available: false, mode: "strong" };
     }
   },
   store: async (key) => {
