@@ -18,7 +18,7 @@ test("the phone splits a transaction from the edit sheet with 44px controls", as
   const sheet = page.getByRole("dialog", { name: "Split transaction" });
   const form = sheet.locator("form.split-transaction");
   await expect(form).toHaveAttribute("data-state", "idle");
-  for (const box of await form.locator("input:not([type=checkbox]), select, button").evaluateAll((nodes) =>
+  for (const box of await form.locator("input:not([type=checkbox]), button").evaluateAll((nodes) =>
     nodes.map((node) => node.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
   await sheet.getByRole("textbox", { name: "Part 1 amount" }).fill("0.001");
   await expect(form).toHaveAttribute("data-state", "editing");

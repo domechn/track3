@@ -26,7 +26,8 @@ test("a transaction is split into parts in one commit from the edit dialog", asy
   await expect(form).toHaveAttribute("data-state", "invalid");
   await expect(dialog.getByRole("button", { name: "Apply" })).toBeDisabled();
   await dialog.getByRole("textbox", { name: "Part 1 amount" }).fill("0.01");
-  await dialog.getByRole("combobox", { name: "Part 1 type" }).selectOption("deposit");
+  await dialog.getByRole("combobox", { name: "Part 1 type" }).click();
+  await page.getByRole("option", { name: "deposit", exact: true }).click();
   await expect(form).toHaveAttribute("data-state", "editing");
   await expect(dialog.getByRole("status")).toHaveAttribute("data-balanced", "true");
   await dialog.getByRole("button", { name: "Apply" }).click();

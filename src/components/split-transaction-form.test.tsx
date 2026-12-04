@@ -23,6 +23,7 @@ function open(transaction: Transaction, transactions: Transaction[] = [transacti
   return view.container.querySelector("form")!;
 }
 const amount = (part: number) => screen.getByRole<HTMLInputElement>("textbox", { name: `Part ${part} amount` });
+const type = (part: number) => screen.getByRole("combobox", { name: `Part ${part} type` });
 const apply = () => screen.getByRole<HTMLButtonElement>("button", { name: "Apply" });
 
 beforeEach(() => {
@@ -36,8 +37,8 @@ describe("SplitTransactionForm", () => {
     expect(form).toHaveAttribute("data-state", "idle");
     expect(screen.getByText("Part of this buy looks like the transfer of the sell in Wallet binance.")).toBeInTheDocument();
     expect([amount(1).value, amount(2).value]).toEqual(["1", "1"]);
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Part 1 type" }).value).toBe("deposit");
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Part 2 type" }).value).toBe("buy");
+    expect(type(1)).toHaveTextContent("deposit");
+    expect(type(2)).toHaveTextContent("buy");
     expect(screen.getByRole("status")).toHaveTextContent("Allocated 2 / 2 BTC");
     expect(screen.getByText("Parts with the same amount may later sync their price/type edits together.")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Also change the sell in Wallet binance to a withdraw" })).toBeChecked();
@@ -110,7 +111,10 @@ describe("SplitTransactionForm", () => {
     expect(amount(3).value).toBe("0.05");
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Part 1 price (EUR)" }).value).toBe("180000");
     fireEvent.change(screen.getByRole("textbox", { name: "Part 2 price (EUR)" }), { target: { value: "190,000" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Part 1 type" }), { target: { value: "deposit" } });
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    fireEvent.keyDown(type(1), { key: "ArrowDown" });
+    fireEvent.keyDown(await screen.findByRole("option", { name: "deposit" }), { key: "Enter" });
+    expect(type(1)).toHaveTextContent("deposit");
     expect(screen.queryByText(/same amount/)).not.toBeInTheDocument();
     fireEvent.click(apply());
     await waitFor(() => expect(onApplied).toHaveBeenCalledWith({ parts: 3, withdrawFailed: false, wallet: "" }));
@@ -161,7 +165,7 @@ describe("SplitTransactionForm", () => {
 
   it("gives every control a 44px minimum height in the phone layout", () => {
     const form = open(buy, [sell, buy], { touch: true });
-    const controls = [...form.querySelectorAll("input:not([type=checkbox]), select, button")];
+    const controls = [...form.querySelectorAll("input:not([type=checkbox]), button")];
     expect(controls.length).toBeGreaterThan(8);
     for (const control of controls) expect(control.className).toContain("min-h-11");
     expect(form.querySelector("label")!.className).toContain("min-h-11");
