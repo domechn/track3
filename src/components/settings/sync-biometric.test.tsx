@@ -121,6 +121,27 @@ describe("SyncBiometricSetting", () => {
       expect(zh[`sync.biometric.reason.${reason}`]).toBeTruthy();
     }
   });
+
+  it("shows the store step and code in English and Chinese while the switch remains retryable", async () => {
+    const zh = (await import("@/i18n/locales/zh.json")).default as Record<string, string>;
+    const mobileEn = (await import("@/mobile/en.json")).default as Record<string, string>;
+    const mobileZh = (await import("@/mobile/zh.json")).default as Record<string, string>;
+    runtime.current.state = { phase: "failed", reason: "unavailable", enabled: false, step: "store", code: -25291 };
+    const view = render(<SyncBiometricSetting t={t} />);
+    expect(view.container.querySelector(".sync-biometric")).toHaveAttribute("data-state", "failed");
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("status")).toHaveTextContent("Touch ID / Face ID unlock is not available (store step, code -25291).");
+    fireEvent.click(screen.getByRole("switch"));
+    expect(runtime.enableBiometricUnlock).toHaveBeenCalledOnce();
+    view.rerender(<SyncBiometricSetting t={(key) => zh[key] ?? key} />);
+    expect(screen.getByRole("status")).toHaveTextContent("触控 ID / 面容 ID 解锁不可用（保存步骤，代码 -25291）。");
+    view.rerender(<SyncBiometricSetting t={(key) => mobileEn[key] ?? key} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Face ID / Touch ID unlock is not available (store step, code -25291).");
+    view.rerender(<SyncBiometricSetting t={(key) => mobileZh[key] ?? key} />);
+    expect(screen.getByRole("status")).toHaveTextContent("面容 ID / 触控 ID 解锁不可用（保存步骤，代码 -25291）。");
+    set({ phase: "failed", reason: "cancelled", enabled: true, step: "prompt", code: -2 });
+    expect(screen.getByRole("status")).toHaveTextContent("（验证步骤，代码 -2）");
+  });
 });
 
 describe("SyncBiometricUnlock", () => {

@@ -21,8 +21,9 @@ class Keychain implements BiometricKeychain {
   loadError?: BiometricKeyError;
   deleteError?: BiometricKeyError;
   calls: string[] = [];
+  statusCalls = 0;
   onLoad?: () => Promise<void>;
-  async status() { return { available: this.isAvailable, mode: this.mode }; }
+  async status() { this.statusCalls++; return { available: this.isAvailable, mode: this.mode }; }
   async store(key: Uint8Array) {
     this.calls.push("store");
     if (this.storeError) throw this.storeError;
@@ -159,6 +160,25 @@ describe("SyncRuntime biometric unlock", () => {
     expect(await runtime.enableBiometricUnlock()).toEqual({ phase: "failed", reason: "mismatch", enabled: false });
     expect(keychain.calls.filter((call) => call === "store")).toHaveLength(1);
     expect(keychain.item).toBeUndefined();
+    runtime.stop();
+  });
+
+  it("keeps the store step and code in failed state without reclassifying the device as unavailable", async () => {
+    const keychain = new Keychain();
+    keychain.storeError = new BiometricKeyError("not_available", -25291, "store");
+    const { runtime } = setup({ keychain });
+    await runtime.initialize();
+    await runtime.configure(configured, passphrase);
+    keychain.isAvailable = false;
+    expect(await runtime.enableBiometricUnlock()).toEqual({
+      phase: "failed", reason: "unavailable", enabled: false, step: "store", code: -25291,
+    });
+    expect(keychain.statusCalls).toBe(2);
+    expect(runtime.biometricStatus().phase).toBe("failed");
+    expect(runtime.getSettings().biometricUnlock).toBeUndefined();
+    keychain.storeError = undefined;
+    keychain.isAvailable = true;
+    expect(await runtime.enableBiometricUnlock()).toEqual({ phase: "ready" });
     runtime.stop();
   });
 

@@ -229,7 +229,7 @@ stateDiagram-v2
 | `storing` | the key is being checked against the bucket and written to the keychain |
 | `ready` | the switch is on and a keychain item should exist |
 | `prompting` | the system prompt is open |
-| `failed` | carries `reason`, `enabled` (is the switch still on) and, for an unexpected keychain status, `code` |
+| `failed` | carries `reason`, `enabled` (is the switch still on) and, for a native failure, its `step` and raw numeric `code` |
 
 | event | from | to |
 |---|---|---|
@@ -248,6 +248,7 @@ stateDiagram-v2
 | `disabled` (`disableBiometricUnlock()` ok, `disable()`, `forgetRemote()`, `configure` with another bucket or a new header) | any but idle, unavailable | off, keychain item deleted |
 
 The keychain mode is not part of the machine. `sync_biometric_available` answers `{ available, mode }`; the runtime keeps the mode from `initialize()` and `biometricMode()` returns it (`strong` unless macOS answered `app-gated`). It only decides whether `SyncBiometricSetting` shows the login keychain note. `unreadable` is the app-gated failure after a passed prompt: macOS did not hand the key over, usually after an update.
+An enable failure after a successful availability check rechecks native status and stays `failed` with the switch off; it does not become the platform `unavailable` state. The row shows the native step and code and allows another attempt.
 
 The automatic prompt: `claimBiometricPrompt()` returns `true` once per app session, while the mode is `locked` and the state is `ready`. The first `SyncBiometricUnlock` that mounts takes it and calls `tryBiometricUnlock`; a second surface or a remount does not prompt again, and a failed prompt is retried only from the button.
 

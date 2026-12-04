@@ -281,4 +281,27 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
       await context.close();
     }
   });
+
+  test(`${platform} shows a failed store step and code and lets the switch retry`, async ({ browser }) => {
+    const { context, page, bridge } = await open(browser, "ready");
+    try {
+      const block = page.locator(machine);
+      const toggle = block.getByRole("switch");
+      bridge.setBiometricStoreError("not_available:store:-25291");
+      await toggle.click();
+      await expect(block).toHaveAttribute("data-state", "failed");
+      await expect(block).toHaveAttribute("data-reason", "unavailable");
+      await expect(toggle).toHaveAttribute("aria-checked", "false");
+      await expect(block.getByRole("status")).toContainText(
+        `${mobile ? "Face ID / Touch ID" : "Touch ID / Face ID"} unlock is not available (store step, code -25291).`,
+      );
+      expect(bridge.syncSettings().biometricUnlock).toBeUndefined();
+      bridge.setBiometricStoreError(undefined);
+      await toggle.click();
+      await expect(block).toHaveAttribute("data-state", "ready");
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+    } finally {
+      await context.close();
+    }
+  });
 }

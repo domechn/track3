@@ -22,9 +22,10 @@
 //! than the oldest macOS the app starts on is looked up at run time instead of being linked.
 
 use crate::sync_biometric::{
-    app_gated_read_status, prompt_status, supported, KeychainMode, ERR_SEC_DECODE,
-    ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM,
-    KEY_UNREADABLE, LA_BIOMETRY_NOT_AVAILABLE, ROOT_KEY_LENGTH,
+    app_gated_read_result, keychain_result, probe_mode, prompt_result, store_delete_result,
+    supported, BiometricError, BiometricStep, KeychainMode, ERR_SEC_DECODE, ERR_SEC_ITEM_NOT_FOUND,
+    ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM, LA_BIOMETRY_NOT_AVAILABLE,
+    ROOT_KEY_LENGTH,
 };
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::mpsc;
@@ -178,8 +179,8 @@ impl Query {
         query.set(kSecClass, kSecClassGenericPassword);
         query.set(kSecAttrService, service.0);
         query.set(kSecAttrAccount, account.0);
-        query.set(kSecAttrSynchronizable, kCFBooleanFalse);
         if strong {
+            query.set(kSecAttrSynchronizable, kCFBooleanFalse);
             query.set(*data_protection, kCFBooleanTrue);
         }
         Some(query)
@@ -258,27 +259,20 @@ unsafe fn keychain_probe() -> i32 {
 }
 
 /// The strong mode whenever this build may use the data protection keychain, else the app-gated one.
-unsafe fn mode() -> KeychainMode {
-    if keychain_probe() == ERR_SEC_MISSING_ENTITLEMENT {
-        KeychainMode::AppGated
-    } else {
-        KeychainMode::Strong
-    }
+unsafe fn mode() -> Result<KeychainMode, i32> {
+    probe_mode(keychain_probe())
 }
 
 /// Whether the login keychain answers. This runs at every launch, also with the feature off, so the
 /// query must not show the "unlock keychain" dialog of a locked login keychain. A locked keychain still
 /// counts as answering: the read after Track3's prompt is where macOS may ask for its password.
-unsafe fn login_keychain_answers() -> bool {
+unsafe fn login_keychain_status() -> i32 {
     let Some(query) = Query::item(KeychainMode::AppGated) else {
-        return false;
+        return ERR_SEC_PARAM;
     };
     query.set(kSecUseAuthenticationUI, kSecUseAuthenticationUISkip);
     query.set(kSecMatchLimit, kSecMatchLimitOne);
-    matches!(
-        SecItemCopyMatching(query.dictionary(), ptr::null_mut()),
-        0 | ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_INTERACTION_NOT_ALLOWED
-    )
+    SecItemCopyMatching(query.dictionary(), ptr::null_mut())
 }
 
 #[repr(C)]
@@ -389,48 +383,78 @@ unsafe fn read(query: &Query, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
     0
 }
 
-/// Deletes the item of one mode. A missing item, or a keychain this build may not use, is success.
+/// Deletes the item of one mode. A missing item is success.
 unsafe fn delete(mode: KeychainMode) -> i32 {
     let Some(query) = Query::item(mode) else {
         return 0;
     };
     match SecItemDelete(query.dictionary()) {
-        ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_MISSING_ENTITLEMENT => 0,
+        ERR_SEC_ITEM_NOT_FOUND => 0,
         status => status,
     }
 }
 
 pub fn sync_key_mode() -> KeychainMode {
-    unsafe { mode() }
+    unsafe { mode().unwrap_or(KeychainMode::Strong) }
 }
 
 pub fn sync_key_status() -> i32 {
     unsafe {
         let status = biometric_status();
         // With neither keychain usable the setting stays hidden.
-        if supported(status) && mode() == KeychainMode::AppGated && !login_keychain_answers() {
-            return ERR_SEC_MISSING_ENTITLEMENT;
+        if supported(status) {
+            match mode() {
+                Err(code) => return code,
+                Ok(KeychainMode::AppGated) => {
+                    let login = login_keychain_status();
+                    if !matches!(
+                        login,
+                        0 | ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_INTERACTION_NOT_ALLOWED
+                    ) {
+                        return login;
+                    }
+                }
+                Ok(KeychainMode::Strong) => {}
+            }
         }
         status
     }
 }
 
-pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> i32 {
+pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> Result<(), BiometricError> {
     unsafe {
-        let mode = mode();
+        let mode = mode().map_err(|code| {
+            keychain_result(code)
+                .unwrap_err()
+                .at(BiometricStep::Store, code)
+        })?;
         // Replace, never update: an older item of this mode would make SecItemAdd fail as a duplicate, an
         // item of the other mode would be a second copy of the key, and a login keychain item written by
         // an earlier build is tied to that build's signature.
-        let deleted = sync_key_delete();
-        if deleted != 0 {
-            return deleted;
+        let active = delete(mode);
+        let other = delete(if mode == KeychainMode::Strong {
+            KeychainMode::AppGated
+        } else {
+            KeychainMode::Strong
+        });
+        if other != 0 {
+            eprintln!("Biometric keychain delete step, code {other} (other mode)");
         }
+        store_delete_result(active, other).map_err(|code| {
+            keychain_result(code)
+                .unwrap_err()
+                .at(BiometricStep::Delete, code)
+        })?;
         let Some(query) = Query::item(mode) else {
-            return ERR_SEC_MISSING_ENTITLEMENT;
+            return Err(
+                BiometricError::NotAvailable.at(BiometricStep::Store, ERR_SEC_MISSING_ENTITLEMENT)
+            );
         };
         let data = Owned(CFDataCreate(ptr::null(), key.as_ptr(), key.len() as isize));
         if data.0.is_null() {
-            return ERR_SEC_PARAM;
+            return Err(
+                BiometricError::Failed(ERR_SEC_PARAM).at(BiometricStep::Store, ERR_SEC_PARAM)
+            );
         }
         // The access control exists only in the data protection keychain. The login keychain item gets the
         // default access list: this build's own code signature.
@@ -445,12 +469,15 @@ pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> i32 {
         });
         if mode == KeychainMode::Strong {
             if access.0.is_null() {
-                return ERR_SEC_PARAM;
+                return Err(
+                    BiometricError::Failed(ERR_SEC_PARAM).at(BiometricStep::Store, ERR_SEC_PARAM)
+                );
             }
             query.set(kSecAttrAccessControl, access.0);
         }
         query.set(kSecValueData, data.0);
-        SecItemAdd(query.dictionary(), ptr::null_mut())
+        let status = SecItemAdd(query.dictionary(), ptr::null_mut());
+        keychain_result(status).map_err(|error| error.at(BiometricStep::Store, status))
     }
 }
 
@@ -479,23 +506,32 @@ unsafe fn load_strong(reason: &str, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
 
 /// The login keychain does not ask for the user, so Track3 does, and only then touches the item. A
 /// cancelled, failed or locked-out prompt ends here without a keychain call.
-unsafe fn load_app_gated(reason: &str, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
-    let confirmed = prompt_status(confirm_user(reason));
-    if confirmed != 0 {
-        return confirmed;
-    }
+unsafe fn load_app_gated(
+    reason: &str,
+    output: &mut [u8; ROOT_KEY_LENGTH],
+) -> Result<(), BiometricError> {
+    let raw = confirm_user(reason);
+    prompt_result(raw).map_err(|error| error.at(BiometricStep::Prompt, raw))?;
     let Some(query) = Query::item(KeychainMode::AppGated) else {
-        return KEY_UNREADABLE;
+        return Err(BiometricError::Unreadable.at(BiometricStep::Load, ERR_SEC_PARAM));
     };
     // After an update macOS may show its own "Track3 wants to use your confidential information" dialog
     // here, or refuse. Whatever fails is reported as unreadable and the item is left alone.
-    app_gated_read_status(read(&query, output))
+    let status = read(&query, output);
+    app_gated_read_result(status).map_err(|error| error.at(BiometricStep::Load, status))
 }
 
 /// Blocks until the user answers the system prompt. Call it off the main thread.
-pub fn sync_key_load(reason: &str, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
+pub fn sync_key_load(
+    reason: &str,
+    output: &mut [u8; ROOT_KEY_LENGTH],
+) -> Result<(), BiometricError> {
     unsafe {
-        match mode() {
+        match mode().map_err(|code| {
+            keychain_result(code)
+                .unwrap_err()
+                .at(BiometricStep::Load, code)
+        })? {
             KeychainMode::AppGated => load_app_gated(reason, output),
             KeychainMode::Strong => {
                 let status = load_strong(reason, output);
@@ -504,7 +540,7 @@ pub fn sync_key_load(reason: &str, output: &mut [u8; ROOT_KEY_LENGTH]) -> i32 {
                     // with "no longer on this device", so the weaker copy must not stay behind.
                     delete(KeychainMode::AppGated);
                 }
-                status
+                keychain_result(status).map_err(|error| error.at(BiometricStep::Load, status))
             }
         }
     }
@@ -515,7 +551,7 @@ pub fn sync_key_delete() -> i32 {
     unsafe {
         let strong = delete(KeychainMode::Strong);
         let login = delete(KeychainMode::AppGated);
-        if strong != 0 {
+        if strong != 0 && strong != ERR_SEC_MISSING_ENTITLEMENT {
             strong
         } else {
             login

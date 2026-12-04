@@ -47,6 +47,27 @@ pub struct BiometricStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BiometricStep {
+    Status,
+    Store,
+    Load,
+    Prompt,
+    Delete,
+}
+
+impl BiometricStep {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Status => "status",
+            Self::Store => "store",
+            Self::Load => "load",
+            Self::Prompt => "prompt",
+            Self::Delete => "delete",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BiometricError {
     NotAvailable,
     NotEnrolled,
@@ -55,10 +76,15 @@ pub enum BiometricError {
     ItemMissing,
     Unreadable,
     Failed(i32),
+    At {
+        kind: &'static str,
+        step: BiometricStep,
+        status: i32,
+    },
 }
 
 impl BiometricError {
-    /// The only text that crosses IPC for an error: a fixed word, or `failed:` and the native status.
+    /// The only text that crosses IPC: a fixed kind, a fixed step and a numeric native status.
     pub fn code(self) -> String {
         match self {
             Self::NotAvailable => "not_available".into(),
@@ -68,7 +94,30 @@ impl BiometricError {
             Self::ItemMissing => "item_missing".into(),
             Self::Unreadable => "unreadable".into(),
             Self::Failed(status) => format!("failed:{status}"),
+            Self::At {
+                kind: "failed",
+                step,
+                status,
+            } => format!("failed:{status}:{}", step.code()),
+            Self::At { kind, step, status } => format!("{kind}:{}:{status}", step.code()),
         }
+    }
+
+    pub fn at(self, step: BiometricStep, status: i32) -> Self {
+        if matches!(self, Self::At { .. }) {
+            return self;
+        }
+        let kind = match self {
+            Self::NotAvailable => "not_available",
+            Self::NotEnrolled => "not_enrolled",
+            Self::UserCancelled => "user_cancelled",
+            Self::Lockout => "lockout",
+            Self::ItemMissing => "item_missing",
+            Self::Unreadable => "unreadable",
+            Self::Failed(_) => "failed",
+            Self::At { kind, .. } => kind,
+        };
+        Self::At { kind, step, status }
     }
 }
 
@@ -86,32 +135,42 @@ pub fn keychain_result(status: i32) -> Result<(), BiometricError> {
         ERR_SEC_ITEM_NOT_FOUND => BiometricError::ItemMissing,
         ERR_SEC_USER_CANCELED => BiometricError::UserCancelled,
         ERR_SEC_AUTH_FAILED => BiometricError::Lockout,
+        LA_BIOMETRY_NOT_ENROLLED | LA_PASSCODE_NOT_SET => BiometricError::NotEnrolled,
         KEY_UNREADABLE => BiometricError::Unreadable,
-        ERR_SEC_MISSING_ENTITLEMENT | ERR_SEC_NOT_AVAILABLE | ERR_SEC_UNIMPLEMENTED => {
-            BiometricError::NotAvailable
-        }
+        ERR_SEC_MISSING_ENTITLEMENT
+        | ERR_SEC_NOT_AVAILABLE
+        | ERR_SEC_UNIMPLEMENTED
+        | LA_BIOMETRY_NOT_AVAILABLE => BiometricError::NotAvailable,
         other => BiometricError::Failed(other),
     })
 }
 
-/// App-gated mode: maps the LAError of Track3's own prompt to the keychain status that the system-enforced
-/// prompt gives for the same outcome, so both modes share `keychain_result`. Only 0 lets the read go on.
-pub fn prompt_status(la_error: i32) -> i32 {
+/// App-gated mode: LAError values are mapped directly so an unknown code cannot be mistaken for OSStatus.
+pub fn prompt_result(la_error: i32) -> Result<(), BiometricError> {
     match la_error {
-        0 => 0,
-        LA_USER_CANCEL | LA_SYSTEM_CANCEL | LA_APP_CANCEL => ERR_SEC_USER_CANCELED,
-        LA_AUTHENTICATION_FAILED | LA_BIOMETRY_LOCKOUT => ERR_SEC_AUTH_FAILED,
-        _ => ERR_SEC_NOT_AVAILABLE,
+        0 => Ok(()),
+        LA_USER_CANCEL | LA_SYSTEM_CANCEL | LA_APP_CANCEL => Err(BiometricError::UserCancelled),
+        LA_AUTHENTICATION_FAILED | LA_BIOMETRY_LOCKOUT => Err(BiometricError::Lockout),
+        LA_BIOMETRY_NOT_AVAILABLE => Err(BiometricError::NotAvailable),
+        LA_BIOMETRY_NOT_ENROLLED | LA_PASSCODE_NOT_SET => Err(BiometricError::NotEnrolled),
+        other => Err(BiometricError::Failed(other)),
     }
 }
 
-/// App-gated mode, after the prompt passed: an absent item stays "missing". Any other failure means macOS
-/// did not hand the key over (a login keychain item is tied to the signature of the build that stored it,
-/// and an ad-hoc signature changes with every update). It is one fixed status and nothing is deleted.
-pub fn app_gated_read_status(status: i32) -> i32 {
+/// After a passed prompt, known login-keychain access failures keep the old "unreadable" reason.
+/// Unknown statuses still expose their raw code as a generic failure; neither kind deletes the item.
+pub fn app_gated_read_result(status: i32) -> Result<(), BiometricError> {
     match status {
-        0 | ERR_SEC_ITEM_NOT_FOUND => status,
-        _ => KEY_UNREADABLE,
+        0 => Ok(()),
+        ERR_SEC_ITEM_NOT_FOUND => Err(BiometricError::ItemMissing),
+        ERR_SEC_USER_CANCELED
+        | ERR_SEC_AUTH_FAILED
+        | -25308
+        | ERR_SEC_DECODE
+        | ERR_SEC_MISSING_ENTITLEMENT
+        | ERR_SEC_NOT_AVAILABLE
+        | ERR_SEC_UNIMPLEMENTED => Err(BiometricError::Unreadable),
+        other => Err(BiometricError::Failed(other)),
     }
 }
 
@@ -121,13 +180,38 @@ pub fn availability(status: i32) -> Result<(), BiometricError> {
     match status {
         0 | LA_BIOMETRY_LOCKOUT => Ok(()),
         LA_BIOMETRY_NOT_ENROLLED | LA_PASSCODE_NOT_SET => Err(BiometricError::NotEnrolled),
-        _ => Err(BiometricError::NotAvailable),
+        LA_BIOMETRY_NOT_AVAILABLE
+        | ERR_SEC_MISSING_ENTITLEMENT
+        | ERR_SEC_NOT_AVAILABLE
+        | ERR_SEC_UNIMPLEMENTED => Err(BiometricError::NotAvailable),
+        other => Err(BiometricError::Failed(other)),
     }
 }
 
 /// The setting is shown when the device has biometric hardware, even before a finger or face is enrolled.
 pub fn supported(status: i32) -> bool {
-    availability(status) != Err(BiometricError::NotAvailable)
+    matches!(
+        availability(status),
+        Ok(()) | Err(BiometricError::NotEnrolled)
+    )
+}
+
+/// A denied data-protection probe selects the login keychain. Other probe errors must not guess a mode.
+pub fn probe_mode(status: i32) -> Result<KeychainMode, i32> {
+    match status {
+        ERR_SEC_MISSING_ENTITLEMENT => Ok(KeychainMode::AppGated),
+        0 | ERR_SEC_ITEM_NOT_FOUND | -25308 => Ok(KeychainMode::Strong),
+        other => Err(other),
+    }
+}
+
+/// Store requires replacing its own item. A failed cleanup of the other mode cannot prevent that.
+pub fn store_delete_result(active: i32, _other: i32) -> Result<(), i32> {
+    if active == 0 {
+        Ok(())
+    } else {
+        Err(active)
+    }
 }
 
 /// Overwrites the bytes with volatile writes so the compiler keeps the wipe.
@@ -244,6 +328,79 @@ mod tests {
     }
 
     #[test]
+    fn every_native_failure_keeps_its_step_and_numeric_code() {
+        assert_eq!(
+            keychain_result(ERR_SEC_NOT_AVAILABLE)
+                .unwrap_err()
+                .at(BiometricStep::Store, ERR_SEC_NOT_AVAILABLE)
+                .code(),
+            "not_available:store:-25291"
+        );
+        assert_eq!(
+            keychain_result(ERR_SEC_PARAM)
+                .unwrap_err()
+                .at(BiometricStep::Delete, ERR_SEC_PARAM)
+                .code(),
+            "failed:-50:delete"
+        );
+        assert_eq!(
+            availability(12345)
+                .unwrap_err()
+                .at(BiometricStep::Status, 12345)
+                .code(),
+            "failed:12345:status"
+        );
+        let decoded = RootKey::decode("invalid").err().unwrap();
+        assert_eq!(
+            decoded.at(BiometricStep::Store, ERR_SEC_PARAM).code(),
+            "failed:-50:store"
+        );
+        let contextual = decoded.at(BiometricStep::Store, ERR_SEC_PARAM);
+        assert_eq!(contextual.at(BiometricStep::Load, TASK_FAILED), contextual);
+    }
+
+    #[test]
+    fn an_other_mode_delete_failure_does_not_abort_store() {
+        for status in [
+            ERR_SEC_MISSING_ENTITLEMENT,
+            ERR_SEC_NOT_AVAILABLE,
+            ERR_SEC_PARAM,
+        ] {
+            assert!(store_delete_result(0, status).is_ok());
+            assert_eq!(store_delete_result(status, 0), Err(status));
+        }
+    }
+
+    #[test]
+    fn a_denied_login_keychain_read_keeps_the_raw_code_with_unreadable() {
+        assert_eq!(
+            app_gated_read_result(-25293)
+                .unwrap_err()
+                .at(BiometricStep::Load, -25293)
+                .code(),
+            "unreadable:load:-25293"
+        );
+        assert_eq!(
+            app_gated_read_result(12345),
+            Err(BiometricError::Failed(12345))
+        );
+    }
+
+    #[test]
+    fn only_missing_entitlement_selects_the_login_keychain() {
+        assert_eq!(
+            probe_mode(ERR_SEC_MISSING_ENTITLEMENT),
+            Ok(KeychainMode::AppGated)
+        );
+        for status in [0, ERR_SEC_ITEM_NOT_FOUND, -25308] {
+            assert_eq!(probe_mode(status), Ok(KeychainMode::Strong));
+        }
+        for status in [ERR_SEC_PARAM, ERR_SEC_NOT_AVAILABLE] {
+            assert_eq!(probe_mode(status), Err(status));
+        }
+    }
+
+    #[test]
     fn keychain_statuses_map_to_typed_errors() {
         assert_eq!(keychain_result(0), Ok(()));
         assert_eq!(keychain_result(-25300), Err(BiometricError::ItemMissing));
@@ -262,62 +419,48 @@ mod tests {
     }
 
     #[test]
-    fn the_app_level_prompt_passes_only_on_success_and_maps_to_the_keychain_statuses() {
-        assert_eq!(prompt_status(0), 0);
+    fn the_app_level_prompt_passes_only_on_success_and_maps_known_la_codes() {
+        assert_eq!(prompt_result(0), Ok(()));
         // User, system and app cancel.
         for cancelled in [-2, -4, -9] {
-            assert_eq!(
-                keychain_result(prompt_status(cancelled)),
-                Err(BiometricError::UserCancelled)
-            );
+            assert_eq!(prompt_result(cancelled), Err(BiometricError::UserCancelled));
         }
         // Authentication failed, biometric lockout.
         for refused in [-1, -8] {
+            assert_eq!(prompt_result(refused), Err(BiometricError::Lockout));
+        }
+        assert_eq!(prompt_result(-6), Err(BiometricError::NotAvailable));
+        for not_enrolled in [-5, -7] {
             assert_eq!(
-                keychain_result(prompt_status(refused)),
-                Err(BiometricError::Lockout)
+                prompt_result(not_enrolled),
+                Err(BiometricError::NotEnrolled)
             );
         }
-        // Everything else fails closed, including values that are a success or a missing item elsewhere.
-        for other in [
-            -3,
-            -5,
-            -6,
-            -7,
-            -10,
-            -1004,
-            1,
-            -25300,
-            KEY_UNREADABLE,
-            i32::MIN,
-        ] {
-            assert_eq!(
-                keychain_result(prompt_status(other)),
-                Err(BiometricError::NotAvailable)
-            );
+        // Unknown LA values must retain their original number and cannot become "unavailable".
+        for other in [-3, -10, -1004, 1, -25300, KEY_UNREADABLE, i32::MIN] {
+            assert_eq!(prompt_result(other), Err(BiometricError::Failed(other)));
         }
     }
 
     #[test]
     fn a_login_keychain_read_that_fails_after_the_prompt_is_unreadable_and_never_missing() {
-        assert_eq!(app_gated_read_status(0), 0);
+        assert_eq!(app_gated_read_result(0), Ok(()));
         assert_eq!(
-            keychain_result(app_gated_read_status(-25300)),
+            app_gated_read_result(-25300),
             Err(BiometricError::ItemMissing)
         );
         // Denied or cancelled keychain dialog, no interaction allowed, bad data, missing entitlement, anything.
-        for blocked in [
-            -25293,
-            -128,
-            -25308,
-            -26275,
-            -34018,
-            -25291,
-            -4,
-            1,
-            i32::MIN,
-        ] {
-            assert_eq!(app_gated_read_status(blocked), KEY_UNREADABLE);
+        for blocked in [-25293, -128, -25308, -26275, -34018, -25291, -4] {
+            assert_eq!(
+                app_gated_read_result(blocked),
+                Err(BiometricError::Unreadable)
+            );
+        }
+        for unknown in [-50, 1, i32::MIN] {
+            assert_eq!(
+                app_gated_read_result(unknown),
+                Err(BiometricError::Failed(unknown))
+            );
         }
         assert_eq!(
             keychain_result(KEY_UNREADABLE),
@@ -354,9 +497,13 @@ mod tests {
         assert_eq!(availability(-8), Ok(()));
         assert_eq!(availability(-7), Err(BiometricError::NotEnrolled));
         assert_eq!(availability(-5), Err(BiometricError::NotEnrolled));
-        for unsupported in [-6, -34018, -11, -12, -1, 1, -25300] {
+        for unsupported in [-6, -34018, -25291, -4] {
             assert_eq!(availability(unsupported), Err(BiometricError::NotAvailable));
             assert!(!supported(unsupported));
+        }
+        for unknown in [-11, -12, -1, 1, -25300, -50] {
+            assert_eq!(availability(unknown), Err(BiometricError::Failed(unknown)));
+            assert!(!supported(unknown));
         }
         for shown in [0, -8, -7, -5] {
             assert!(supported(shown));
