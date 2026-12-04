@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import axe from "axe-core";
 import { GeneralSettings } from "./general-settings";
@@ -29,13 +29,21 @@ describe("GeneralSettings", () => {
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });
-  it("renders groupUSD checkbox", () => {
+  it("renders groupUSD switch", () => {
     render(<GeneralSettings {...baseProps} />);
 
-    const checkbox = screen.getByRole("checkbox", {
+    const groupSwitch = screen.getByRole("switch", {
       name: /Group stable coins/i,
     });
-    expect(checkbox).toBeInTheDocument();
+    expect(groupSwitch).toBeInTheDocument();
+  });
+
+  it("turns off groupUSD when its label is clicked", () => {
+    const onGroupUSDChange = vi.fn();
+    render(<GeneralSettings {...baseProps} onGroupUSDChange={onGroupUSDChange} />);
+
+    fireEvent.click(screen.getByText(/Group stable coins into USDT/i));
+    expect(onGroupUSDChange).toHaveBeenCalledWith(false);
   });
 
   it("does not show the source filter in general settings", () => {

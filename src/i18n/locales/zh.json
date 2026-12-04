@@ -814,6 +814,7 @@
   "config.manualBalanceDesc": "手动添加的余额条目",
   "config.baseCurrency": "基准货币",
   "config.general": "通用",
+  "config.groupStablecoins": "将稳定币合并为 USDT 显示(USDC、TUSD、DAI 等)",
   "config.countOfResults": "查询条数",
   "config.activeCount": "{n} 个启用",
   "config.exchangeShownTotal": "显示 {shown} / 共 {total}",
