@@ -2974,6 +2974,8 @@
   "fidelity.currency.stableNote": "Show USDT, USDC and similar coins as one line.",
   "fidelity.currency.hide": "Hide inactive sources",
   "fidelity.currency.hideNote": "Leave paused sources out of lists and charts.",
+  "fidelity.currency.hideMoved": "Now set next to the Data sources tabs.",
+  "fidelity.currency.hideOpen": "Open Data sources",
   "fidelity.currency.history": "History results per page",
   "fidelity.currency.historyNote": "Snapshots shown per page in History.",
   "fidelity.currency.preview": "Rates preview",

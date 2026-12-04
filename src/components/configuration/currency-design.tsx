@@ -89,6 +89,10 @@ export function CurrencyDesign({
         <button className="switch" role="switch" aria-checked={groupUSD} aria-label={t("fidelity.currency.stable")}
           onClick={() => onGroupUSDChange(!groupUSD)}><span /></button>
       </div>
+      <div className="setting-row">
+        <div><b>{t("fidelity.currency.hide")}</b><small>{t("fidelity.currency.hideMoved")}</small></div>
+        <a className="pill" href="#/settings/configuration?section=sources">{t("fidelity.currency.hideOpen")}</a>
+      </div>
       <div className="setting-row last">
         <div><b>{t("fidelity.currency.history")}</b><small>{t("fidelity.currency.historyNote")}</small></div>
         <div className="control size">

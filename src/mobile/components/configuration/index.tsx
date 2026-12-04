@@ -1174,13 +1174,6 @@ const App = ({
               <span aria-hidden="true">{({ exchanges: exchanges.length, wallets: wallets.length, brokers: stockBrokers.length, custom: others.length })[tab]}</span>
             </button>)}
         </div>
-        {sourceTab !== "custom" && <label className="t3-mobile-hide-inactive-source-control">
-          <span>{t("config.hideInactiveSources")}</span>
-          {hiddenSourceCount > 0 && <small id="mobileHiddenInactiveSourceCount">{t("config.hiddenSourcesCount").replace("{count}", String(hiddenSourceCount))}</small>}
-          <Switch id="hideInactive" checked={hideInactive} onCheckedChange={onHideInactiveSelectChange}
-            aria-label={t("config.hideInactiveSources")}
-            aria-describedby={hiddenSourceCount > 0 ? "mobileHiddenInactiveSourceCount" : undefined} />
-        </label>}
       </>}
       {(mobileSection !== "sources" || sourceTab !== "custom") && <MobileSources
         hideInactive={mobileSection === "sources" && hideInactive}
@@ -1215,6 +1208,14 @@ const App = ({
         onQuickLookBroker={handleQuickLookStockBroker}
         onAddCustomAsset={() => { setSourceTab("custom"); setAddOtherRequest((request) => request + 1); }}
       />}
+      {/* Below the list: the designed 16px tab-to-card spacing cannot hold a 44px row. */}
+      {mobileSection === "sources" && sourceTab !== "custom" && <label className="t3-mobile-hide-inactive-source-control">
+        <span>{t("config.hideInactiveSources")}</span>
+        {hiddenSourceCount > 0 && <small id="mobileHiddenInactiveSourceCount">{t("config.hiddenSourcesCount").replace("{count}", String(hiddenSourceCount))}</small>}
+        <Switch id="hideInactive" checked={hideInactive} onCheckedChange={onHideInactiveSelectChange}
+          aria-label={t("config.hideInactiveSources")}
+          aria-describedby={hiddenSourceCount > 0 ? "mobileHiddenInactiveSourceCount" : undefined} />
+      </label>}
       {(mobileSection !== "sources" || sourceTab === "custom" || exchanges.length + wallets.length + stockBrokers.length + others.length === 0) && <MobileOthers
         renameNames={renameNames}
         renameOffset={exchanges.length + wallets.length + stockBrokers.length}

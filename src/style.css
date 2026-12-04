@@ -1796,6 +1796,9 @@ button.analyze-source-list-name { height: 44px; line-height: 44px; }
   .t3-settings-source-tabs { flex-wrap: wrap; overflow: visible; }
   .t3-settings-source-tabs .t3-hide-inactive-source-control { min-height: 42px; }
 }
+@media (pointer: coarse) {
+  .t3-settings-source-tabs .t3-hide-inactive-source-control { min-height: 44px; }
+}
 .sync-settings-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
 .sync-settings-page.space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
 .sync-settings-page > [role="alert"], .sync-settings-page > .t3-settings-page-head, .sync-settings-page > .t3-sync-categories, .sync-settings-page > .t3-sync-conflicts, .sync-settings-page > .t3-sync-devices { grid-column: 1 / -1; }

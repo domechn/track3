@@ -214,7 +214,7 @@ export function SourceDesign({
         <button type="button" key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
           {names[item]} <span>{counts[item]}</span>
         </button>)}
-      {tab !== "custom" && showFilter && <label className="t3-hide-inactive-source-control">
+      {tab !== "custom" && showFilter && <label htmlFor="hideInactive" className="t3-hide-inactive-source-control">
         <input id="hideInactive" type="checkbox" checked={hideInactive}
           aria-labelledby="hideInactiveLabel"
           aria-describedby={hiddenSourceCount > 0 ? "hiddenInactiveSourceCount" : undefined}
