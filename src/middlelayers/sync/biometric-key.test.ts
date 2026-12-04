@@ -100,6 +100,27 @@ describe("biometric keychain bridge", () => {
     }
   });
 
+  it("parses the step and raw code for known and unknown native failures", () => {
+    expect(parseBiometricError("not_available:store:-25291")).toMatchObject({
+      reason: "unavailable", step: "store", code: -25291,
+    });
+    expect(parseBiometricError("failed:-50:status")).toMatchObject({
+      reason: "failed", step: "status", code: -50,
+    });
+    expect(parseBiometricError("failed:12345:prompt")).toMatchObject({
+      reason: "failed", step: "prompt", code: 12345,
+    });
+    expect(parseBiometricError("not_available:secret:-25291")).toMatchObject({
+      reason: "failed", step: undefined, code: undefined,
+    });
+  });
+
+  it("keeps a failed store visible and lets the switch retry", () => {
+    const failed = run([off, { type: "store" }, { type: "failed", reason: "unavailable", step: "store", code: -25291 }]);
+    expect(failed).toEqual({ phase: "failed", reason: "unavailable", enabled: false, step: "store", code: -25291 });
+    expect(biometricTransition(failed, { type: "store" })).toEqual({ phase: "storing" });
+  });
+
   it("reports unavailable when the command is missing, fails or returns anything but the typed status", async () => {
     invoke.mockRejectedValueOnce(new Error("no bridge"));
     expect(await biometricKeychain.status()).toEqual({ available: false, mode: "strong" });

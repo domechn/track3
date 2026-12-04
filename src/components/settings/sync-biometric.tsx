@@ -17,7 +17,16 @@ function statusText(state: BiometricState, t: Props["t"], locked: boolean): stri
     case "ready": return locked ? "" : t("sync.biometric.status.on");
     case "storing": return t("sync.biometric.status.storing");
     case "prompting": return t("sync.biometric.status.prompting");
-    case "failed": return t(`sync.biometric.reason.${state.reason}`).replace("{code}", String(state.code ?? "—"));
+    case "failed": {
+      const hasContext = state.step !== undefined && state.code !== undefined;
+      const key = hasContext && (state.reason === "unavailable" || state.reason === "failed")
+        ? `sync.biometric.reason.${state.reason}At` : `sync.biometric.reason.${state.reason}`;
+      const detail = hasContext && state.reason !== "unavailable" && state.reason !== "failed"
+        ? t("sync.biometric.reason.detail") : "";
+      return (t(key) + detail)
+        .replace("{step}", state.step ? t(`sync.biometric.step.${state.step}`) : "")
+        .replace("{code}", String(state.code ?? "—"));
+    }
     default: return locked ? "" : t("sync.biometric.status.off");
   }
 }

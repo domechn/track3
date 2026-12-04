@@ -404,6 +404,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
   let authentications = 0;
   // The fake keychain item, the next load failure (a native error code) and what the prompts were asked.
   let biometricItem: string | undefined;
+  let biometricStoreError: string | undefined;
   let biometricLoadError: string | undefined;
   const biometricPrompts: string[] = [];
   let checkoutStatus: "pending" | "completed" | "expired" = "pending";
@@ -457,6 +458,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     if (cmd === "sync_biometric_store") {
       if (!biometric) return { __e2eReject: "not_available" };
       if (biometric === "not-enrolled") return { __e2eReject: "not_enrolled" };
+      if (biometricStoreError) return { __e2eReject: biometricStoreError };
       if (!/^[A-Za-z0-9+/]{43}=$/.test(args.rootKey)) return { __e2eReject: "failed:-50" };
       biometricItem = args.rootKey;
       return null;
@@ -1058,6 +1060,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     },
     authentications: () => authentications,
     biometricItem: () => biometricItem, setBiometricItem: (item?: string) => { biometricItem = item; },
+    setBiometricStoreError: (code?: string) => { biometricStoreError = code; },
     setBiometricLoadError: (code?: string) => { biometricLoadError = code; }, biometricPrompts: () => biometricPrompts,
     syncSettings: () => JSON.parse(String(select("SELECT data FROM configuration WHERE id = 991")[0]?.data ?? "!ent:e2e:{}").replace(/^!ent:e2e:/, "")),
     openedUrls: () => openedUrls, checkoutSessions: () => checkoutSessions, licenseDeviceRequests: () => licenseDeviceRequests, setCheckoutStatus: (status: "pending" | "completed" | "expired") => { checkoutStatus = status; },

@@ -11,6 +11,7 @@ export type BiometricFailure =
 // is weaker and the settings row says so. See docs/sync-biometric-unlock.md.
 export type BiometricMode = "strong" | "app-gated";
 export type BiometricStatus = { available: boolean; mode: BiometricMode };
+export type BiometricStep = "status" | "store" | "load" | "prompt" | "delete";
 
 export type BiometricState =
   | { phase: "idle" }
@@ -20,8 +21,8 @@ export type BiometricState =
   | { phase: "ready" }
   | { phase: "prompting" }
   // `enabled` says whether the switch is still on, that is whether a keychain item should still exist.
-  // `code` is the native status of an unexpected keychain error, shown so a report can name it.
-  | { phase: "failed"; reason: BiometricFailure; enabled: boolean; code?: number };
+  // The native step and code can be shared in diagnostics without exposing the key.
+  | { phase: "failed"; reason: BiometricFailure; enabled: boolean; code?: number; step?: BiometricStep };
 
 export type BiometricEvent =
   | { type: "checked"; available: boolean; enabled: boolean }
@@ -29,7 +30,7 @@ export type BiometricEvent =
   | { type: "stored" }
   | { type: "prompt" }
   | { type: "unlocked" }
-  | { type: "failed"; reason: BiometricFailure; code?: number }
+  | { type: "failed"; reason: BiometricFailure; code?: number; step?: BiometricStep }
   | { type: "reset" }
   | { type: "disabled" };
 
@@ -61,6 +62,7 @@ export function biometricTransition(state: BiometricState, event: BiometricEvent
       return {
         phase: "failed", reason: event.reason, enabled: biometricEnabled(state) && !dropsKey(event.reason),
         ...(event.code === undefined ? {} : { code: event.code }),
+        ...(event.step === undefined ? {} : { step: event.step }),
       };
     case "reset":
       return state.phase === "failed" ? { phase: state.enabled ? "ready" : "off" } : state;
@@ -78,8 +80,8 @@ const nativeFailures: Record<NativeKind, BiometricFailure> = {
 // The message is built from a fixed list and an integer, so native error text can never reach a log through it.
 export class BiometricKeyError extends Error {
   readonly reason: BiometricFailure;
-  constructor(readonly kind: NativeKind, readonly code?: number) {
-    super(`Biometric key error: ${kind}${code === undefined ? "" : ` (${code})`}`);
+  constructor(readonly kind: NativeKind, readonly code?: number, readonly step?: BiometricStep) {
+    super(`Biometric key error: ${kind}${step === undefined ? "" : ` at ${step}`}${code === undefined ? "" : ` (${code})`}`);
     this.reason = nativeFailures[kind];
   }
 }
@@ -87,6 +89,11 @@ export class BiometricKeyError extends Error {
 export function parseBiometricError(error: unknown): BiometricKeyError {
   if (error instanceof BiometricKeyError) return error;
   const text = typeof error === "string" ? error : "";
+  const steps = "status|store|load|prompt|delete";
+  const contextual = text.match(new RegExp(`^(not_available|not_enrolled|user_cancelled|lockout|item_missing|unreadable):(${steps}):(-?\\d{1,10})$`));
+  if (contextual) return new BiometricKeyError(contextual[1] as NativeKind, Number(contextual[3]), contextual[2] as BiometricStep);
+  const failedAt = text.match(new RegExp(`^failed:(-?\\d{1,10}):(${steps})$`));
+  if (failedAt) return new BiometricKeyError("failed", Number(failedAt[1]), failedAt[2] as BiometricStep);
   const code = text.match(/^failed:(-?\d{1,10})$/)?.[1];
   if (code !== undefined) return new BiometricKeyError("failed", Number(code));
   return new BiometricKeyError(Object.hasOwn(nativeFailures, text) && text !== "failed" ? text as NativeKind : "failed");

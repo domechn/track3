@@ -330,8 +330,11 @@ export class SyncRuntime {
       } catch (error) {
         await keychain.delete().catch(() => {});
         await this.clearBiometricFlag();
-        const { reason, code } = parseBiometricError(error);
-        return this.biometric({ type: "failed", reason, code });
+        // Refresh the mode after a failed store, but leave the visible row in `failed` for a retry.
+        const refreshed = await keychain.status().catch(() => undefined);
+        if (refreshed?.available) this.biometricKeychainMode = refreshed.mode;
+        const { reason, code, step } = parseBiometricError(error);
+        return this.biometric({ type: "failed", reason, code, step });
       }
       // Sync was disabled while the key was being stored.
       if (this.snapshot.mode !== "ready" || !this.settings.enabled) {
@@ -352,8 +355,8 @@ export class SyncRuntime {
     try {
       await keychain.delete();
     } catch (error) {
-      const { reason, code } = parseBiometricError(error);
-      return this.biometric({ type: "failed", reason, code });
+      const { reason, code, step } = parseBiometricError(error);
+      return this.biometric({ type: "failed", reason, code, step });
     }
     await this.clearBiometricFlag();
     return this.biometric({ type: "disabled" });
@@ -374,9 +377,9 @@ export class SyncRuntime {
       try {
         stored = await keychain.load(locale);
       } catch (error) {
-        const { reason, code } = parseBiometricError(error);
+        const { reason, code, step } = parseBiometricError(error);
         if (reason === "missing") await this.clearBiometricFlag();
-        return this.biometric({ type: "failed", reason, code });
+        return this.biometric({ type: "failed", reason, code, step });
       }
       const store = this.deps.store(this.settings);
       let header: SyncHeader | null;

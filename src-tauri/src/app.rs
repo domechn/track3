@@ -24,7 +24,7 @@ use crate::{
     startup_security::{acquire_app_instance_lock, LEGACY_ENCRYPTION_KEY},
     sync_biometric::{
         availability, keychain_result, prompt_reason, supported, wipe_string, BiometricError,
-        BiometricStatus, KeychainMode, RootKey,
+        BiometricStatus, BiometricStep, KeychainMode, RootKey,
     },
     sync_persistence::{
         delete_local_snapshot as delete_local_snapshot_atomically,
@@ -498,12 +498,23 @@ async fn sync_biometric_available() -> BiometricStatus {
 async fn sync_biometric_store(mut root_key: String) -> Result<(), BiometricError> {
     let decoded = RootKey::decode(&root_key);
     wipe_string(&mut root_key);
-    let key = decoded?;
+    let key = decoded
+        .map_err(|error| error.at(BiometricStep::Store, crate::sync_biometric::ERR_SEC_PARAM))?;
     biometric_task(move || {
-        availability(biometric_backend::sync_key_status())?;
-        keychain_result(biometric_backend::sync_key_store(key.bytes()))
+        let status = biometric_backend::sync_key_status();
+        availability(status).map_err(|error| error.at(BiometricStep::Status, status))?;
+        #[cfg(target_os = "macos")]
+        {
+            biometric_backend::sync_key_store(key.bytes())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let status = biometric_backend::sync_key_store(key.bytes());
+            keychain_result(status).map_err(|error| error.at(BiometricStep::Store, status))
+        }
     })
     .await
+    .map_err(|error| error.at(BiometricStep::Store, crate::sync_biometric::TASK_FAILED))
 }
 
 #[tauri::command]
@@ -511,15 +522,27 @@ async fn sync_biometric_load(locale: String) -> Result<String, BiometricError> {
     biometric_task(move || {
         let mut key = RootKey::empty();
         let reason = prompt_reason(&locale, cfg!(target_os = "ios"));
-        keychain_result(biometric_backend::sync_key_load(reason, key.bytes_mut()))?;
+        #[cfg(target_os = "macos")]
+        biometric_backend::sync_key_load(reason, key.bytes_mut())?;
+        #[cfg(not(target_os = "macos"))]
+        {
+            let status = biometric_backend::sync_key_load(reason, key.bytes_mut());
+            keychain_result(status).map_err(|error| error.at(BiometricStep::Load, status))?;
+        }
         Ok(key.encode())
     })
     .await
+    .map_err(|error| error.at(BiometricStep::Load, crate::sync_biometric::TASK_FAILED))
 }
 
 #[tauri::command]
 async fn sync_biometric_delete() -> Result<(), BiometricError> {
-    biometric_task(|| keychain_result(biometric_backend::sync_key_delete())).await
+    biometric_task(|| {
+        let status = biometric_backend::sync_key_delete();
+        keychain_result(status).map_err(|error| error.at(BiometricStep::Delete, status))
+    })
+    .await
+    .map_err(|error| error.at(BiometricStep::Delete, crate::sync_biometric::TASK_FAILED))
 }
 
 #[cfg(target_os = "ios")]
