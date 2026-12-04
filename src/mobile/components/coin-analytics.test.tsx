@@ -640,7 +640,8 @@ it("splits a transaction on a compact phone from the edit sheet, with the transf
   expect(form).toHaveAttribute("data-state", "idle");
   expect(sheet.getByText(/^Part of this buy looks like the transfer of the sell in /)).toBeInTheDocument();
   expect(sheet.getByRole("status")).toHaveTextContent("Allocated 2 / 2 BTC");
-  for (const control of form.querySelectorAll("input:not([type=checkbox]), select, button")) {
+  // This file mocks the Select family; its stand-in button is not a form control.
+  for (const control of form.querySelectorAll("input:not([type=checkbox]), button:not([data-testid=select-transaction-sell])")) {
     expect(control.className).toContain("min-h-11");
   }
   expect(sheet.getByText("Parts with the same amount may later sync their price/type edits together.")).toBeInTheDocument();

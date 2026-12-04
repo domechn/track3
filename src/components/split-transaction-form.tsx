@@ -6,6 +6,7 @@ import {
   type SplitPart,
 } from "@/middlelayers/transaction-split";
 import { useTranslation } from "@/i18n";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 export type SplitApplied = { parts: number; withdrawFailed: boolean; wallet: string };
 type Row = { amount: string; txnType: TransactionType; price: string; priceDirty: boolean };
@@ -100,10 +101,17 @@ export default function SplitTransactionForm({ transaction, transactions, symbol
             title={last ? t("coin.split.remainder") : undefined} readOnly={last} value={last ? amounts[index] : row.amount}
             aria-invalid={!/^\d+(\.\d+)?$/.test(amounts[index]) || !/[1-9]/.test(amounts[index])}
             onChange={(event) => edit(index, { amount: event.target.value })} />
-          <select className={`${control} ${size} min-w-0`} aria-label={t("coin.split.partType").replace("{number}", number)}
-            value={row.txnType} onChange={(event) => edit(index, { txnType: event.target.value as TransactionType })}>
-            {SPLIT_TYPES.map((type) => <option key={type} value={type}>{t(`coin.txnType.${type}`)}</option>)}
-          </select>
+          <Select value={row.txnType} onValueChange={(value) => edit(index, { txnType: value as TransactionType })}>
+            <SelectTrigger className={`${size} ${touch ? "px-1" : ""} min-w-0 [&>span]:truncate`} aria-label={t("coin.split.partType").replace("{number}", number)}>
+              <SelectValue />
+            </SelectTrigger>
+            {/* The phone sheet sits at z-index 81, above the default menu layer. */}
+            <SelectContent className="z-[90]">
+              <SelectGroup>
+                {SPLIT_TYPES.map((type) => <SelectItem key={type} value={type}>{t(`coin.txnType.${type}`)}</SelectItem>)}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
           <input className={`${control} ${size} min-w-0 tabular-nums`} inputMode="decimal" autoComplete="off"
             aria-label={t("coin.split.partPrice").replace("{number}", number).replace("{currency}", currency.currency)}
             placeholder={currency.currency} value={row.price} aria-invalid={!priceValid}
