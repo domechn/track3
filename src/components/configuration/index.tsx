@@ -1243,7 +1243,7 @@ const App = ({
             onClick={() => setSourceTab(tab)}>{t(`settings.phase6.sourceTab.${tab}`)}{" "}
             <span className="ml-1 text-muted-foreground">{({ exchanges: exchanges.length, wallets: wallets.length, brokers: stockBrokers.length, custom: others.length })[tab]}</span>
           </button>)}
-        {sourceTab !== "custom" && !fidelitySourcesLayout && <label className="t3-hide-inactive-source-control">
+        {sourceTab !== "custom" && !fidelitySourcesLayout && <label htmlFor="hideInactive" className="t3-hide-inactive-source-control">
           <input id="hideInactive" type="checkbox" checked={hideInactive}
             aria-labelledby="hideInactiveLabel"
             aria-describedby={hiddenSourceCount > 0 ? "hiddenInactiveSourceCount" : undefined}

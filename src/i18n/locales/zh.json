@@ -2974,6 +2974,8 @@
   "fidelity.currency.stableNote": "将 USDT、USDC 和类似代币显示为一行。",
   "fidelity.currency.hide": "隐藏停用的数据来源",
   "fidelity.currency.hideNote": "列表和图表中不显示已暂停的数据来源。",
+  "fidelity.currency.hideMoved": "现在在“数据源”标签旁设置。",
+  "fidelity.currency.hideOpen": "打开数据源",
   "fidelity.currency.history": "每页历史记录数",
   "fidelity.currency.historyNote": "历史记录页面每页显示的快照数。",
   "fidelity.currency.preview": "汇率预览",

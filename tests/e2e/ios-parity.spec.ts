@@ -307,9 +307,15 @@ for (const phone of phones) {
   test(`settings choices have labeled tap areas on iPhone ${phone.name}`, async ({ page }) => {
     await page.setViewportSize({ width: phone.width, height: phone.height });
     await installTauriBridge(page);
+    await page.goto("/#/settings/configuration?section=sources");
+    const hideInactive = page.getByRole("switch", { name: /Hide inactive/ });
+    await expect(hideInactive).toHaveCount(1);
+    const hideBox = (await hideInactive.boundingBox())!;
+    expect(hideBox.width).toBeGreaterThanOrEqual(44);
+    expect(hideBox.height).toBeGreaterThanOrEqual(44);
     await page.goto("/#/settings/configuration?section=currency");
     const switches = page.getByRole("switch");
-    await expect(switches).toHaveCount(2);
+    await expect(switches).toHaveCount(1);
     for (const control of await switches.all()) {
       const box = (await control.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
