@@ -83,14 +83,11 @@ export function SyncBiometricSetting({ t, Toggle = Switch, className = "" }: Pro
   </div>;
 }
 
-// Shown next to the passphrase field while sync is locked. It asks once per session by itself; every
-// failure leaves the passphrase field as it was and says why in plain words.
+// Shown next to the passphrase field while sync is locked. The always-mounted status indicator owns
+// the automatic prompt; this button only retries after a failure or a manual opening.
 export function SyncBiometricUnlock({ t }: Props) {
   const state = useSyncExternalStore(syncRuntime.subscribe, read);
   const locale = useProvidedTranslation()?.locale ?? "en";
-  useEffect(() => {
-    if (state.phase === "ready" && syncRuntime.claimBiometricPrompt?.()) void syncRuntime.tryBiometricUnlock(locale);
-  }, [state.phase]);
   if (!biometricEnabled(state) && state.phase !== "failed") return null;
   const text = statusText(state, t, true);
   return <div className="sync-biometric space-y-2" {...markers(state)}>

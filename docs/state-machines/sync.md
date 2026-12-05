@@ -96,12 +96,12 @@ stateDiagram-v2
 
 | event | from | to |
 |---|---|---|
-| `initialize()` ok | loading | locked (enabled) or disabled |
+| `initialize()` ok | loading | locked (enabled) or disabled; the native biometric availability check has finished before `locked` is published |
 | `initialize()` throws | loading | unreadable |
 | `skip()` | locked | locked, `skipped: true` |
 | `unlock` / `unlockRecoveryFile` ok | locked | ready, new scheduler, `trigger("start")` |
 | `tryBiometricUnlock` ok | locked | ready, on the recovery-key path (root key, no passphrase) |
-| `tryBiometricUnlock` fails | locked | locked; only the biometric state changes |
+| `tryBiometricUnlock` fails | locked | locked; the biometric state becomes failed and the status indicator opens the passphrase prompt |
 | `configure` ok | any | ready |
 | `configure` fails before it stops the round | any | unchanged, the result is returned |
 | `configure` / `unlock*`: old round not settled in 5 s | ready | ready, stalled: `{ phase: "error", error: "timeout", retryStopped: true }` |
@@ -116,6 +116,8 @@ stateDiagram-v2
 Stalled exists because a stopped scheduler ignores every trigger. `retryStopped: true` makes the surfaces say "Needs attention" and offer Sync now, and Sync now then really restarts sync with the settings that were in use.
 
 Device list (`devices()`): `publish` keeps the last device list it saw in a report, because a round that throws publishes no report.
+
+When startup publishes `locked`, the status indicator claims the automatic prompt once per session. With biometric state `ready`, it starts the system prompt first and keeps the passphrase popover or phone sheet closed. Success enters `ready` without showing that surface; a failed prompt opens it with the reason and the existing retry button when the switch remains on. With biometrics `off` or `unavailable`, or after the biometric claim was already used in this session, the passphrase surface opens immediately. If a late status still reads `idle`, the indicator waits up to 3 seconds before falling back to the passphrase. A user can open the indicator manually at any time.
 
 | event | device list |
 |---|---|
@@ -169,6 +171,7 @@ Notes:
 - "Retrying" is shown only when a retry is really scheduled. `stopped` and `blocked` wait for the user.
 - The scheduler never produces the "idle with errors but no `partial`" row; it stays because `src/components/sync-status-model.test.tsx` pins it.
 - While offline the button shows `offline`, and the popover keeps describing the last known state.
+- The locked badge remains visible during the system biometric prompt. Badge state does not open the passphrase surface; the startup decision above does.
 - Two surface rules sit in `src/components/sync-status-indicator.tsx`, next to the pills: the wide popover says "Synced" once it has a report, and the phone sheet keeps the plain synced pill for conflicts because it lists them in its details.
 - `syncBadgePhase` maps a badge to the `sync.status.*` catalog suffix; `syncBadgePill` maps it to the pill. Both are exhaustive switches, so a new badge state fails the type check until every surface handles it.
 
@@ -250,9 +253,19 @@ stateDiagram-v2
 The keychain mode is not part of the machine. `sync_biometric_available` answers `{ available, mode }`; the runtime keeps the mode from `initialize()` and `biometricMode()` returns it (`strong` unless macOS answered `app-gated`). It only decides whether `SyncBiometricSetting` shows the login keychain note. `unreadable` is the app-gated failure after a passed prompt: macOS did not hand the key over, usually after an update.
 An enable failure after a successful availability check rechecks native status and stays `failed` with the switch off; it does not become the platform `unavailable` state. The row shows the native step and code and allows another attempt.
 
-The automatic prompt: `claimBiometricPrompt()` returns `true` once per app session, while the mode is `locked` and the state is `ready`. The first `SyncBiometricUnlock` that mounts takes it and calls `tryBiometricUnlock`; a second surface or a remount does not prompt again, and a failed prompt is retried only from the button.
+The automatic prompt: the always-mounted status indicator calls `claimBiometricPrompt()` once per app session when sync is `locked` and biometric state is `ready`, then calls `tryBiometricUnlock`. `SyncBiometricUnlock` only renders the retry button and failure reason beside passphrase fields; mounting it never starts a system prompt. A second indicator or remount does not prompt again. The iOS app lock gate mounts the app, including this indicator, only after its own unlock finishes, so the two prompts run in order.
 
-Pinned by `biometric-key.test.ts` (transitions), `runtime-biometric.test.ts` (what each event does to the keychain, the settings and the mode), `sync-biometric.test.tsx` (markers and the single automatic prompt) and the browser specs `sync-biometric.spec.ts` / `ios-sync-biometric.spec.ts`.
+| startup biometric state or outcome | passphrase popover or phone sheet |
+|---|---|
+| `idle`, availability pending | closed for up to 3 seconds |
+| `ready`, automatic biometric prompt running | closed; the locked indicator stays available for manual opening |
+| biometric unlock succeeds | remains closed; sync becomes ready |
+| biometric unlock fails or is cancelled | opens with the reason; retry button remains when the switch is on |
+| `off` or `unavailable` | opens immediately |
+| `ready` after this session's biometric claim was used | opens without another system prompt |
+| `idle` after 3 seconds | opens as a fallback |
+
+Pinned by `biometric-key.test.ts` (transitions), `runtime-biometric.test.ts` (what each event does to the keychain, the settings and the mode), `sync-status-indicator-states.test.tsx` (the startup decision), `sync-biometric.test.tsx` (markers and manual retry) and the browser specs `sync-biometric.spec.ts` / `ios-sync-biometric.spec.ts`.
 
 ## Config conflict (per synced setting)
 

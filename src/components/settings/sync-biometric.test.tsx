@@ -164,21 +164,24 @@ describe("SyncBiometricUnlock", () => {
     expect(runtime.tryBiometricUnlock).not.toHaveBeenCalled();
   });
 
-  it("asks once by itself with the app locale, and again only when the button is pressed", () => {
+  it("does not auto-prompt from a passphrase surface and retries with the app locale", () => {
     localStorage.setItem("track3-ui-locale", "zh");
     runtime.current.state = { phase: "ready" };
     const first = render(<I18nProvider><SyncBiometricUnlock t={t} /></I18nProvider>);
-    expect(runtime.tryBiometricUnlock).toHaveBeenCalledTimes(1);
-    expect(runtime.tryBiometricUnlock).toHaveBeenLastCalledWith("zh");
-    first.unmount();
-    localStorage.removeItem("track3-ui-locale");
-    // A second surface (settings page and popover) or a remount does not ask again.
-    render(<SyncBiometricUnlock t={t} />);
-    expect(runtime.tryBiometricUnlock).toHaveBeenCalledTimes(1);
+    expect(runtime.claimBiometricPrompt).not.toHaveBeenCalled();
+    expect(runtime.tryBiometricUnlock).not.toHaveBeenCalled();
     const button = screen.getByRole("button", { name: "Unlock with Touch ID / Face ID" });
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     fireEvent.click(button);
+    expect(runtime.tryBiometricUnlock).toHaveBeenCalledTimes(1);
+    expect(runtime.tryBiometricUnlock).toHaveBeenLastCalledWith("zh");
+    first.unmount();
+    localStorage.removeItem("track3-ui-locale");
+    // A second surface or remount does not start a new prompt by itself.
+    render(<SyncBiometricUnlock t={t} />);
+    expect(runtime.tryBiometricUnlock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Unlock with Touch ID / Face ID" }));
     expect(runtime.tryBiometricUnlock).toHaveBeenCalledTimes(2);
     expect(runtime.tryBiometricUnlock).toHaveBeenLastCalledWith("en");
   });

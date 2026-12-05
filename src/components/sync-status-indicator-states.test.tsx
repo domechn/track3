@@ -4,13 +4,18 @@ import DesktopIndicator from "./sync-status-indicator";
 import { SyncStatusIndicatorView } from "./sync-status-indicator";
 import MobileIndicator from "@/mobile/components/sync-status-indicator";
 import mobileEn from "@/mobile/en.json";
+import en from "@/i18n/locales/en.json";
+import { I18nProvider } from "@/i18n";
 import { syncRuntime, type RuntimeStatus } from "@/middlelayers/sync/runtime";
 import type { SyncReport } from "@/middlelayers/sync/engine";
+import type { BiometricState } from "@/middlelayers/sync/biometric-key";
 
 const state = vi.hoisted(() => ({
   current: { mode: "ready", sync: { phase: "idle" } } as RuntimeStatus,
   listeners: new Set<() => void>(),
   prompted: false,
+  biometric: { phase: "off" } as BiometricState,
+  biometricPrompted: false,
 }));
 
 vi.mock("@/middlelayers/sync/runtime", () => ({
@@ -24,6 +29,16 @@ vi.mock("@/middlelayers/sync/runtime", () => ({
       if (state.current.mode !== "locked" || state.prompted) return false;
       state.prompted = true;
       return true;
+    }),
+    biometricStatus: () => state.biometric,
+    claimBiometricPrompt: vi.fn(() => {
+      if (state.current.mode !== "locked" || state.biometric.phase !== "ready" || state.biometricPrompted) return false;
+      state.biometricPrompted = true;
+      return true;
+    }),
+    tryBiometricUnlock: vi.fn(async (_locale: string) => {
+      publishBiometric({ phase: "prompting" });
+      return state.biometric;
     }),
     skip: vi.fn(() => publish({ mode: "locked", skipped: true, sync: { phase: "idle" } })),
     disable: vi.fn(async () => publish({ mode: "disabled", sync: { phase: "idle" } })),
@@ -42,15 +57,141 @@ function publish(next: RuntimeStatus) {
   });
 }
 
+function publishBiometric(next: BiometricState) {
+  act(() => {
+    state.biometric = next;
+    for (const listener of state.listeners) listener();
+  });
+}
+
 const zeroReport: SyncReport = { pulled: 0, pushed: 0, tombstonesApplied: 0, configChanges: 0, conflicts: [], errors: [] };
 const previous = Date.parse("2026-10-28T12:00:00Z");
 
 beforeEach(() => {
   state.current = { mode: "ready", sync: { phase: "idle" } };
   state.prompted = false;
+  state.biometric = { phase: "off" };
+  state.biometricPrompted = false;
   vi.clearAllMocks();
 });
 afterEach(() => { window.location.hash = ""; });
+
+describe.each([
+  ["desktop wide", () => <SyncStatusIndicatorView t={(key) => (en as Record<string, string>)[key] ?? key} overviewFidelity />, ".t3-sync-fidelity-locked"],
+  ["phone sheet", () => <SyncStatusIndicatorView t={(key) => (mobileEn as Record<string, string>)[key] ?? key} mobile />, ".fd-sync-locked"],
+])("%s biometric startup", (_name, Indicator, lockedSelector) => {
+  beforeEach(() => {
+    window.innerWidth = 1600;
+    window.location.hash = "#/overview";
+  });
+  afterEach(() => { window.innerWidth = 1024; });
+
+  it("keeps the passphrase closed during biometric unlock and after success", async () => {
+    localStorage.setItem("track3-ui-locale", "zh");
+    state.biometric = { phase: "ready" };
+    publish({ mode: "locked", sync: { phase: "idle" } });
+    render(<I18nProvider><Indicator /></I18nProvider>);
+    expect(document.querySelector(lockedSelector)).not.toBeInTheDocument();
+    expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+    await waitFor(() => expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce());
+    expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledWith("zh");
+    expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+    publish({ mode: "ready", sync: { phase: "idle" } });
+    publishBiometric({ phase: "ready" });
+    expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+    expect(syncRuntime.claimLockedPrompt).not.toHaveBeenCalled();
+    expect(syncRuntime.claimBiometricPrompt).toHaveBeenCalledOnce();
+    localStorage.removeItem("track3-ui-locale");
+  });
+
+  it.each([
+    ["cancelled", true], ["lockout", true], ["unreadable", true], ["missing", false],
+    ["mismatch", false], ["connection", true], ["unavailable", true], ["failed", true],
+  ] as const)("opens the passphrase after %s", async (reason, enabled) => {
+    state.biometric = { phase: "ready" };
+    publish({ mode: "locked", sync: { phase: "idle" } });
+    render(<Indicator />);
+    await waitFor(() => expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce());
+    expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+    publishBiometric({ phase: "failed", reason, enabled });
+    expect(await screen.findByLabelText("Sync passphrase")).toBeInTheDocument();
+    expect(document.querySelector(lockedSelector)).toBeInTheDocument();
+    expect(document.querySelector(`.sync-biometric[data-state="failed"][data-reason="${reason}"]`)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Unlock with/ }) !== null).toBe(enabled);
+    expect(syncRuntime.claimLockedPrompt).toHaveBeenCalledOnce();
+    expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce();
+  });
+
+  it.each(["off", "unavailable"] as const)("opens the passphrase when biometrics are %s", async (phase) => {
+    state.biometric = { phase };
+    publish({ mode: "locked", sync: { phase: "idle" } });
+    render(<Indicator />);
+    expect(await screen.findByLabelText("Sync passphrase")).toBeInTheDocument();
+    expect(document.querySelector(lockedSelector)).toBeInTheDocument();
+    expect(syncRuntime.tryBiometricUnlock).not.toHaveBeenCalled();
+  });
+
+  it("waits for availability before choosing the biometric prompt", async () => {
+    state.biometric = { phase: "idle" };
+    publish({ mode: "locked", sync: { phase: "idle" } });
+    render(<Indicator />);
+    expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+    expect(syncRuntime.claimLockedPrompt).not.toHaveBeenCalled();
+    publishBiometric({ phase: "ready" });
+    await waitFor(() => expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce());
+    expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the passphrase when availability stays unknown", async () => {
+    vi.useFakeTimers();
+    try {
+      state.biometric = { phase: "idle" };
+      publish({ mode: "locked", sync: { phase: "idle" } });
+      render(<Indicator />);
+      expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+      await act(async () => { vi.advanceTimersByTime(3000); });
+      expect(screen.getByLabelText("Sync passphrase")).toBeInTheDocument();
+      publishBiometric({ phase: "ready" });
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(syncRuntime.tryBiometricUnlock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a user open the passphrase while the biometric prompt is pending", async () => {
+    state.biometric = { phase: "ready" };
+    publish({ mode: "locked", sync: { phase: "idle" } });
+    render(<Indicator />);
+    await waitFor(() => expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce());
+    fireEvent.click(document.querySelector(".t3-topbar-sync-button")!);
+    expect(screen.getByLabelText("Sync passphrase")).toBeInTheDocument();
+    expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce();
+  });
+
+  it("does not prompt again after a failed session is remounted", async () => {
+    state.biometric = { phase: "ready" };
+    publish({ mode: "locked", sync: { phase: "idle" } });
+    const first = render(<Indicator />);
+    await waitFor(() => expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce());
+    publishBiometric({ phase: "failed", reason: "cancelled", enabled: true });
+    expect(await screen.findByLabelText("Sync passphrase")).toBeInTheDocument();
+    first.unmount();
+    render(<Indicator />);
+    expect(syncRuntime.tryBiometricUnlock).toHaveBeenCalledOnce();
+    expect(syncRuntime.claimLockedPrompt).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("#sync-status-passphrase")).not.toBeInTheDocument();
+  });
+
+  it("offers the passphrase if a previous lock used this session's biometric claim", async () => {
+    state.biometric = { phase: "ready" };
+    state.biometricPrompted = true;
+    publish({ mode: "locked", sync: { phase: "idle" } });
+    render(<Indicator />);
+    expect(await screen.findByLabelText("Sync passphrase")).toBeInTheDocument();
+    expect(syncRuntime.tryBiometricUnlock).not.toHaveBeenCalled();
+  });
+});
 
 describe.each([
   ["desktop", DesktopIndicator],
