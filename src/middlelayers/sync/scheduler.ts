@@ -209,7 +209,7 @@ export class SyncScheduler {
         const progress = report.pulled + report.pushed + report.tombstonesApplied + report.configChanges > 0;
         if (errors && progress && !report.configDecisionDeferred) {
           this.failures = errors === this.lastErrors || this.restoredProgress
-            ? Math.min(this.failures + 1, this.delays.length) : 1;
+            ? Math.min(this.failures + 1, this.delays.length) : Math.max(this.failures, 1);
           this.lastErrors = errors;
           this.progressedErrors = errors;
           this.restoredProgress = false;

@@ -48,7 +48,7 @@ describe("GeneralSettings", () => {
 
   it("does not show the source filter in general settings", () => {
     render(<GeneralSettings {...baseProps} />);
-    expect(screen.queryByRole("checkbox", { name: /Hide inactive/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: /Hide inactive/i })).not.toBeInTheDocument();
   });
 
   it("shows skeleton when preferCurrencyLoading", () => {

@@ -226,7 +226,10 @@ failed rounds after about 5 s, 30 s, 2 min, 10 min, and 30 min (each within
 20%). Repeated errors with progress keep the partial warning and use the
 same retry ladder for automatic rounds, capped at 30 minutes; **Sync now**
 can run immediately. Push-side failures without progress also keep retrying
-at the 30-minute cap so new local data can be published. After the fifth
+at the 30-minute cap so new local data can be published. `Failed to apply …`
+and `Failed to read local …` errors without progress also keep retrying every
+30 minutes; they do not stop after two identical rounds. Only pull-side errors
+without progress may stop after two identical rounds. After the fifth
 retry fails for a thrown error, or after two pull-side failed rounds with
 the same errors and no progress in that error sequence, it stops automatic retry and marks the indicator
 accordingly. Refresh, focus, and start triggers during the backoff or the
@@ -255,11 +258,13 @@ then every 7 days. **Sync now** tries parked import failures again right away,
 so an app update that fixes the importer does not wait out the park. They are
 counted as skipped, stay listed in Details with
 their sanitized reason, and do not fail the round. Remote objects are never
-changed or deleted. Transient object read failures use a separate 5-minute,
+changed or deleted. A missing remote object or 404 is reported as
+`read-failed:missing` and uses the same one-day, then seven-day park.
+Transient object read failures use a separate 5-minute,
 30-minute, 2-hour, then 6-hour retry ladder (capped at 6 hours). This also
 parks multipart snapshots after a failed part without retaining part bodies.
-**Sync now** can retry a transiently parked object once per object per
-10 minutes. A parked config read still defers config decisions. Rounds that
+**Sync now** can retry a transiently parked or missing object once per object
+per 10 minutes. A parked config read still defers config decisions. Rounds that
 only skip parked objects end idle with a warning; permanently damaged remote
 data needs repair before it can be imported.
 A missing remote header, invalid passphrase, access error, or invalid configuration

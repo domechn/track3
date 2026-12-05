@@ -85,6 +85,40 @@ describe("SyncScheduler", () => {
       nextRetryAt: Date.now() + 30_000 });
     scheduler.stop();
   });
+  it("keeps its ladder step when progressing error sets alternate", async () => {
+    vi.useFakeTimers();
+    let round = 0;
+    const scheduler = new SyncScheduler(async () => ({
+      ...success, errors: [round++ < 2 || round % 2 === 0
+        ? "Failed to read local snapshot" : "Failed to apply config object"],
+    }), { random });
+    await scheduler.syncNow();
+    expect(scheduler.status().failures).toBe(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scheduler.status().failures).toBe(2);
+    await vi.advanceTimersByTimeAsync(60 * 60_000 - 5_000);
+    expect(round).toBeLessThanOrEqual(123);
+    expect(round).toBeGreaterThan(5);
+    expect(scheduler.status().failures).toBeGreaterThanOrEqual(2);
+    expect(scheduler.status().retryStopped).not.toBe(true);
+    expect(scheduler.status().nextRetryAt).toBeGreaterThan(Date.now());
+    scheduler.stop();
+  });
+  it("resets the progress ladder after a clean round", async () => {
+    vi.useFakeTimers();
+    const failed = { ...success, errors: ["Failed to read local snapshot"] };
+    const run = vi.fn().mockResolvedValueOnce(failed).mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(nothing).mockResolvedValue(failed);
+    const scheduler = new SyncScheduler(run, { random });
+    await scheduler.syncNow();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scheduler.status().failures).toBe(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(scheduler.status().failures).toBeUndefined();
+    await scheduler.syncNow();
+    expect(scheduler.status().failures).toBe(1);
+    scheduler.stop();
+  });
   it("pushes new local data by the capped 30-minute retry while errors continue", async () => {
     vi.useFakeTimers();
     let local = false;

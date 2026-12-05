@@ -199,6 +199,12 @@ it("renders grouped failure reasons in Chinese", () => {
   expect(screen.getByText(/读取失败：哈希不匹配/)).toBeInTheDocument();
   localStorage.removeItem("track3-ui-locale");
 });
+it("explains a missing remote object in Details", () => {
+  const diagnostics = createSyncDiagnostics(new FakeS3()).diagnostics;
+  diagnostics.failures = [{ phase: "pull", kind: "snapshot", reason: "read-failed:missing", count: 1 }];
+  render(<SyncDetails diagnostics={diagnostics} t={t} defaultExpanded />);
+  expect(screen.getByText(/object missing on remote/)).toBeInTheDocument();
+});
 
 it("says which days and writer device the invalid snapshots come from, counted per sub-reason", () => {
   const diagnostics = createSyncDiagnostics(new FakeS3()).diagnostics;

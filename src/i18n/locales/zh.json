@@ -3503,6 +3503,7 @@
   "sync.details.failures.read.hash": "哈希不匹配",
   "sync.details.failures.read.size": "大小超限或不匹配",
   "sync.details.failures.read.http": "对象请求失败",
+  "sync.details.failures.read.missing": "远端对象不存在",
   "sync.details.failures.field.uuid": "标识不匹配",
   "sync.details.failures.field.assets": "资产字段",
   "sync.details.failures.field.prices": "价格字段",

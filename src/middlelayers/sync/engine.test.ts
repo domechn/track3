@@ -296,6 +296,60 @@ describe("SyncEngine", () => {
     expect(downloads).toBe(2);
     expect(Object.values(repos[1].state.failedPulls!)).toEqual([laterAt + 7 * 24 * 60 * 60_000]);
   });
+  it.each(["null", "body-less", "404"] as const)("parks a %s remote object for one day, then seven days", async (missing) => {
+    const { s3, repos, engines } = await devices(2);
+    repos[0].snapshots.set("one", snapshot("one"));
+    await engines[0].syncOnce();
+    const get = s3.getObject.bind(s3);
+    let now = Date.parse("2026-01-02T00:00:00.101Z");
+    let downloads = 0;
+    s3.getObject = (async (path, signal, etag) => {
+      if (path.includes("/snapshot/")) {
+        downloads++;
+        if (missing === "404") throw new S3Error("missing", 404);
+        if (missing === "body-less") return { notModified: true, etag: "stale" };
+        return null;
+      }
+      return get(path, signal, etag);
+    }) as FakeS3["getObject"];
+    const engine = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
+    const first = await engine.syncOnce({ manual: false });
+    expect(first.diagnostics?.failures).toEqual([
+      { phase: "pull", kind: "snapshot", reason: "read-failed:missing", count: 1 },
+    ]);
+    expect(Object.values(repos[1].state.failedPulls ?? {})).toEqual([now + 24 * 60 * 60_000]);
+    now += 23 * 60 * 60_000;
+    await engine.syncOnce({ manual: false });
+    expect(downloads).toBe(1);
+    now += 60 * 60_000;
+    await engine.syncOnce({ manual: false });
+    expect(downloads).toBe(2);
+    expect(Object.values(repos[1].state.failedPulls ?? {})).toEqual([now + 7 * 24 * 60 * 60_000]);
+  });
+  it("limits Sync now retries of a missing object to once per ten minutes", async () => {
+    const { s3, repos, engines } = await devices(2);
+    repos[0].snapshots.set("one", snapshot("one"));
+    await engines[0].syncOnce();
+    const get = s3.getObject.bind(s3);
+    let now = Date.parse("2026-01-02T00:00:00.101Z");
+    let downloads = 0;
+    s3.getObject = (async (path, signal, etag) => {
+      if (path.includes("/snapshot/")) { downloads++; return null; }
+      return get(path, signal, etag);
+    }) as FakeS3["getObject"];
+    const engine = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
+    await engine.syncOnce({ manual: false });
+    now += 60_000;
+    await engine.syncOnce({ manual: true });
+    expect(downloads).toBe(2);
+    expect(Object.values(repos[1].state.failedPullInfo ?? {})[0].lastManualRetryAt).toBe(now);
+    const restarted = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
+    await restarted.syncOnce({ manual: true });
+    expect(downloads).toBe(2);
+    now += 10 * 60_000;
+    await restarted.syncOnce({ manual: true });
+    expect(downloads).toBe(3);
+  });
   it("parks a transient pull for 5 minutes and retries it once after the deadline", async () => {
     const { s3, repos, engines } = await devices(2);
     repos[0].snapshots.set("one", snapshot("one"));
@@ -315,6 +369,7 @@ describe("SyncEngine", () => {
     expect((await engine.syncOnce()).skipped).toBe(1);
     expect(Object.values(repos[1].state.failedPulls ?? {})).toEqual([now + 5 * 60_000]);
     expect(Object.values(repos[1].state.failedPullInfo ?? {}).map((info) => info.reason)).toEqual(["read-failed:http"]);
+    expect(Object.values(repos[1].state.failedPullInfo ?? {})[0].transientRead).toBe(true);
     expect((await engine.syncOnce()).skipped).toBe(1);
     expect(downloads).toBe(1);
     now += 5 * 60_000;
@@ -348,6 +403,7 @@ describe("SyncEngine", () => {
     now += 60_000;
     await engine.syncOnce({ manual: true });
     expect(downloads).toBe(2);
+    delete Object.values(repos[1].state.failedPullInfo ?? {})[0].transientRead;
     const restarted = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
     await restarted.syncOnce({ manual: true });
     expect(downloads).toBe(2);
