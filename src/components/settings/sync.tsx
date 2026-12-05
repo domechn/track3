@@ -83,6 +83,8 @@ export default function SyncSettingsPage() {
     if (!busy || !window.matchMedia("(max-width: 900px)").matches) return;
     const frame = requestAnimationFrame(() => {
       document.querySelector(".sync-settings-page button[aria-busy=true]")?.scrollIntoView({ block: "center" });
+      // Leave room for the taller error toast below the passphrase field.
+      if (busy === "test") document.querySelector("#app-main-content")?.scrollBy(0, 192);
     });
     return () => cancelAnimationFrame(frame);
   }, [busy]);
