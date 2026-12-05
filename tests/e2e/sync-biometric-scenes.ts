@@ -114,11 +114,18 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
       expect(control.x + control.width).toBeLessThanOrEqual(card.x + card.width);
 
       // Next session: the prompt runs once by itself and sync is ready without the passphrase.
+      bridge.pauseBiometricLoad();
       await relaunch(page);
+      await expect(page.locator(settings)).toHaveAttribute("data-mode", "locked");
+      await expect(page.locator(machine)).toHaveAttribute("data-state", "prompting");
+      await expect(page.locator("#sync-status-passphrase")).toHaveCount(0);
+      expect(bridge.biometricPrompts()).toEqual(["en"]);
+      bridge.releaseBiometricLoad();
       await expect(page.locator(settings)).toHaveAttribute("data-mode", "ready", { timeout: 30_000 });
       expect(bridge.biometricPrompts()).toEqual(["en"]);
       // The locked sheet or popover closes by itself, as after a passphrase unlock.
       await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.locator("#sync-status-passphrase")).toHaveCount(0);
       await expect(page.locator(machine)).toHaveAttribute("data-state", "ready");
       await expect(page.locator(machine).getByRole("switch")).toHaveAttribute("aria-checked", "true");
 
@@ -131,9 +138,11 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
       // With the switch off the next session asks for the passphrase and shows no prompt.
       await relaunch(page);
       await expect(page.locator(settings)).toHaveAttribute("data-mode", "locked");
+      await expect(page.locator("#sync-status-passphrase")).toBeVisible();
       await expect(page.locator(".sync-biometric")).toHaveCount(0);
       expect(bridge.biometricPrompts()).toEqual(["en"]);
     } finally {
+      bridge.releaseBiometricLoad();
       await context.close();
     }
   });
@@ -144,13 +153,18 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
     try {
       await turnOn(page);
       bridge.setBiometricLoadError("user_cancelled");
+      bridge.pauseBiometricLoad();
       await relaunch(page);
+      await expect(page.locator(machine)).toHaveAttribute("data-state", "prompting");
+      await expect(page.locator("#sync-status-passphrase")).toHaveCount(0);
+      bridge.releaseBiometricLoad();
       const block = lockedBlock(page);
       await expect(block).toHaveAttribute("data-state", "failed");
       await expect(block).toHaveAttribute("data-reason", "cancelled");
       await expect(block).toHaveAttribute("data-biometric", "on");
       await expect(block.getByRole("status")).toContainText("was cancelled. Enter the passphrase, or try again.");
       await expect(page.locator(settings)).toHaveAttribute("data-mode", "locked");
+      await expect(page.locator("#sync-status-passphrase")).toBeVisible();
       await expect(page.locator(`${settings} #sync-passphrase`)).toBeEnabled();
       if (mobile) {
         // The sheet shows the reason between the passphrase field and its buttons, inside the screen.
@@ -182,6 +196,7 @@ export function registerSyncBiometricScenes(platform: "desktop" | "mobile") {
       expect(bridge.biometricPrompts()).toHaveLength(4);
       await expect(page.locator(machine)).toHaveAttribute("data-state", "ready");
     } finally {
+      bridge.releaseBiometricLoad();
       await context.close();
     }
   });

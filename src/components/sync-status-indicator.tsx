@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Progress } from "@/components/ui/progress";
 import ConfirmDeleteDialog from "@/components/common/confirm-delete-dialog";
 import { SyncDetails } from "@/components/sync-details";
-import { useTranslation } from "@/i18n";
+import { useProvidedTranslation, useTranslation } from "@/i18n";
 import { syncRuntime } from "@/middlelayers/sync/runtime";
 import { SyncRecoveryExport, SyncRecoveryUnlock } from "@/components/settings/sync-recovery";
 import { SyncBiometricUnlock, useBiometricUnlocked } from "@/components/settings/sync-biometric";
@@ -27,6 +27,7 @@ const sheetPillKeys: Record<SyncPill, string> = {
   synced: "fidelity.b.sync.synced",
   never: "fidelity.b.sync.sheetNever",
 };
+const biometricFallback = { phase: "off" } as const;
 
 function SyncWideDiagnostics({ diagnostics, stopped, t }: {
   diagnostics: SyncDiagnostics;
@@ -127,6 +128,8 @@ type Props = {
 
 export function SyncStatusIndicatorView({ t, mobile = false, recordsStamp = false, overviewFidelity = false, ConfirmDialog = ConfirmDeleteDialog }: Props) {
   const status = useSyncExternalStore(syncRuntime.subscribe, syncRuntime.status);
+  const biometric = useSyncExternalStore(syncRuntime.subscribe, () => syncRuntime.biometricStatus?.() ?? biometricFallback);
+  const locale = useProvidedTranslation()?.locale ?? "en";
   const wide = useWideDesktop() && !mobile;
   const [online, setOnline] = useState(navigator.onLine);
   const [passphrase, setPassphrase] = useState("");
@@ -141,11 +144,31 @@ export function SyncStatusIndicatorView({ t, mobile = false, recordsStamp = fals
   const [recoveryExportOpen, setRecoveryExportOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const recoveryRef = useRef<HTMLDivElement>(null);
+  const passphraseFallback = useRef(false);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
-    if (status.mode === "locked" && syncRuntime.claimLockedPrompt()) setOpen(true);
-  }, [status.mode]);
+    if (status.mode !== "locked" || open) return;
+    const showPassphrase = () => {
+      if (syncRuntime.claimLockedPrompt()) setOpen(true);
+    };
+    if (biometric.phase === "idle") {
+      const timer = window.setTimeout(() => {
+        passphraseFallback.current = true;
+        showPassphrase();
+      }, 3000);
+      return () => window.clearTimeout(timer);
+    }
+    if (biometric.phase === "ready" && !passphraseFallback.current) {
+      if (syncRuntime.claimBiometricPrompt?.()) {
+        void syncRuntime.tryBiometricUnlock(locale).catch(showPassphrase);
+      } else if (syncRuntime.biometricStatus?.().phase !== "prompting") {
+        showPassphrase();
+      }
+      return;
+    }
+    if (biometric.phase !== "prompting") showPassphrase();
+  }, [status.mode, biometric.phase, locale, open]);
   useBiometricUnlocked(() => setOpen(false));
 
   useEffect(() => {

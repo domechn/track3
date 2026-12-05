@@ -406,6 +406,8 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
   let biometricItem: string | undefined;
   let biometricStoreError: string | undefined;
   let biometricLoadError: string | undefined;
+  let biometricLoadPending: Promise<void> | undefined;
+  let releaseBiometricLoad: (() => void) | undefined;
   const biometricPrompts: string[] = [];
   let checkoutStatus: "pending" | "completed" | "expired" = "pending";
   let checkoutSessions = 0;
@@ -465,6 +467,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     }
     if (cmd === "sync_biometric_load") {
       biometricPrompts.push(args.locale);
+      if (biometricLoadPending) await biometricLoadPending;
       if (biometricLoadError) return { __e2eReject: biometricLoadError };
       return biometricItem ?? { __e2eReject: "item_missing" };
     }
@@ -1062,6 +1065,8 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     biometricItem: () => biometricItem, setBiometricItem: (item?: string) => { biometricItem = item; },
     setBiometricStoreError: (code?: string) => { biometricStoreError = code; },
     setBiometricLoadError: (code?: string) => { biometricLoadError = code; }, biometricPrompts: () => biometricPrompts,
+    pauseBiometricLoad: () => { biometricLoadPending = new Promise<void>((resolve) => { releaseBiometricLoad = resolve; }); },
+    releaseBiometricLoad: () => { releaseBiometricLoad?.(); releaseBiometricLoad = undefined; biometricLoadPending = undefined; },
     syncSettings: () => JSON.parse(String(select("SELECT data FROM configuration WHERE id = 991")[0]?.data ?? "!ent:e2e:{}").replace(/^!ent:e2e:/, "")),
     openedUrls: () => openedUrls, checkoutSessions: () => checkoutSessions, licenseDeviceRequests: () => licenseDeviceRequests, setCheckoutStatus: (status: "pending" | "completed" | "expired") => { checkoutStatus = status; },
     setPublicIpMode: (mode: "loading" | "value" | "error") => { publicIpMode = mode; }, publicIpRequests: () => publicIpRequests };
