@@ -425,7 +425,7 @@ describe("sync request cost", () => {
     await measured(w);
     await runFor(HOUR, STANDARD());
     const result = summarize("A", 60);
-    expect(result.http.total).toBeLessThan(200);
+    expect(result.http.total).toBeLessThanOrEqual(123);
     console.info(`REQUEST_COST A ${result.http.total} requests/hour`);
   }));
   it("bounds idle traffic with three devices", () => scenario("A-3", async () => {
@@ -444,9 +444,19 @@ describe("sync request cost", () => {
     await measured(w);
     await runFor(HOUR, STANDARD(progressFrom(w)));
     const result = summarize("B", 60);
-    expect(result.http.total).toBeLessThan(600);
+    expect(result.http.total).toBeLessThanOrEqual(375);
     expect(meter.keyHits.get(`GET ${bad}`)).toBeLessThanOrEqual(12);
     console.info(`REQUEST_COST B ${result.http.total} requests/hour`);
+  }));
+  it("reads a missing object about once per day without manual retries", () => scenario("missing", async () => {
+    const w = await world(2, 2);
+    await measured(w);
+    const missing = await addRemoteSnapshot(w, w.repos[1].state.deviceId!, snapshot(crypto.randomUUID()));
+    await bucket.deleteObject(missing);
+    await runFor(24 * HOUR, [{ kind: "refresh", every: HOUR, offset: HOUR }]);
+    const gets = meter.keyHits.get(`GET ${missing}`) ?? 0;
+    expect(gets).toBe(1);
+    console.info(`REQUEST_COST missing ${gets} object GET/day`);
   }));
   it("does not repeatedly download the first multipart parts", () => scenario("C", async () => {
     const w = await world(2, 10);
@@ -462,7 +472,7 @@ describe("sync request cost", () => {
     await measured(w);
     await runFor(HOUR, STANDARD(progressFrom(w)));
     const result = summarize("C", 60);
-    expect(result.http.total).toBeLessThan(700);
+    expect(result.http.total).toBeLessThanOrEqual(393);
     expect(result.bytesIn).toBeLessThan(500_000_000);
     console.info(`REQUEST_COST C ${result.http.total} requests/hour ${result.bytesIn} bytes`);
   }));
@@ -476,7 +486,7 @@ describe("sync request cost", () => {
     await measured(w);
     await runFor(HOUR, STANDARD(progressFrom(w)));
     const result = summarize("F1", 60);
-    expect(result.http.total).toBeLessThan(400);
+    expect(result.http.total).toBeLessThanOrEqual(164);
     console.info(`REQUEST_COST F1 ${result.http.total} requests/hour`);
   }));
   for (const status of [412, 500]) it(`bounds repeated manifest PUT ${status} and own-prefix LIST`, () => scenario(`F2-${status}`, async () => {
@@ -488,7 +498,7 @@ describe("sync request cost", () => {
     await measured(w);
     await runFor(HOUR, STANDARD(progressFrom(w)));
     const result = summarize(`F2-${status}`, 60);
-    expect(result.http.total).toBeLessThan(500);
+    expect(result.http.total).toBeLessThanOrEqual(165);
     expect(result.http.LIST).toBeLessThan(10);
     console.info(`REQUEST_COST F2-${status} ${result.http.total} requests/hour ${result.http.LIST} LIST`);
   }));

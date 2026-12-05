@@ -64,8 +64,8 @@ stateDiagram-v2
 | `syncNow()` | Running | joins the current round |
 | `syncNow()` | Zombie | `pending` set, returns at once |
 | round ok, or only parked objects skipped | Running | Idle; the saved retry state is cleared; a pending refresh waits for the 60 s minimum |
-| errors with progress | Running | PartialBackoff; identical normalized errors advance the retry ladder through 30 min without stopping local pushes |
-| push-side errors without progress | Running | Backoff; retries continue at the 30 min cap so later local data can be pushed |
+| errors with progress | Running | PartialBackoff; identical normalized errors advance the retry ladder through 30 min; a changed set keeps the reached step without stopping local pushes |
+| push-side errors without progress, including `Failed to apply …` and `Failed to read local …` | Running | Backoff; retries continue every 30 min at the cap so later local data can be pushed; two identical rounds do not stop retries |
 | pull-side errors without progress, or a deferred config decision without progress | Running | Backoff; Paused when the errors equal the previous round's and this error set has never made progress |
 | deferred config decision with progress elsewhere | Running | Backoff; retries continue at the 30 min cap |
 | throw, soft (`network`, `timeout`, `bucket`, `conditions`) | Running | Backoff after 5 s, 30 s, 2 min, 10 min, 30 min (each ±20 %); Paused on the 6th |
@@ -81,11 +81,13 @@ Only Sync now, a settings change or a successful round ends Paused and Blocked. 
 
 The engine stores each failed token in `failedPulls` and `failedPullInfo`.
 Malformed bytes and deterministic import failures keep the existing one-day,
-then seven-day park. A transient read failure moves the token to a
+then seven-day park. A missing remote object or 404 has reason
+`read-failed:missing` and also keeps the one-day, then seven-day park.
+A transient read failure moves the token to a
 5-minute, 30-minute, 2-hour, then 6-hour park, capped at 6 hours. A parked
 token is skipped in the fetch queue and in the apply loop; config tokens
-still defer config decisions. **Sync now** may bypass a transient park
-once per token per 10 minutes, while import-failed manual retries keep their
+still defer config decisions. **Sync now** may bypass a transient or missing-object
+park once per token per 10 minutes, while import-failed manual retries keep their
 existing behavior. A successful pull clears both records.
 
 ## Runtime: mode

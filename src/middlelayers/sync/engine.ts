@@ -70,7 +70,7 @@ export type SyncState = {
   deviceListAt?: number;
   probe?: { identity: string; checkedAt: number };
   failedPulls?: Record<string, number>;
-  failedPullInfo?: Record<string, { reason: string; fails: number; path?: string; date?: string; lastManualRetryAt?: number }>;
+  failedPullInfo?: Record<string, { reason: string; fails: number; path?: string; date?: string; lastManualRetryAt?: number; transientRead?: boolean }>;
   unfinishedPush?: boolean;
 };
 
@@ -551,7 +551,7 @@ export class SyncEngine {
     };
     const readBytes = async (path: string, bytes: number, sha256: string): Promise<Uint8Array> => {
       const object = await this.store.getObject(path, options.signal);
-      if (!object || !("body" in object)) throw new InvalidRemoteEntry("read-failed:http");
+      if (!object || !("body" in object)) throw new InvalidRemoteEntry("read-failed:missing");
       if (object.body.length !== bytes || object.body.length > MAX_OBJECT_BYTES) throw new InvalidRemoteEntry("read-failed:size");
       if (await digest(object.body) !== sha256) throw new InvalidRemoteEntry("read-failed:hash");
       try { return await decryptObject(key, path, JSON.parse(decoder.decode(object.body))); }
@@ -765,12 +765,12 @@ export class SyncEngine {
         (diagnostics.invalidSnapshots ??= []).push({ device, reason, ...detail });
       }
     };
-    const transientReadFailure = (reason: string) => reason === "read-failed:http" || reason === "read-failed:status";
     const retryParked = (token: string) => {
       const info = state.failedPullInfo?.[token];
       return !!options.manual && !options.dryRun && !!info &&
         (info.reason.startsWith("import-failed:") ||
-          transientReadFailure(info.reason) &&
+          (info.reason === "read-failed:missing" || info.transientRead === true ||
+            (info.transientRead === undefined && (info.reason === "read-failed:http" || info.reason === "read-failed:status"))) &&
           this.now() - (info.lastManualRetryAt ?? -Infinity) >= 10 * 60_000);
     };
     let nextPull = 0;
@@ -913,7 +913,7 @@ export class SyncEngine {
         if (entry.kind === "config") configReadFailed = true;
         const { reason, path } = splitSnapshotReason(error instanceof InvalidRemoteEntry ? error.reason
           : error instanceof FutureRemoteEntry ? "invalid-remote-entry:clock"
-          : pullStage === "read" ? "read-failed:http"
+          : pullStage === "read" ? (error instanceof S3Error && error.status === 404 ? "read-failed:missing" : "read-failed:http")
             : pullStage === "import" ? `import-failed: ${sanitizeImportError(error)}` : "apply-failed");
         const detail = { ...(path ? { path } : {}), ...(pulledDay ? { date: pulledDay } : {}) };
         recordPullFailure(owner, entry, reason, detail);
@@ -922,14 +922,16 @@ export class SyncEngine {
           error instanceof SyncTimeoutError ||
           error instanceof Error && error.message === "S3 network request failed"
         );
+        const missingRead = reason === "read-failed:missing";
         // The same bytes fail the same way every round, so these are parked and skipped instead of failing the round.
-        if (!options.dryRun && (error instanceof InvalidRemoteEntry || DETERMINISTIC_IMPORT_FAILURE.test(reason) || transientRead)) {
+        if (!options.dryRun && (error instanceof InvalidRemoteEntry || DETERMINISTIC_IMPORT_FAILURE.test(reason) || transientRead || missingRead)) {
           const fails = (state.failedPullInfo?.[token]?.fails ?? 0) + 1;
-          const lastManualRetryAt = options.manual && transientReadFailure(reason) ? this.now()
+          const lastManualRetryAt = options.manual && (transientRead || missingRead) ? this.now()
             : state.failedPullInfo?.[token]?.lastManualRetryAt;
           (state.failedPullInfo ??= {})[token] = { reason, fails, ...detail,
+            ...(transientRead ? { transientRead: true } : {}),
             ...(lastManualRetryAt !== undefined ? { lastManualRetryAt } : {}) };
-          const delay = transientReadFailure(reason)
+          const delay = transientRead
             ? [5, 30, 120, 360][Math.min(fails - 1, 3)] * 60_000
             : (fails > 1 ? 7 : 1) * 24 * 60 * 60_000;
           (state.failedPulls ??= {})[token] = this.now() + delay;

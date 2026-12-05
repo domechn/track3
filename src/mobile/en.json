@@ -3408,6 +3408,7 @@
   "sync.details.failures.read.hash": "hash mismatch",
   "sync.details.failures.read.size": "size limit or mismatch",
   "sync.details.failures.read.http": "object request failed",
+  "sync.details.failures.read.missing": "object missing on remote",
   "sync.details.failures.field.uuid": "ID mismatch",
   "sync.details.failures.field.assets": "assets field",
   "sync.details.failures.field.prices": "prices field",
