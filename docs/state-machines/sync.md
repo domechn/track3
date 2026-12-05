@@ -117,14 +117,14 @@ Stalled exists because a stopped scheduler ignores every trigger. `retryStopped:
 
 Device list (`devices()`): `publish` keeps the last device list it saw in a report, because a round that throws publishes no report.
 
-When startup publishes `locked`, the status indicator claims the automatic prompt once per session. With biometric state `ready`, it starts the system prompt first and keeps the passphrase popover or phone sheet closed. Success enters `ready` without showing that surface; a failed prompt opens it with the reason and the existing retry button when the switch remains on. With biometrics `off` or `unavailable`, or after the biometric claim was already used in this session, the passphrase surface opens immediately. If a late status still reads `idle`, the indicator waits up to 3 seconds before falling back to the passphrase. A user can open the indicator manually at any time.
-
 | event | device list |
 |---|---|
 | a status whose report has devices is published | replaced |
 | round fails by throwing | kept |
 | `configure` / `unlock*` ok (new engine) | cleared |
 | `disable()` / `forgetRemote()` | cleared |
+
+When startup publishes `locked`, the status indicator claims the automatic prompt once per session. With biometric state `ready`, it starts the system prompt first and keeps the passphrase popover or phone sheet closed. Success enters `ready` without showing that surface; a failed prompt opens it with the reason and the existing retry button when the switch remains on. With biometrics `off` or `unavailable`, or after the biometric claim was already used in this session, the passphrase surface opens immediately. If a late status still reads `idle`, the indicator waits up to 3 seconds before falling back to the passphrase. A user can open the indicator manually at any time.
 
 ## Badge: what the surfaces show
 
