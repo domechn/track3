@@ -25,6 +25,7 @@ export type SyncSettings = {
 export type SyncRetryState = {
   failures: number; lastFailureAt: number; nextRetryAt?: number; stopped?: boolean;
   error?: Exclude<SyncConnectionResult, "ok"> | "sync";
+  hadProgress?: boolean;
 };
 
 const syncConfigId = "991";

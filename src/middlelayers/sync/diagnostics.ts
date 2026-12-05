@@ -32,6 +32,8 @@ export type SyncDiagnostics = {
   perDevice?: Record<string, { failed: number; succeeded: number; manifestVersion: number | "unknown"; appVersion: string }>;
   appVersion?: string;
   syncFormatVersion?: number;
+  roundsLastHour?: number;
+  requestsLastHour?: number;
 };
 
 export const serializeSyncDiagnostics = (diagnostics: SyncDiagnostics): string =>
@@ -109,6 +111,27 @@ export function sanitizeImportError(error: unknown): string {
 const verbs: SyncVerb[] = ["GET", "PUT", "LIST", "DELETE", "HEAD"];
 const outcomes: SyncOutcome[] = ["ok", "notModified", "notFound", "preconditionFailed", "conflict", "rateLimited", "serverError", "timeout", "retry", "otherError"];
 const size = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+export function createSyncRequestHistory() {
+  const seconds: Array<{ second: number; rounds: number; requests: number } | undefined> = Array(3600);
+  return {
+    record(diagnostics: SyncDiagnostics, now: number): void {
+      const second = Math.floor(now / 1000);
+      const index = ((second % seconds.length) + seconds.length) % seconds.length;
+      const requests = Object.values(diagnostics.requests).reduce((sum, counts) => sum + counts.count, 0);
+      const slot = seconds[index];
+      seconds[index] = slot?.second === second
+        ? { second, rounds: slot.rounds + 1, requests: slot.requests + requests }
+        : { second, rounds: 1, requests };
+      diagnostics.roundsLastHour = 0;
+      diagnostics.requestsLastHour = 0;
+      for (const item of seconds) if (item && item.second > second - seconds.length && item.second <= second) {
+        diagnostics.roundsLastHour += item.rounds;
+        diagnostics.requestsLastHour += item.requests;
+      }
+    },
+  };
+}
 
 export function recordSyncRetry(diagnostics: SyncDiagnostics, verb: SyncVerb, status: number, bytesSent: number, bytesReceived: number, waitMs: number, resumed = true): void {
   diagnostics.retryWaitMs += waitMs;

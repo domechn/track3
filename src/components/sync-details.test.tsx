@@ -131,11 +131,14 @@ it("copies only the numeric diagnostics object", async () => {
     new (await import("@/middlelayers/sync/object-store")).FakeS3(),
   ).diagnostics;
   diagnostics.retryWaitMs = 125;
+  diagnostics.roundsLastHour = 3;
+  diagnostics.requestsLastHour = 7;
   render(<SyncDetails diagnostics={diagnostics} t={t} />);
   fireEvent.click(screen.getByText("Details"));
   fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(diagnostics, null, 2)));
   expect(JSON.parse(writeText.mock.calls[0][0]).retryWaitMs).toBe(125);
+  expect(JSON.parse(writeText.mock.calls[0][0])).toMatchObject({ roundsLastHour: 3, requestsLastHour: 7 });
 });
 
 it("formats large diagnostics for reading", async () => {

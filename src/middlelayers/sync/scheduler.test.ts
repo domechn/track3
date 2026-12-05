@@ -34,6 +34,129 @@ describe("SyncScheduler", () => {
     expect(scheduler.status().report).toEqual(success);
     scheduler.stop();
   });
+  it("defers automatic refresh until 60 seconds after the previous round ends", async () => {
+    vi.useFakeTimers();
+    const run = vi.fn(async () => nothing);
+    const scheduler = new SyncScheduler(run, { debounceMs: 10 });
+    await scheduler.syncNow();
+    scheduler.trigger("refresh");
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run).toHaveBeenCalledTimes(2);
+    await scheduler.syncNow();
+    expect(run).toHaveBeenCalledTimes(3);
+    scheduler.stop();
+  });
+  it("backs off repeated errors even when every round pushes data", async () => {
+    vi.useFakeTimers();
+    const failed = { ...success, errors: ["Failed to push snapshot object"] };
+    const run = vi.fn(async () => failed);
+    const retryStates: Array<SyncRetryState | undefined> = [];
+    const scheduler = new SyncScheduler(run, { random, debounceMs: 10, onRetryState: (retry) => retryStates.push(retry) });
+    await scheduler.syncNow();
+    expect(scheduler.status()).toMatchObject({ phase: "idle", partial: true, failures: 1 });
+    expect(retryStates.at(-1)).toMatchObject({ failures: 1, nextRetryAt: Date.now() + 5_000 });
+    scheduler.trigger("refresh");
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(scheduler.status()).toMatchObject({ phase: "idle", partial: true, failures: 2 });
+    expect(retryStates.at(-1)).toMatchObject({ failures: 2, nextRetryAt: Date.now() + 30_000 });
+    scheduler.trigger("refresh");
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(run).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run).toHaveBeenCalledTimes(3);
+    await scheduler.syncNow();
+    expect(run).toHaveBeenCalledTimes(4);
+    scheduler.stop();
+  });
+  it("counts an error set as repeated when only duplicate counts change", async () => {
+    vi.useFakeTimers();
+    const error = "Failed to push snapshot object";
+    const run = vi.fn().mockResolvedValueOnce({ ...success, errors: [error, error] })
+      .mockResolvedValue({ ...success, errors: [error] });
+    const scheduler = new SyncScheduler(run, { random });
+    await scheduler.syncNow();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scheduler.status()).toMatchObject({ phase: "idle", partial: true, failures: 2,
+      nextRetryAt: Date.now() + 30_000 });
+    scheduler.stop();
+  });
+  it("pushes new local data by the capped 30-minute retry while errors continue", async () => {
+    vi.useFakeTimers();
+    let local = false;
+    let pushedAt: number | undefined;
+    const run = vi.fn(async () => {
+      const pushed = local ? 1 : 0;
+      if (local) { pushedAt = Date.now(); local = false; }
+      return { ...nothing, pulled: 1, pushed, errors: ["Failed to push snapshot object"] };
+    });
+    const scheduler = new SyncScheduler(run, { random });
+    await scheduler.syncNow();
+    for (const delay of [5_000, 30_000, 120_000, 600_000]) await vi.advanceTimersByTimeAsync(delay);
+    expect(scheduler.status()).toMatchObject({ phase: "idle", failures: 5, nextRetryAt: Date.now() + 1_800_000 });
+    local = true;
+    const availableAt = Date.now();
+    scheduler.trigger("refresh");
+    await vi.advanceTimersByTimeAsync(1_800_000);
+    expect(pushedAt).toBe(availableAt + 1_800_000);
+    scheduler.stop();
+  });
+  it("keeps polling a pull error after progress so later local data can be pushed", async () => {
+    vi.useFakeTimers();
+    let local = false;
+    let rounds = 0;
+    const error = "Failed to pull snapshot object";
+    const run = vi.fn(async () => {
+      rounds++;
+      const pushed = local ? 1 : 0;
+      local = false;
+      return { ...nothing, pulled: rounds === 1 ? 1 : 0,
+        pushed, errors: [error] };
+    });
+    const scheduler = new SyncScheduler(run, { random });
+    await scheduler.syncNow();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scheduler.status()).toMatchObject({ phase: "error", failures: 2,
+      retryStopped: false, nextRetryAt: Date.now() + 30_000 });
+    local = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(scheduler.status().report?.pushed).toBe(1);
+    scheduler.stop();
+  });
+  it("keeps the progress backoff across a restart", async () => {
+    vi.useFakeTimers();
+    const error = "Failed to pull snapshot object";
+    let retry: SyncRetryState | undefined;
+    const first = new SyncScheduler(async () => ({ ...success, errors: [error] }),
+      { random, onRetryState: (value) => { retry = value; } });
+    await first.syncNow();
+    expect(retry).toMatchObject({ failures: 1, hadProgress: true });
+    await first.stop();
+    const run = vi.fn(async () => ({ ...nothing, errors: [error] }));
+    const restarted = new SyncScheduler(run, { random, retry });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(restarted.status()).toMatchObject({ phase: "error", retryStopped: false,
+      nextRetryAt: Date.now() + 120_000 });
+    restarted.stop();
+  });
+  it("keeps retrying a push-side error that makes no progress", async () => {
+    vi.useFakeTimers();
+    const run = vi.fn(async () => ({ ...nothing, errors: ["Failed to write sync manifest"] }));
+    const scheduler = new SyncScheduler(run, { random });
+    await scheduler.syncNow();
+    for (const delay of [5_000, 30_000, 120_000, 600_000, 1_800_000]) await vi.advanceTimersByTimeAsync(delay);
+    expect(run).toHaveBeenCalledTimes(6);
+    expect(scheduler.status().retryStopped).toBe(false);
+    expect(scheduler.status().nextRetryAt).toBe(Date.now() + 1_800_000);
+    scheduler.stop();
+  });
 
   it("keeps manual rounds single flight", async () => {
     let complete!: (report: SyncReport) => void;
@@ -58,7 +181,9 @@ describe("SyncScheduler", () => {
     await vi.advanceTimersByTimeAsync(10);
     complete(success);
     await first;
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
     expect(run).toHaveBeenCalledTimes(2);
     scheduler.stop();
   });
@@ -83,7 +208,7 @@ describe("SyncScheduler", () => {
     scheduler.stop();
   });
 
-  it("ends a partial round as a warning without retrying", async () => {
+  it("backs off a partial error and stops retrying after the next parked-only round", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-28T12:00:00Z"));
     const partial = { ...success, errors: ["Failed to push snapshot object"] };
@@ -97,13 +222,17 @@ describe("SyncScheduler", () => {
     await scheduler.syncNow();
     expect(scheduler.status()).toMatchObject({ phase: "idle", partial: true, report: partial, lastSync });
     expect(scheduler.status().error).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
-    expect(run).toHaveBeenCalledTimes(2);
-    await scheduler.syncNow();
+    expect(scheduler.status().nextRetryAt).toBe(Date.now() + 5_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(run).toHaveBeenCalledTimes(3);
     expect(scheduler.status()).toMatchObject({ phase: "idle", partial: true, report: parked, lastSync: Date.now() });
     await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
     expect(run).toHaveBeenCalledTimes(3);
-    expect(retryStates).toEqual([]);
+    expect(retryStates).toEqual([
+      { failures: 1, lastFailureAt: Date.parse("2026-10-28T13:00:00Z"),
+        error: "sync", nextRetryAt: Date.parse("2026-10-28T13:00:05Z"), hadProgress: true },
+      undefined,
+    ]);
     scheduler.stop();
   });
   it("schedules a retry for undecided first-join config even when snapshots were pushed", async () => {
@@ -116,6 +245,18 @@ describe("SyncScheduler", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(run).toHaveBeenCalledTimes(2);
     expect(scheduler.status().phase).toBe("idle");
+    scheduler.stop();
+  });
+  it("keeps retrying deferred config decisions when other data progresses", async () => {
+    vi.useFakeTimers();
+    const deferred = { ...success, errors: ["Failed to read sync manifest"], configDecisionDeferred: true };
+    const run = vi.fn(async () => deferred);
+    const scheduler = new SyncScheduler(run, { random });
+    await scheduler.syncNow();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(scheduler.status()).toMatchObject({ phase: "error", failures: 2,
+      retryStopped: false, nextRetryAt: Date.now() + 30_000 });
     scheduler.stop();
   });
   it("schedules a retry when an undecided config read was parked without a round error", async () => {
@@ -190,7 +331,7 @@ describe("SyncScheduler", () => {
 
   it("stops after two identical failed rounds that made no progress", async () => {
     vi.useFakeTimers();
-    const failed = { ...nothing, errors: ["Failed to read sync manifest", "Failed to apply config object"] };
+    const failed = { ...nothing, errors: ["Failed to read sync manifest", "Failed to pull config object"] };
     const run = vi.fn().mockResolvedValueOnce(failed)
       .mockResolvedValue({ ...failed, errors: [...failed.errors].reverse() });
     const scheduler = new SyncScheduler(run, { debounceMs: 5, random });
@@ -205,19 +346,18 @@ describe("SyncScheduler", () => {
     scheduler.stop();
   });
 
-  it("does not count a round that made progress toward the two identical failed rounds", async () => {
+  it("advances retry after a progressing pull error without pausing new pushes", async () => {
     vi.useFakeTimers();
     const errors = ["Failed to pull snapshot object"];
     const run = vi.fn().mockResolvedValueOnce({ ...success, errors }).mockResolvedValue({ ...nothing, errors });
     const scheduler = new SyncScheduler(run, { debounceMs: 5, random });
     await scheduler.syncNow();
-    expect(scheduler.status()).toMatchObject({ phase: "idle", partial: true });
+    expect(scheduler.status()).toMatchObject({ phase: "idle", partial: true, failures: 1 });
     scheduler.trigger("refresh");
-    await vi.advanceTimersByTimeAsync(5);
-    expect(scheduler.status()).toMatchObject({ phase: "error", retryStopped: false, failures: 1, nextRetryAt: Date.now() + 5_000 });
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(run).toHaveBeenCalledTimes(3);
-    expect(scheduler.status()).toMatchObject({ phase: "error", retryStopped: true, failures: 2 });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(scheduler.status()).toMatchObject({ phase: "error", retryStopped: false, failures: 2,
+      nextRetryAt: Date.now() + 30_000 });
     scheduler.stop();
   });
 

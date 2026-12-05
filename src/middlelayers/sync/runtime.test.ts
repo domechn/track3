@@ -87,6 +87,28 @@ describe("SyncRuntime", () => {
     expect(manual).toEqual([false, true]);
     runtime.stop();
   });
+  it("does not start a second round when Sync now is clicked during a manual round", async () => {
+    const manual: boolean[] = [];
+    let finish!: () => void;
+    const runtime = new SyncRuntime({
+      load: async () => configured, save: async () => {}, store: () => new FakeS3(),
+      engine: () => ({ engine: { syncOnce: async (options) => {
+        manual.push(!!options?.manual);
+        if (options?.manual) await new Promise<void>((resolve) => { finish = resolve; });
+        return { pulled: 0, pushed: 0, tombstonesApplied: 0, configChanges: 0, conflicts: [], errors: [] };
+      } }, unregister: () => {} }),
+    });
+    await runtime.initialize();
+    await runtime.configure(configured, "correct horse battery staple");
+    await vi.waitFor(() => expect(manual).toEqual([false]));
+    const first = runtime.syncNow();
+    await vi.waitFor(() => expect(manual).toEqual([false, true]));
+    const second = runtime.syncNow();
+    finish();
+    await Promise.all([first, second]);
+    expect(manual).toEqual([false, true]);
+    runtime.stop();
+  });
   it("publishes the last round diagnostics through runtime status", async () => {
     const runtime = new SyncRuntime({
       load: async () => configured, save: async () => {}, store: () => new FakeS3(),

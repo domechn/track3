@@ -25,12 +25,14 @@ The top bar also holds a `role="status"` `aria-live="polite"` line with the same
 stateDiagram-v2
   [*] --> Idle
   Idle --> Debounce: trigger(start, refresh, focus)
-  Debounce --> Running: 400 ms timer
+  Debounce --> Running: timer (refresh waits 60 s from last end)
   Idle --> Running: syncNow()
-  Running --> Idle: round ok, or errors with progress (partial)
+  Running --> Idle: round ok, or parked objects skipped
+  Running --> PartialBackoff: errors with progress
   Running --> Backoff: soft error, or errors without progress
-  Running --> Paused: 6th soft failure, or the same errors again
+  Running --> Paused: 6th thrown soft failure, or repeated pull-side errors
   Running --> Blocked: hard error
+  PartialBackoff --> Running: retry timer, syncNow()
   Backoff --> Running: retry timer, syncNow()
   Paused --> Running: syncNow()
   Blocked --> Running: syncNow()
@@ -43,8 +45,9 @@ stateDiagram-v2
 | state | how the code encodes it |
 |---|---|
 | Idle | `phase: "idle"`, no timer, no current run. `partial: true` when the round skipped objects or had non-fatal errors |
-| Debounce | timer set, 400 ms |
+| Debounce | timer set, 400 ms for start and focus; automatic refresh waits until at least 60 s after the last round ended |
 | Running | current run and abort controller set, `phase: "syncing"`; `pending` when another round was asked for |
+| PartialBackoff | `phase: "idle"`, `partial: true`, `failures` 1 to 5, timer set, `nextRetryAt`; repeated errors use the next delay, capped at 30 min |
 | Backoff | `phase: "error"`, soft error, timer set, `nextRetryAt`, `failures` 1 to 5 |
 | Paused | `phase: "error"`, `retryStopped: true`, no timer |
 | Blocked | `phase: "error"`, a hard error (`isHardSyncError`: `header`, `passphrase`, `access`, `configuration`), no timer |
@@ -53,23 +56,37 @@ stateDiagram-v2
 
 | event | from | to |
 |---|---|---|
-| `trigger(start or refresh)` | Idle, Debounce | Debounce (timer restarted) |
+| `trigger(start or refresh)` | Idle, Debounce | Debounce (refresh cannot run until 60 s after the last round ended) |
 | `trigger(*)` | Running | Running, `pending` set |
-| `trigger(*)` | Backoff, Paused, Blocked, Stopped | ignored |
+| `trigger(*)` | PartialBackoff, Backoff, Paused, Blocked, Stopped | ignored |
 | `trigger(focus)` | any | as above, at most once per 60 s |
 | `syncNow()` | any but Running, Zombie, Stopped | failure count reset, Running |
 | `syncNow()` | Running | joins the current round |
 | `syncNow()` | Zombie | `pending` set, returns at once |
-| round ok, or errors with progress | Running | Idle; the saved retry state is cleared; Running again if `pending` |
-| errors without progress, or a deferred config decision | Running | Backoff; Paused when the errors equal the previous round's |
+| round ok, or only parked objects skipped | Running | Idle; the saved retry state is cleared; a pending refresh waits for the 60 s minimum |
+| errors with progress | Running | PartialBackoff; identical normalized errors advance the retry ladder through 30 min without stopping local pushes |
+| push-side errors without progress | Running | Backoff; retries continue at the 30 min cap so later local data can be pushed |
+| pull-side errors without progress, or a deferred config decision without progress | Running | Backoff; Paused when the errors equal the previous round's and this error set has never made progress |
+| deferred config decision with progress elsewhere | Running | Backoff; retries continue at the 30 min cap |
 | throw, soft (`network`, `timeout`, `bucket`, `conditions`) | Running | Backoff after 5 s, 30 s, 2 min, 10 min, 30 min (each ±20 %); Paused on the 6th |
 | throw, hard | Running | Blocked |
 | watchdog: 3 min without activity, or 6 h in total | Running | abort, Backoff with `timeout`, Zombie until the run settles |
-| stale run settles | Zombie | Running if `pending` |
+| stale run settles | Zombie | Running immediately for pending Sync now; a pending refresh observes the 60 s minimum |
 | `stop()` | any | Stopped; resolves `false` when the run has not settled within 5 s |
 | constructor with a saved retry state | start | Backoff (remaining wait), Paused (recent), or Idle with one probe round left |
 
 Only Sync now, a settings change or a successful round ends Paused and Blocked. Nothing wakes the scheduler on `online` or `visibilitychange`.
+
+### Pull object back-off
+
+The engine stores each failed token in `failedPulls` and `failedPullInfo`.
+Malformed bytes and deterministic import failures keep the existing one-day,
+then seven-day park. A transient read failure moves the token to a
+5-minute, 30-minute, 2-hour, then 6-hour park, capped at 6 hours. A parked
+token is skipped in the fetch queue and in the apply loop; config tokens
+still defer config decisions. **Sync now** may bypass a transient park
+once per token per 10 minutes, while import-failed manual retries keep their
+existing behavior. A successful pull clears both records.
 
 ## Runtime: mode
 

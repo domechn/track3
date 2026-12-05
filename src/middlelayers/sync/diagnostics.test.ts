@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { countSyncConflicts, createSyncDiagnostics, explainInvalidSnapshots, recordSyncRetry, sanitizeImportError, serializeSyncDiagnostics, splitSnapshotReason, summarizeFailedPulls } from "./diagnostics";
+import { countSyncConflicts, createSyncDiagnostics, createSyncRequestHistory, explainInvalidSnapshots, recordSyncRetry, sanitizeImportError, serializeSyncDiagnostics, splitSnapshotReason, summarizeFailedPulls } from "./diagnostics";
 import { FakeS3, S3Error } from "./object-store";
 
 it("counts store traffic without retaining object names or credentials", async () => {
@@ -45,6 +45,21 @@ it("counts transport retries separately from the final store outcome", async () 
   expect(diagnostics.requests.PUT.outcomes.retry).toEqual({ count: 1, bytesSent: 2, bytesReceived: 0 });
   expect(diagnostics.requests.PUT.outcomes.serverError.count).toBe(1);
   expect(diagnostics.requests.PUT.outcomes.ok.count).toBe(1);
+});
+it("counts only rounds and requests in the rolling hour without exposing request keys", async () => {
+  const history = createSyncRequestHistory();
+  const first = createSyncDiagnostics(new FakeS3());
+  await first.store.getObject("private-key");
+  history.record(first.diagnostics, 0);
+  const second = createSyncDiagnostics(new FakeS3());
+  await second.store.getObject("another-private-key");
+  await second.store.getObject("another-private-key");
+  history.record(second.diagnostics, 1_000);
+  expect(second.diagnostics).toMatchObject({ roundsLastHour: 2, requestsLastHour: 3 });
+  expect(serializeSyncDiagnostics(second.diagnostics)).not.toContain("private-key");
+  const third = createSyncDiagnostics(new FakeS3());
+  history.record(third.diagnostics, 3_600_000);
+  expect(third.diagnostics).toMatchObject({ roundsLastHour: 2, requestsLastHour: 2 });
 });
 
 it("separates exhausted rate limits from server failures", async () => {
