@@ -205,7 +205,9 @@ scan, state saves, push, manifest writes, prune); request counts and sent and
 received bytes by GET, PUT, LIST, DELETE, and HEAD and by outcome; retry count,
 total retry wait, timeouts; the last saved `sync_state` JSON byte size; cached
 snapshot hashes, manifest entries, and known token counts; and the five slowest
-store calls as method, phase, and milliseconds. A retried S3 call counts every
+store calls as method, phase, and milliseconds. The last round also includes
+`roundsLastHour` and `requestsLastHour`, counted in a session-only one-hour
+ring. A retried S3 call counts every
 network attempt, including its 429 or 5xx response. Retry outcomes also appear
 in their failure category. LIST received bytes are the XML response size;
 failed response bodies count only when the provider reports Content-Length.
@@ -218,15 +220,22 @@ not written to the database or bucket.
 To use the desktop adapter, construct it with `createSqliteSyncEngine`; call
 the returned `unregister` when sync is disabled. `SyncRuntime` owns the
 desktop adapter, session passphrase, and `SyncScheduler`. The scheduler
-debounces triggers, keeps one round in flight, throttles focus, and retries
+debounces triggers, keeps one round in flight, runs automatic refresh rounds
+at least 60 seconds apart, throttles focus, and retries
 failed rounds after about 5 s, 30 s, 2 min, 10 min, and 30 min (each within
-20%). After the fifth retry fails, or after two failed rounds with the same
-errors and no progress, it stops automatic retry and marks the indicator
+20%). Repeated errors with progress keep the partial warning and use the
+same retry ladder for automatic rounds, capped at 30 minutes; **Sync now**
+can run immediately. Push-side failures without progress also keep retrying
+at the 30-minute cap so new local data can be published. After the fifth
+retry fails for a thrown error, or after two pull-side failed rounds with
+the same errors and no progress in that error sequence, it stops automatic retry and marks the indicator
 accordingly. Refresh, focus, and start triggers during the backoff or the
 pause do not start a round or reset the count; only **Sync now**, saving the
 sync settings, or a successful round does. The retry count and next retry time
 are stored with the encrypted local sync settings, so a restart waits for the
-pending retry instead of starting a new sequence. It never blocks a portfolio
+pending retry instead of starting a new sequence. The optional `hadProgress`
+flag keeps a progressing error on its bounded ladder after a restart; older
+builds ignore the flag. It never blocks a portfolio
 refresh.
 
 S3 metadata requests have a 30-second deadline; encrypted object transfers
@@ -246,15 +255,48 @@ then every 7 days. **Sync now** tries parked import failures again right away,
 so an app update that fixes the importer does not wait out the park. They are
 counted as skipped, stay listed in Details with
 their sanitized reason, and do not fail the round. Remote objects are never
-changed or deleted. A round that made progress or only skipped parked objects
-ends idle with a warning instead of retrying; permanently damaged remote data
-needs repair before it can be imported.
+changed or deleted. Transient object read failures use a separate 5-minute,
+30-minute, 2-hour, then 6-hour retry ladder (capped at 6 hours). This also
+parks multipart snapshots after a failed part without retaining part bodies.
+**Sync now** can retry a transiently parked object once per object per
+10 minutes. A parked config read still defers config decisions. Rounds that
+only skip parked objects end idle with a warning; permanently damaged remote
+data needs repair before it can be imported.
 A missing remote header, invalid passphrase, access error, or invalid configuration
 stops automatic retries and shows the reason. The first
 round downloads existing manifests and merges without deleting local-only
 snapshots. Old tombstone and version objects remain for now; compaction needs a
 device acknowledgement or retention policy so an offline device cannot
 resurrect deleted data.
+
+## Request cost and back-off
+
+Automatic refresh waits at least 60 seconds after the previous round ended;
+focus retains its own 60-second throttle. An unfinished push lists the local
+device prefix once per engine session, then reuses those keys until the push
+finishes. New objects are still protected by conditional PUT and its 412
+response. Every round still reads `sync-header`: skipping that read would
+delay detection of a remote header replacement and breaks the current reset
+and deletion recovery paths.
+
+These counts come from `request-cost.test.ts`, which routes the real sync
+runtime and S3 client through the repository's FakeS3 for one simulated hour.
+The test includes transport retries. Triggers are focus every 60 seconds and
+refresh every 30 seconds. B, C, F1, and F2 use two devices and create progress
+on every trigger; A uses healthy idle devices. Before counts are from the
+read-only request audit on 2026-12-05.
+
+| scenario | before requests/hour | after requests/hour | other measured cost |
+|---|---:|---:|---|
+| A: healthy idle, one device | 361 | 123 | |
+| A: healthy idle, three devices | 721 | 245 | |
+| B: one object GET 500 | 1,441 | 375 | |
+| C: multipart part 5 GET 500 | 2,521 | 393 | downloaded 10.07 GB → 0.169 GB/hour |
+| F1: immutable object conflict | 1,085 | 164 | |
+| F2: own manifest PUT 412 or 500 | 1,264 | 165 | total LIST 180 → 2/hour |
+
+The in-memory hourly counters in Copy diagnostics count a request again when
+the S3 client retries it. They reset when the engine session ends.
 
 The 0.9.5 local sync state migration stops startup if the old JSON row has an
 unexpected snapshot field shape, such as a non-string hash or known token.

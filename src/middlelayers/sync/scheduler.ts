@@ -33,12 +33,16 @@ export class SyncScheduler {
   private current?: Promise<void>;
   private timer?: ReturnType<typeof setTimeout>;
   private lastFocus = -Infinity;
+  private lastEndedAt = -Infinity;
   private failures = 0;
   private stopped = false;
   private pending = false;
+  private pendingManual = false;
   private runId = 0;
   private state: SyncStatus = { phase: "idle" };
   private lastErrors?: string;
+  private progressedErrors?: string;
+  private restoredProgress = false;
   private retryPersisted = false;
   private readonly delays: number[];
 
@@ -53,6 +57,7 @@ export class SyncScheduler {
     const retry = options.retry;
     if (!retry) return;
     this.retryPersisted = true;
+    this.restoredProgress = !!retry.hadProgress;
     const longest = this.delays[this.delays.length - 1] ?? 0;
     const error = retry.error ?? "sync";
     if (retry.stopped) {
@@ -100,16 +105,25 @@ export class SyncScheduler {
       return;
     }
     if (this.timer) clearTimeout(this.timer);
+    const wait = Math.max(this.options.debounceMs ?? 400,
+      kind === "refresh" ? this.lastEndedAt + 60_000 - Date.now() : 0);
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.runNow();
-    }, this.options.debounceMs ?? 400);
+    }, wait);
   }
 
   syncNow(): Promise<void> {
     if (!this.current) {
       this.failures = 0;
       this.lastErrors = undefined;
+      this.progressedErrors = undefined;
+      this.restoredProgress = false;
+    }
+    if (this.runSettled && !this.current) {
+      this.pending = true;
+      this.pendingManual = true;
+      return Promise.resolve();
     }
     return this.runNow();
   }
@@ -191,16 +205,42 @@ export class SyncScheduler {
         void run.then(() => { settled = true; }, () => { settled = true; });
         const report = await Promise.race([run, timedOut, cancelled]);
         if (this.stopped || runId !== this.runId) return;
-        const errors = [...report.errors].sort().join("\n");
+        const errors = [...new Set(report.errors)].sort().join("\n");
         const progress = report.pulled + report.pushed + report.tombstonesApplied + report.configChanges > 0;
-        if (report.configDecisionDeferred || (errors && !progress)) {
-          const persistent = errors === this.lastErrors;
+        if (errors && progress && !report.configDecisionDeferred) {
+          this.failures = errors === this.lastErrors || this.restoredProgress
+            ? Math.min(this.failures + 1, this.delays.length) : 1;
           this.lastErrors = errors;
-          this.fail("sync", report, persistent);
+          this.progressedErrors = errors;
+          this.restoredProgress = false;
+          const delay = this.delays[this.failures - 1];
+          const nextRetryAt = Date.now() + delay;
+          this.setStatus({
+            phase: "idle", report, diagnostics: report.diagnostics ?? this.state.diagnostics,
+            lastSync: this.state.lastSync, partial: true, failures: this.failures,
+            nextRetryAt,
+          });
+          this.retryPersisted = true;
+          this.options.onRetryState?.({ failures: this.failures, lastFailureAt: Date.now(), error: "sync", nextRetryAt, hadProgress: true });
+          this.timer = setTimeout(() => {
+            this.timer = undefined;
+            void this.runNow();
+          }, delay);
+        } else if (report.configDecisionDeferred || errors) {
+          const pullSide = !progress && (!!report.configDecisionDeferred || report.errors.length > 0 &&
+            report.errors.every((message) => /^Failed to (pull .* object|read sync manifest)$/.test(message)));
+          const keepRetrying = !pullSide || this.progressedErrors === errors || this.restoredProgress;
+          const persistent = !keepRetrying && errors === this.lastErrors;
+          if (progress || this.restoredProgress) this.progressedErrors = errors;
+          this.restoredProgress = false;
+          this.lastErrors = errors;
+          this.fail("sync", report, persistent, keepRetrying);
         } else {
           // Rounds that moved data or only skipped parked objects end idle with a warning instead of retrying.
           this.failures = 0;
           this.lastErrors = undefined;
+          this.progressedErrors = undefined;
+          this.restoredProgress = false;
           this.setStatus({
             phase: "idle", report, diagnostics: report.diagnostics ?? this.state.diagnostics,
             lastSync: errors ? this.state.lastSync : Date.now(),
@@ -212,6 +252,8 @@ export class SyncScheduler {
           }
         }
       } catch (error) {
+        this.progressedErrors = undefined;
+        this.restoredProgress = false;
         if (!this.stopped && runId === this.runId) this.fail(
           error instanceof Error && error.message === "Sync has not been initialized"
             ? "header" : classifySyncError(error),
@@ -222,6 +264,7 @@ export class SyncScheduler {
         if (progressTimer) clearTimeout(progressTimer);
         controller.signal.removeEventListener("abort", onAbort);
         if (runId === this.runId) {
+          this.lastEndedAt = Date.now();
           this.controller = undefined;
           this.current = undefined;
           if (settled) this.runSettled = undefined;
@@ -234,7 +277,7 @@ export class SyncScheduler {
           }
           if (this.pending && !this.stopped && !this.runSettled) {
             this.pending = false;
-            if (!this.failures) void this.runNow();
+            if (!this.failures) this.trigger("refresh");
           }
         }
       }
@@ -246,16 +289,18 @@ export class SyncScheduler {
   private staleRunSettled(run: Promise<SyncReport>): void {
     if (this.runSettled !== run) return;
     this.runSettled = undefined;
-    if (this.pending && !this.stopped && !this.current && !this.timer) {
+    if (this.pending && !this.stopped && !this.current && (!this.timer || this.pendingManual)) {
       this.pending = false;
-      void this.runNow();
+      if (this.pendingManual) void this.runNow();
+      else this.trigger("refresh");
+      this.pendingManual = false;
     }
   }
 
-  private fail(error: Exclude<SyncConnectionResult, "ok"> | "sync", report?: SyncReport, persistent = false): void {
+  private fail(error: Exclude<SyncConnectionResult, "ok"> | "sync", report?: SyncReport, persistent = false, keepRetrying = false): void {
     const hard = HARD_ERRORS.includes(error);
-    if (!hard) this.failures++;
-    const delay = hard || persistent ? undefined : this.delays[this.failures - 1];
+    if (!hard) this.failures = keepRetrying ? Math.min(this.failures + 1, this.delays.length) : this.failures + 1;
+    const delay = hard || persistent ? undefined : this.delays[keepRetrying ? Math.min(this.failures - 1, this.delays.length - 1) : this.failures - 1];
     const now = Date.now();
     const nextRetryAt = delay === undefined ? undefined
       : now + Math.round(delay * (0.8 + 0.4 * (this.options.random ?? Math.random)()));
@@ -269,6 +314,7 @@ export class SyncScheduler {
     this.retryPersisted = true;
     this.options.onRetryState?.({
       failures: this.failures, lastFailureAt: now, error,
+      ...(this.progressedErrors !== undefined ? { hadProgress: true } : {}),
       ...(nextRetryAt ? { nextRetryAt } : { stopped: true }),
     });
     if (!nextRetryAt) return;

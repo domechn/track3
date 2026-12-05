@@ -1,8 +1,8 @@
 import { decryptObject, encryptObject, objectName, unlockSyncHeader, unlockSyncHeaderWithKey, validateSyncHeader, verifySyncHeaderKey, type SyncHeader } from "./crypto";
-import { isS3Conflict, readSyncHeader, S3Error, type S3Store } from "./object-store";
+import { isS3Conflict, readSyncHeader, S3Error, SyncTimeoutError, type S3Store } from "./object-store";
 import { compareClock, MAX_REMOTE_SKEW_MS, nextClock, validRemoteClock, type Hlc } from "./clock";
 import { syncCategory, type SyncCategory } from "./config-keys";
-import { countSyncConflicts, createSyncDiagnostics, sanitizeImportError, splitSnapshotReason, summarizeFailedPulls, type SyncDiagnostics } from "./diagnostics";
+import { countSyncConflicts, createSyncDiagnostics, createSyncRequestHistory, sanitizeImportError, splitSnapshotReason, summarizeFailedPulls, type SyncDiagnostics } from "./diagnostics";
 import { getVersion } from "@tauri-apps/api/app";
 import type { PartialSnapshot } from "../snapshot-partial";
 
@@ -70,7 +70,7 @@ export type SyncState = {
   deviceListAt?: number;
   probe?: { identity: string; checkedAt: number };
   failedPulls?: Record<string, number>;
-  failedPullInfo?: Record<string, { reason: string; fails: number; path?: string; date?: string }>;
+  failedPullInfo?: Record<string, { reason: string; fails: number; path?: string; date?: string; lastManualRetryAt?: number }>;
   unfinishedPush?: boolean;
 };
 
@@ -299,6 +299,8 @@ export class SyncEngine {
   private activeState?: SyncState;
   private roundDiagnostics?: ReturnType<typeof createSyncDiagnostics>;
   private cachedKey?: { header: string; key: Uint8Array };
+  private requestHistory = createSyncRequestHistory();
+  private unfinishedListedKeys?: { deviceId: string; keys: Set<string> };
   private rootKey?: Uint8Array;
   private discovered = false;
   private delimiterUnsupported = false;
@@ -315,6 +317,8 @@ export class SyncEngine {
   dispose(): void {
     this.cachedKey?.key.fill(0);
     this.cachedKey = undefined;
+    this.requestHistory = createSyncRequestHistory();
+    this.unfinishedListedKeys = undefined;
     this.rootKey?.fill(0);
     this.rootKey = undefined;
   }
@@ -432,6 +436,7 @@ export class SyncEngine {
         }
         if (metrics.diagnostics.failures?.length) console.warn("Sync diagnostics failures", metrics.diagnostics.failures);
         metrics.finish();
+        this.requestHistory.record(metrics.diagnostics, this.now());
         try { options.onDiagnostics?.(metrics.diagnostics); } catch { /* Diagnostics must not change sync results. */ }
         this.store = original;
         this.roundDiagnostics = undefined;
@@ -593,7 +598,8 @@ export class SyncEngine {
       return "load" in result ? await result.load() as T : result.value as T;
     };
     const manifests: Array<{ owner: string; manifest: Manifest; etag: string }> = [];
-    const listedKeys = new Set<string>();
+    if (!state.unfinishedPush || this.unfinishedListedKeys?.deviceId !== state.deviceId) this.unfinishedListedKeys = undefined;
+    const listedKeys = new Set<string>(this.unfinishedListedKeys?.keys);
     let fullListingCompleted = false;
     report.devices = [];
     let manifestReadFailed = false;
@@ -759,13 +765,21 @@ export class SyncEngine {
         (diagnostics.invalidSnapshots ??= []).push({ device, reason, ...detail });
       }
     };
+    const transientReadFailure = (reason: string) => reason === "read-failed:http" || reason === "read-failed:status";
+    const retryParked = (token: string) => {
+      const info = state.failedPullInfo?.[token];
+      return !!options.manual && !options.dryRun && !!info &&
+        (info.reason.startsWith("import-failed:") ||
+          transientReadFailure(info.reason) &&
+          this.now() - (info.lastManualRetryAt ?? -Infinity) >= 10 * 60_000);
+    };
     let nextPull = 0;
     fillPulls = () => {
       while (pendingPulls.size < 4 && nextPull < orderedPulls.length) {
         const index = nextPull++;
         const { owner, entry } = orderedPulls[index];
         const token = entryToken(owner, entry);
-        if (known.has(token) || state.failedPulls?.[token] && state.failedPulls[token] > this.now() ||
+        if (known.has(token) || state.failedPulls?.[token] && state.failedPulls[token] > this.now() && !retryParked(token) ||
             entry.kind === "snapshot" && tombstonedSnapshotIds.has(entry.id) ||
             !enabled("history") && ["snapshot", "edit", "tombstone"].includes(entry.kind) ||
             !enabled("chat") && ["session", "session-delete"].includes(entry.kind) ||
@@ -779,8 +793,7 @@ export class SyncEngine {
       aborted();
       const token = entryToken(owner, entry);
       // Sync now tries parked import failures again: an app update can fix those, unlike malformed remote bytes.
-      const retryParked = options.manual && !options.dryRun && state.failedPullInfo?.[token]?.reason.startsWith("import-failed:");
-      if (!retryParked && state.failedPulls?.[token] && state.failedPulls[token] > this.now()) {
+      if (!retryParked(token) && state.failedPulls?.[token] && state.failedPulls[token] > this.now()) {
         pendingPulls.delete(index);
         fillPulls();
         if (entry.kind === "config") configReadFailed = true;
@@ -904,11 +917,22 @@ export class SyncEngine {
             : pullStage === "import" ? `import-failed: ${sanitizeImportError(error)}` : "apply-failed");
         const detail = { ...(path ? { path } : {}), ...(pulledDay ? { date: pulledDay } : {}) };
         recordPullFailure(owner, entry, reason, detail);
+        const transientRead = pullStage === "read" && (
+          error instanceof S3Error && (error.status === 408 || error.status === 429 || error.status >= 500) ||
+          error instanceof SyncTimeoutError ||
+          error instanceof Error && error.message === "S3 network request failed"
+        );
         // The same bytes fail the same way every round, so these are parked and skipped instead of failing the round.
-        if (!options.dryRun && (error instanceof InvalidRemoteEntry || DETERMINISTIC_IMPORT_FAILURE.test(reason))) {
+        if (!options.dryRun && (error instanceof InvalidRemoteEntry || DETERMINISTIC_IMPORT_FAILURE.test(reason) || transientRead)) {
           const fails = (state.failedPullInfo?.[token]?.fails ?? 0) + 1;
-          (state.failedPullInfo ??= {})[token] = { reason, fails, ...detail };
-          (state.failedPulls ??= {})[token] = this.now() + (fails > 1 ? 7 : 1) * 24 * 60 * 60_000;
+          const lastManualRetryAt = options.manual && transientReadFailure(reason) ? this.now()
+            : state.failedPullInfo?.[token]?.lastManualRetryAt;
+          (state.failedPullInfo ??= {})[token] = { reason, fails, ...detail,
+            ...(lastManualRetryAt !== undefined ? { lastManualRetryAt } : {}) };
+          const delay = transientReadFailure(reason)
+            ? [5, 30, 120, 360][Math.min(fails - 1, 3)] * 60_000
+            : (fails > 1 ? 7 : 1) * 24 * 60 * 60_000;
+          (state.failedPulls ??= {})[token] = this.now() + delay;
           report.skipped = (report.skipped ?? 0) + 1;
         } else report.errors.push(`Failed to pull ${entry.kind} object`);
       } finally {
@@ -1387,14 +1411,17 @@ export class SyncEngine {
         await this.saveState(state);
       }
       if (state.unfinishedPush && !fullListingCompleted) {
-        let continuationToken: string | undefined;
-        do {
-          const page = await this.store.listObjectsV2({
-            prefix: `devices/${state.deviceId}/`, continuationToken, signal: options.signal,
-          });
-          for (const item of page.objects) listedKeys.add(item.key);
-          continuationToken = page.nextContinuationToken;
-        } while (continuationToken);
+        if (!this.unfinishedListedKeys) {
+          let continuationToken: string | undefined;
+          do {
+            const page = await this.store.listObjectsV2({
+              prefix: `devices/${state.deviceId}/`, continuationToken, signal: options.signal,
+            });
+            for (const item of page.objects) listedKeys.add(item.key);
+            continuationToken = page.nextContinuationToken;
+          } while (continuationToken);
+          this.unfinishedListedKeys = { deviceId: state.deviceId!, keys: new Set(listedKeys) };
+        }
       }
       state.unfinishedPush = true;
       await this.saveState(state);
@@ -1640,6 +1667,7 @@ export class SyncEngine {
     aborted();
     if (!checkpointFailed && state.unfinishedPush) {
       delete state.unfinishedPush;
+      this.unfinishedListedKeys = undefined;
       if (report.errors.length) await this.saveState(state);
     }
     if (!report.errors.length) {

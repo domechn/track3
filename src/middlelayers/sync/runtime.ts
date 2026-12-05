@@ -460,6 +460,7 @@ export class SyncRuntime {
       tracker.activity = reportActivity;
       const currentId = await this.deps.deviceId?.();
       const manual = this.manualDiscovery;
+      this.lastRoundManual = manual;
       this.manualDiscovery = false;
       return this.handle!.engine.syncOnce({
         signal, onProgress: reportActivity, onDiagnostics, categories: this.settings.categories,
@@ -481,6 +482,7 @@ export class SyncRuntime {
   trigger(kind: "refresh" | "focus"): void { this.scheduler?.trigger(kind); }
 
   private manualDiscovery = false;
+  private lastRoundManual = false;
 
   async syncNow(): Promise<void> {
     if (this.stalled) this.startScheduler();
@@ -488,7 +490,13 @@ export class SyncRuntime {
     this.manualDiscovery = true;
     await this.scheduler.syncNow();
     // Disable or stop may have removed the scheduler while the round ran.
-    if (this.manualDiscovery) await this.scheduler?.syncNow();
+    if (this.manualDiscovery) {
+      this.manualDiscovery = false;
+      if (!this.lastRoundManual) {
+        this.manualDiscovery = true;
+        await this.scheduler?.syncNow();
+      }
+    }
     if (!this.scheduler) this.manualDiscovery = false;
   }
 
@@ -499,8 +507,9 @@ export class SyncRuntime {
   async resolveConfigConflict(id: string, choice: "local" | "remote"): Promise<void> {
     if (!this.handle?.engine.resolveConfigConflict) throw new Error("Sync is locked");
     await this.handle.engine.resolveConfigConflict(id, choice);
-    this.scheduler?.trigger("refresh");
+    const manualWasRunning = this.scheduler?.status().phase === "syncing" && this.lastRoundManual;
     await this.syncNow();
+    if (manualWasRunning) await this.syncNow();
   }
 
   async disable(clearSettings = false): Promise<boolean> {

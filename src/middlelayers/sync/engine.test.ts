@@ -109,6 +109,13 @@ async function addRemoteEntries(s3: FakeS3, owner: string, additions: Array<{ ki
 }
 
 describe("SyncEngine", () => {
+  it("resets hourly request counters when its engine session is disposed", async () => {
+    const { engines } = await devices(1);
+    expect((await engines[0].syncOnce()).diagnostics?.roundsLastHour).toBe(1);
+    expect((await engines[0].syncOnce()).diagnostics?.roundsLastHour).toBe(2);
+    engines[0].dispose();
+    expect((await engines[0].syncOnce()).diagnostics?.roundsLastHour).toBe(1);
+  });
   it("uses only the header and N conditional manifest GETs on a no-change round", async () => {
     const { engines } = await devices(3);
     for (const engine of engines) await engine.syncOnce({ manual: true, deviceName: "Device" });
@@ -289,21 +296,142 @@ describe("SyncEngine", () => {
     expect(downloads).toBe(2);
     expect(Object.values(repos[1].state.failedPulls!)).toEqual([laterAt + 7 * 24 * 60 * 60_000]);
   });
-  it("retries a transient pull failure on the next round", async () => {
+  it("parks a transient pull for 5 minutes and retries it once after the deadline", async () => {
     const { s3, repos, engines } = await devices(2);
     repos[0].snapshots.set("one", snapshot("one"));
     await engines[0].syncOnce();
     const get = s3.getObject.bind(s3);
-    let failed = false;
+    let downloads = 0;
+    let failing = true;
+    let now = Date.parse("2026-01-02T00:00:00.101Z");
     s3.getObject = async (path, signal) => {
-      if (!failed && path.includes("/snapshot/")) {
-        failed = true;
-        throw new S3Error("temporary", 503);
+      if (path.includes("/snapshot/")) {
+        downloads++;
+        if (failing) throw new S3Error("temporary", 503);
       }
       return get(path, signal);
     };
-    expect((await engines[1].syncOnce()).errors).toContain("Failed to pull snapshot object");
-    expect((await engines[1].syncOnce()).pulled).toBe(1);
+    const engine = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
+    expect((await engine.syncOnce()).skipped).toBe(1);
+    expect(Object.values(repos[1].state.failedPulls ?? {})).toEqual([now + 5 * 60_000]);
+    expect(Object.values(repos[1].state.failedPullInfo ?? {}).map((info) => info.reason)).toEqual(["read-failed:http"]);
+    expect((await engine.syncOnce()).skipped).toBe(1);
+    expect(downloads).toBe(1);
+    now += 5 * 60_000;
+    expect((await engine.syncOnce()).skipped).toBe(1);
+    expect(downloads).toBe(2);
+    expect(Object.values(repos[1].state.failedPulls ?? {})).toEqual([now + 30 * 60_000]);
+    for (const [delay, nextDelay] of [[30, 120], [120, 360], [360, 360]] as const) {
+      now += delay * 60_000;
+      expect((await engine.syncOnce()).skipped).toBe(1);
+      expect(Object.values(repos[1].state.failedPulls ?? {})).toEqual([now + nextDelay * 60_000]);
+    }
+    failing = false;
+    now += 360 * 60_000;
+    expect((await engine.syncOnce()).pulled).toBe(1);
+    expect(repos[1].state.failedPulls).toEqual({});
+    expect(repos[1].state.failedPullInfo).toEqual({});
+  });
+  it("limits manual retries of a transient object to once per 10 minutes", async () => {
+    const { s3, repos, engines } = await devices(2);
+    repos[0].snapshots.set("one", snapshot("one"));
+    await engines[0].syncOnce();
+    let now = Date.parse("2026-01-02T00:00:00.101Z");
+    let downloads = 0;
+    const get = s3.getObject.bind(s3);
+    s3.getObject = (async (path, signal, etag) => {
+      if (path.includes("/snapshot/")) { downloads++; throw new S3Error("temporary", 503); }
+      return get(path, signal, etag);
+    }) as FakeS3["getObject"];
+    const engine = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
+    await engine.syncOnce();
+    now += 60_000;
+    await engine.syncOnce({ manual: true });
+    expect(downloads).toBe(2);
+    const restarted = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
+    await restarted.syncOnce({ manual: true });
+    expect(downloads).toBe(2);
+    now += 10 * 60_000;
+    await restarted.syncOnce({ manual: true });
+    expect(downloads).toBe(3);
+  });
+  it("downloads zero multipart bytes while a failed part is parked", async () => {
+    const { s3, repos, engines } = await devices(2);
+    const large = snapshot("large");
+    large.assets[0].wallet = "x".repeat(17_000_000);
+    repos[0].snapshots.set("large", large);
+    expect((await engines[0].syncOnce()).errors).toEqual([]);
+    const get = s3.getObject.bind(s3);
+    let now = Date.parse("2026-01-02T00:00:00.101Z");
+    let partBytes = 0;
+    s3.getObject = (async (path, signal, etag) => {
+      if (path.endsWith("/part/1")) throw new S3Error("temporary", 503);
+      const result = await get(path, signal, etag);
+      if (path.includes("/part/") && result && "body" in result) partBytes += result.body.length;
+      return result;
+    }) as FakeS3["getObject"];
+    const engine = new SyncEngine(s3, repos[1], "passphrase", { now: () => now });
+    expect((await engine.syncOnce()).skipped).toBe(1);
+    expect(partBytes).toBeGreaterThan(0);
+    partBytes = 0;
+    now += 4 * 60_000;
+    expect((await engine.syncOnce()).skipped).toBe(1);
+    expect(partBytes).toBe(0);
+    now += 60_000;
+    expect((await engine.syncOnce()).skipped).toBe(1);
+    expect(partBytes).toBeGreaterThan(0);
+  }, 60_000);
+  it("defers local config decisions while a transient remote config read is parked", async () => {
+    const { s3, repos, engines } = await devices(2);
+    repos[0].config.set("10", "remote");
+    repos[1].config.set("10", "local");
+    await engines[0].syncOnce();
+    const owner = repos[0].state.deviceId!;
+    const get = s3.getObject.bind(s3);
+    let downloads = 0;
+    s3.getObject = (async (path, signal, etag) => {
+      if (path.startsWith(`devices/${owner}/config/`)) { downloads++; throw new S3Error("temporary", 503); }
+      return get(path, signal, etag);
+    }) as FakeS3["getObject"];
+    const engine = new SyncEngine(s3, repos[1], "passphrase", { now: () => Date.parse("2026-01-02T00:00:00.101Z") });
+    const first = await engine.syncOnce();
+    const second = await engine.syncOnce();
+    expect(first.configDecisionDeferred).toBe(true);
+    expect(second).toMatchObject({ configDecisionDeferred: true, skipped: 1, pushed: 0 });
+    expect(downloads).toBe(1);
+    expect(repos[1].state.config?.["10"]).toBeUndefined();
+  });
+  it("lists an unfinished own prefix once per engine session", async () => {
+    const { s3, repos, engines } = await devices(1);
+    await engines[0].syncOnce();
+    repos[0].snapshots.set("one", snapshot("one"));
+    const put = s3.putObject.bind(s3);
+    let newObjectWrites = 0;
+    let newPath = "";
+    s3.putObject = async (key, body, conditions, signal) => {
+      if (key.endsWith("/manifest")) throw new S3Error("precondition failed", 412);
+      if (key === newPath) newObjectWrites++;
+      return put(key, body, conditions, signal);
+    };
+    await engines[0].syncOnce();
+    expect(repos[0].state.unfinishedPush).toBe(true);
+    const second = await engines[0].syncOnce();
+    const third = await engines[0].syncOnce();
+    expect(second.diagnostics?.requests.LIST.count).toBe(2);
+    expect(third.diagnostics?.requests.LIST.count).toBe(1);
+    expect(third.errors).toContain("Failed to write sync manifest");
+    repos[0].snapshots.set("two", snapshot("two"));
+    const key = await unlockSyncHeader((await readSyncHeader(s3))!, "passphrase");
+    newPath = `devices/${repos[0].state.deviceId}/${await objectName(key, `snapshot/${repos[0].state.deviceId}/two/1`)}`;
+    const body = new TextEncoder().encode(JSON.stringify(await encryptObject(
+      key, newPath, new TextEncoder().encode(JSON.stringify(snapshot("two", 99))),
+    )));
+    await put(newPath, body);
+    const fourth = await engines[0].syncOnce();
+    expect(fourth.diagnostics?.requests.LIST.count).toBe(1);
+    expect(newObjectWrites).toBe(1);
+    expect(fourth.errors).toContain("Immutable sync object changed");
+    expect((await s3.getObject(newPath))?.body).toEqual(body);
   });
 
   it("reuses a successfully unlocked key until disposal", async () => {
@@ -1131,7 +1259,11 @@ describe("SyncEngine", () => {
       expect(first.pushed).toBe(0);
       expect(repos[1].state.config?.["10"]).toBeUndefined();
       expect(repos[0].config.get("10")).toBe("remote-exchanges");
-      const second = await engines[1].syncOnce();
+      const second = failure === "config"
+        ? await new SyncEngine(s3, repos[1], "passphrase", {
+          now: () => Date.parse("2026-01-02T00:05:00.101Z"),
+        }).syncOnce()
+        : await engines[1].syncOnce();
       expect(second.conflicts).toContain("10");
       expect((await engines[1].configConflicts()).map(({ id }) => id)).toContain("10");
       expect(repos[1].config.get("10")).toBe("local-exchanges");
