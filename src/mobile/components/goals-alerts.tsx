@@ -358,10 +358,8 @@ export default function GoalsAlerts() {
                         {t(rule.enabled ? "goals.enabled" : "finance.paused")}
                       </span>}
                       <label className="flex items-center gap-1 text-xs">
-                        {isIOS() ? <Switch checked={rule.enabled} aria-label={t("goals.enableRule").replace("{kind}", t(`goals.kind.${rule.kind}`))}
+                        <Switch checked={rule.enabled} aria-label={t("goals.enableRule").replace("{kind}", t(`goals.kind.${rule.kind}`))}
                           onCheckedChange={(checked) => void mutate(() => setAlertRuleEnabled(rule.id, checked))} />
-                          : <input type="checkbox" checked={rule.enabled} aria-label={t("goals.enableRule").replace("{kind}", t(`goals.kind.${rule.kind}`))}
-                            onChange={(e) => void mutate(() => setAlertRuleEnabled(rule.id, e.target.checked))} />}
                         {t(isIOS() && !rule.enabled ? "finance.paused" : "goals.enabled")}
                       </label>
                       <Button size="sm" variant="ghost" onClick={() => edit(rule)}>{t("goals.edit")}</Button>

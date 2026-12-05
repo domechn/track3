@@ -7,7 +7,7 @@ test("desktop Settings menu opens focused source and currency sections", async (
   await expect(page).toHaveURL(/#\/settings\/configuration\?section=sources$/);
   await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "About 0.9.23" })).toBeVisible();
   await expect(page.locator(".t3-settings-source-tabs")).toBeVisible();
-  await expect(page.locator(".t3-settings-source-tabs").getByRole("checkbox", { name: /Hide inactive/i })).toBeVisible();
+  await expect(page.locator(".t3-settings-source-tabs").getByRole("switch", { name: /Hide inactive/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: "General", exact: true })).toHaveCount(0);
   await expect(page.evaluate(() =>
     (window as any).__e2eInvoke(["download", "coins", "logos"].join("_"), { coins: [] })))

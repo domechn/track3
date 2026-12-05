@@ -10,6 +10,7 @@ import {
   updateAllCurrencyRates,
 } from "@/middlelayers/configuration";
 import { useToast } from "@/components/ui/use-toast";
+import { Switch } from "@/components/ui/switch";
 import { ToastAction } from "@/components/ui/toast";
 import {
   Analyzer,
@@ -1244,10 +1245,10 @@ const App = ({
             <span className="ml-1 text-muted-foreground">{({ exchanges: exchanges.length, wallets: wallets.length, brokers: stockBrokers.length, custom: others.length })[tab]}</span>
           </button>)}
         {sourceTab !== "custom" && !fidelitySourcesLayout && <label htmlFor="hideInactive" className="t3-hide-inactive-source-control">
-          <input id="hideInactive" type="checkbox" checked={hideInactive}
+          <Switch id="hideInactive" checked={hideInactive}
             aria-labelledby="hideInactiveLabel"
             aria-describedby={hiddenSourceCount > 0 ? "hiddenInactiveSourceCount" : undefined}
-            onChange={(event) => onHideInactiveSelectChange(event.target.checked)} />
+            onCheckedChange={onHideInactiveSelectChange} />
           <span id="hideInactiveLabel">{t("config.hideInactiveSources")}</span>
           {hiddenSourceCount > 0 && <small id="hiddenInactiveSourceCount">{t("config.hiddenSourcesCount").replace("{count}", String(hiddenSourceCount))}</small>}
         </label>}
