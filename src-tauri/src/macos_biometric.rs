@@ -16,16 +16,17 @@
 //!   weaker variant and the settings row says so.
 //!
 //! The two items have different service names, so an item is only ever read by the mode that wrote it.
-//! A build that has the strong mode never reads or writes the login keychain item; it only deletes it.
+//! A build that has the strong mode never reads or writes the login keychain item unless a strong
+//! operation proves this build lacks the entitlement. It otherwise only deletes the login item.
 //!
 //! The framework symbols are declared by hand so that no dependency is added. The one symbol newer
 //! than the oldest macOS the app starts on is looked up at run time instead of being linked.
 
 use crate::sync_biometric::{
-    app_gated_read_result, keychain_result, probe_mode, prompt_result, store_delete_result,
-    supported, BiometricError, BiometricStep, KeychainMode, ERR_SEC_DECODE, ERR_SEC_ITEM_NOT_FOUND,
-    ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM, LA_BIOMETRY_NOT_AVAILABLE,
-    ROOT_KEY_LENGTH,
+    app_gated_read_result, delete_result, keychain_result, probe_mode, prompt_result,
+    store_delete_result, strong_op_fallback, supported, BiometricError, BiometricStep,
+    KeychainMode, ERR_SEC_DECODE, ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_MISSING_ENTITLEMENT,
+    ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM, LA_BIOMETRY_NOT_AVAILABLE, ROOT_KEY_LENGTH,
 };
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::mpsc;
@@ -37,6 +38,7 @@ const SERVICE: &str = "dev.track3.sync.biometric";
 // The app-gated item. `security find-generic-password -s dev.track3.sync.biometric.login` shows it.
 const LOGIN_SERVICE: &str = "dev.track3.sync.biometric.login";
 const ACCOUNT: &str = "sync-root-key";
+const PROBE_ACCOUNT: &str = "entitlement-probe";
 const UTF8: u32 = 0x0800_0100;
 // kSecAccessControlUserPresence: biometrics or the device password, and it survives a fingerprint change.
 const USER_PRESENCE: usize = 1 << 0;
@@ -157,6 +159,10 @@ impl Query {
     /// The item of one mode. `None` for the strong item on a macOS without the data protection keychain
     /// (before 10.15). Without `kSecUseDataProtectionKeychain` the query goes to the login keychain.
     unsafe fn item(mode: KeychainMode) -> Option<Self> {
+        Self::named_item(mode, ACCOUNT)
+    }
+
+    unsafe fn named_item(mode: KeychainMode, account_name: &str) -> Option<Self> {
         let strong = mode == KeychainMode::Strong;
         let data_protection = libc::dlsym(
             libc::RTLD_DEFAULT,
@@ -172,7 +178,7 @@ impl Query {
             ptr::addr_of!(kCFTypeDictionaryValueCallBacks),
         ) as Ref));
         let service = string(if strong { SERVICE } else { LOGIN_SERVICE });
-        let account = string(ACCOUNT);
+        let account = string(account_name);
         if query.0 .0.is_null() || service.0.is_null() || account.0.is_null() {
             return None;
         }
@@ -248,14 +254,13 @@ unsafe fn biometric_status() -> i32 {
     status
 }
 
-/// Asks the data protection keychain about the item without any prompt, to learn whether this build may use it.
+/// A read may report "not found" on an unentitled ad-hoc build, so probe write capability by
+/// deleting a separate, normally absent account. The real key item is never named or read here.
 unsafe fn keychain_probe() -> i32 {
-    let Some(query) = Query::item(KeychainMode::Strong) else {
+    let Some(query) = Query::named_item(KeychainMode::Strong, PROBE_ACCOUNT) else {
         return ERR_SEC_MISSING_ENTITLEMENT;
     };
-    query.set(kSecUseAuthenticationUI, kSecUseAuthenticationUISkip);
-    query.set(kSecMatchLimit, kSecMatchLimitOne);
-    SecItemCopyMatching(query.dictionary(), ptr::null_mut())
+    SecItemDelete(query.dictionary())
 }
 
 /// The strong mode whenever this build may use the data protection keychain, else the app-gated one.
@@ -404,13 +409,19 @@ pub fn sync_key_status() -> i32 {
         // With neither keychain usable the setting stays hidden.
         if supported(status) {
             match mode() {
-                Err(code) => return code,
+                Err(code) => {
+                    eprintln!(
+                        "Biometric keychain status step, code {code} (data protection probe)"
+                    );
+                    return code;
+                }
                 Ok(KeychainMode::AppGated) => {
                     let login = login_keychain_status();
                     if !matches!(
                         login,
                         0 | ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_INTERACTION_NOT_ALLOWED
                     ) {
+                        eprintln!("Biometric keychain status step, code {login} (login keychain)");
                         return login;
                     }
                 }
@@ -421,6 +432,61 @@ pub fn sync_key_status() -> i32 {
     }
 }
 
+/// Replaces the item in one mode. The caller may retry once in app-gated mode on -34018.
+unsafe fn store_in_mode(
+    mode: KeychainMode,
+    key: &[u8; ROOT_KEY_LENGTH],
+) -> Result<(), (BiometricStep, i32)> {
+    // Replace, never update: an older item of this mode would make SecItemAdd fail as a duplicate, an
+    // item of the other mode would be a second copy of the key, and a login keychain item written by
+    // an earlier build is tied to that build's signature.
+    let active = delete(mode);
+    if strong_op_fallback(mode, active).is_some() {
+        // The login item is the next attempt's active item; delete it there, once.
+        return Err((BiometricStep::Delete, active));
+    }
+    let other = delete(if mode == KeychainMode::Strong {
+        KeychainMode::AppGated
+    } else {
+        KeychainMode::Strong
+    });
+    if other != 0 {
+        eprintln!("Biometric keychain delete step, code {other} (other mode)");
+    }
+    store_delete_result(active, other).map_err(|code| (BiometricStep::Delete, code))?;
+    let Some(query) = Query::item(mode) else {
+        return Err((BiometricStep::Store, ERR_SEC_MISSING_ENTITLEMENT));
+    };
+    let data = Owned(CFDataCreate(ptr::null(), key.as_ptr(), key.len() as isize));
+    if data.0.is_null() {
+        return Err((BiometricStep::Store, ERR_SEC_PARAM));
+    }
+    // The access control exists only in the data protection keychain. The login keychain item gets the
+    // default access list: this build's own code signature.
+    let access = Owned(match mode {
+        KeychainMode::Strong => SecAccessControlCreateWithFlags(
+            ptr::null(),
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            USER_PRESENCE,
+            ptr::null_mut(),
+        ),
+        KeychainMode::AppGated => ptr::null(),
+    });
+    if mode == KeychainMode::Strong {
+        if access.0.is_null() {
+            return Err((BiometricStep::Store, ERR_SEC_PARAM));
+        }
+        query.set(kSecAttrAccessControl, access.0);
+    }
+    query.set(kSecValueData, data.0);
+    let status = SecItemAdd(query.dictionary(), ptr::null_mut());
+    if status == 0 {
+        Ok(())
+    } else {
+        Err((BiometricStep::Store, status))
+    }
+}
+
 pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> Result<(), BiometricError> {
     unsafe {
         let mode = mode().map_err(|code| {
@@ -428,56 +494,14 @@ pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> Result<(), BiometricError>
                 .unwrap_err()
                 .at(BiometricStep::Store, code)
         })?;
-        // Replace, never update: an older item of this mode would make SecItemAdd fail as a duplicate, an
-        // item of the other mode would be a second copy of the key, and a login keychain item written by
-        // an earlier build is tied to that build's signature.
-        let active = delete(mode);
-        let other = delete(if mode == KeychainMode::Strong {
-            KeychainMode::AppGated
-        } else {
-            KeychainMode::Strong
-        });
-        if other != 0 {
-            eprintln!("Biometric keychain delete step, code {other} (other mode)");
-        }
-        store_delete_result(active, other).map_err(|code| {
-            keychain_result(code)
-                .unwrap_err()
-                .at(BiometricStep::Delete, code)
-        })?;
-        let Some(query) = Query::item(mode) else {
-            return Err(
-                BiometricError::NotAvailable.at(BiometricStep::Store, ERR_SEC_MISSING_ENTITLEMENT)
-            );
-        };
-        let data = Owned(CFDataCreate(ptr::null(), key.as_ptr(), key.len() as isize));
-        if data.0.is_null() {
-            return Err(
-                BiometricError::Failed(ERR_SEC_PARAM).at(BiometricStep::Store, ERR_SEC_PARAM)
-            );
-        }
-        // The access control exists only in the data protection keychain. The login keychain item gets the
-        // default access list: this build's own code signature.
-        let access = Owned(match mode {
-            KeychainMode::Strong => SecAccessControlCreateWithFlags(
-                ptr::null(),
-                kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                USER_PRESENCE,
-                ptr::null_mut(),
-            ),
-            KeychainMode::AppGated => ptr::null(),
-        });
-        if mode == KeychainMode::Strong {
-            if access.0.is_null() {
-                return Err(
-                    BiometricError::Failed(ERR_SEC_PARAM).at(BiometricStep::Store, ERR_SEC_PARAM)
-                );
+        let result = store_in_mode(mode, key);
+        let result = match result {
+            Err((_, code)) if strong_op_fallback(mode, code).is_some() => {
+                store_in_mode(KeychainMode::AppGated, key)
             }
-            query.set(kSecAttrAccessControl, access.0);
-        }
-        query.set(kSecValueData, data.0);
-        let status = SecItemAdd(query.dictionary(), ptr::null_mut());
-        keychain_result(status).map_err(|error| error.at(BiometricStep::Store, status))
+            other => other,
+        };
+        result.map_err(|(step, code)| keychain_result(code).unwrap_err().at(step, code))
     }
 }
 
@@ -535,6 +559,9 @@ pub fn sync_key_load(
             KeychainMode::AppGated => load_app_gated(reason, output),
             KeychainMode::Strong => {
                 let status = load_strong(reason, output);
+                if strong_op_fallback(KeychainMode::Strong, status).is_some() {
+                    return load_app_gated(reason, output);
+                }
                 if status == ERR_SEC_ITEM_NOT_FOUND {
                     // An item left by an ad-hoc build is not read by this build. The switch goes off
                     // with "no longer on this device", so the weaker copy must not stay behind.
@@ -549,12 +576,19 @@ pub fn sync_key_load(
 /// Removes the items of both modes, whichever one this build uses.
 pub fn sync_key_delete() -> i32 {
     unsafe {
-        let strong = delete(KeychainMode::Strong);
-        let login = delete(KeychainMode::AppGated);
-        if strong != 0 && strong != ERR_SEC_MISSING_ENTITLEMENT {
-            strong
-        } else {
-            login
+        let mode = match mode() {
+            Ok(mode) => mode,
+            Err(code) => return code,
+        };
+        let active = delete(mode);
+        if strong_op_fallback(mode, active).is_some() {
+            return delete_result(delete(KeychainMode::AppGated), active);
         }
+        let inactive = delete(if mode == KeychainMode::Strong {
+            KeychainMode::AppGated
+        } else {
+            KeychainMode::Strong
+        });
+        delete_result(active, inactive)
     }
 }
