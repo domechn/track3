@@ -23,7 +23,7 @@
 //! than the oldest macOS the app starts on is looked up at run time instead of being linked.
 
 use crate::sync_biometric::{
-    app_gated_read_result, delete_result, keychain_result, probe_mode, prompt_result,
+    app_gated_read_result, cleanup_delete_result, keychain_result, probe_mode, prompt_result,
     store_delete_result, strong_op_fallback, supported, BiometricError, BiometricStep,
     KeychainMode, ERR_SEC_DECODE, ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_MISSING_ENTITLEMENT,
     ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM, LA_BIOMETRY_NOT_AVAILABLE, ROOT_KEY_LENGTH,
@@ -576,19 +576,9 @@ pub fn sync_key_load(
 /// Removes the items of both modes, whichever one this build uses.
 pub fn sync_key_delete() -> i32 {
     unsafe {
-        let mode = match mode() {
-            Ok(mode) => mode,
-            Err(code) => return code,
-        };
-        let active = delete(mode);
-        if strong_op_fallback(mode, active).is_some() {
-            return delete_result(delete(KeychainMode::AppGated), active);
-        }
-        let inactive = delete(if mode == KeychainMode::Strong {
-            KeychainMode::AppGated
-        } else {
-            KeychainMode::Strong
-        });
-        delete_result(active, inactive)
+        let probe = mode();
+        let strong = delete(KeychainMode::Strong);
+        let app_gated = delete(KeychainMode::AppGated);
+        cleanup_delete_result(probe, strong, app_gated)
     }
 }

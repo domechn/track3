@@ -226,6 +226,24 @@ pub fn delete_result(active: i32, _inactive: i32) -> i32 {
     active
 }
 
+/// Cleanup attempts both items before this decides which status to report.
+pub fn cleanup_delete_result(probe: Result<KeychainMode, i32>, strong: i32, app_gated: i32) -> i32 {
+    let mode = match probe {
+        Ok(mode) => mode,
+        Err(code) => return code,
+    };
+    let active = match mode {
+        KeychainMode::Strong if strong_op_fallback(mode, strong).is_some() => app_gated,
+        KeychainMode::Strong => strong,
+        KeychainMode::AppGated => app_gated,
+    };
+    let active = match active {
+        ERR_SEC_MISSING_ENTITLEMENT | ERR_SEC_ITEM_NOT_FOUND => 0,
+        code => code,
+    };
+    delete_result(active, 0)
+}
+
 /// Overwrites the bytes with volatile writes so the compiler keeps the wipe.
 pub fn wipe(bytes: &mut [u8]) {
     for byte in bytes.iter_mut() {
@@ -438,6 +456,88 @@ mod tests {
             assert_eq!(delete_result(0, code), 0);
             assert_eq!(delete_result(code, 0), code);
         }
+    }
+
+    #[test]
+    fn cleanup_returns_the_probe_error_after_both_deletes_succeed() {
+        for code in [-25308, ERR_SEC_PARAM, ERR_SEC_NOT_AVAILABLE] {
+            assert_eq!(cleanup_delete_result(Err(code), 0, 0), code);
+        }
+    }
+
+    #[test]
+    fn cleanup_keeps_the_probe_error_when_both_deletes_fail() {
+        assert_eq!(
+            cleanup_delete_result(Err(-25308), ERR_SEC_PARAM, ERR_SEC_NOT_AVAILABLE),
+            -25308
+        );
+    }
+
+    #[test]
+    fn cleanup_ignores_a_failed_inactive_delete() {
+        assert_eq!(
+            cleanup_delete_result(Ok(KeychainMode::Strong), 0, ERR_SEC_PARAM),
+            0
+        );
+        assert_eq!(
+            cleanup_delete_result(Ok(KeychainMode::AppGated), ERR_SEC_PARAM, 0),
+            0
+        );
+    }
+
+    #[test]
+    fn cleanup_reports_the_active_delete_failure() {
+        assert_eq!(
+            cleanup_delete_result(Ok(KeychainMode::Strong), ERR_SEC_PARAM, 0),
+            ERR_SEC_PARAM
+        );
+        assert_eq!(
+            cleanup_delete_result(Ok(KeychainMode::AppGated), 0, ERR_SEC_NOT_AVAILABLE),
+            ERR_SEC_NOT_AVAILABLE
+        );
+    }
+
+    #[test]
+    fn cleanup_ignores_missing_entitlement_and_missing_items_for_both_modes() {
+        for mode in [KeychainMode::Strong, KeychainMode::AppGated] {
+            for strong in [0, ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_ITEM_NOT_FOUND] {
+                for app_gated in [0, ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_ITEM_NOT_FOUND] {
+                    assert_eq!(cleanup_delete_result(Ok(mode), strong, app_gated), 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cleanup_reports_the_active_mode_when_both_deletes_fail() {
+        assert_eq!(
+            cleanup_delete_result(
+                Ok(KeychainMode::Strong),
+                ERR_SEC_PARAM,
+                ERR_SEC_NOT_AVAILABLE
+            ),
+            ERR_SEC_PARAM
+        );
+        assert_eq!(
+            cleanup_delete_result(
+                Ok(KeychainMode::AppGated),
+                ERR_SEC_PARAM,
+                ERR_SEC_NOT_AVAILABLE
+            ),
+            ERR_SEC_NOT_AVAILABLE
+        );
+    }
+
+    #[test]
+    fn cleanup_uses_the_single_app_gated_fallback_after_an_entitlement_failure() {
+        assert_eq!(
+            cleanup_delete_result(
+                Ok(KeychainMode::Strong),
+                ERR_SEC_MISSING_ENTITLEMENT,
+                ERR_SEC_PARAM
+            ),
+            ERR_SEC_PARAM
+        );
     }
 
     #[test]
