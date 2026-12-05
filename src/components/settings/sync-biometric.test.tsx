@@ -141,6 +141,14 @@ describe("SyncBiometricSetting", () => {
     expect(screen.getByRole("status")).toHaveTextContent("面容 ID / 触控 ID 解锁不可用（保存步骤，代码 -25291）。");
     set({ phase: "failed", reason: "cancelled", enabled: true, step: "prompt", code: -2 });
     expect(screen.getByRole("status")).toHaveTextContent("（验证步骤，代码 -2）");
+    runtime.current.mode = "app-gated";
+    set({ phase: "failed", reason: "unavailable", enabled: false, step: "store", code: -34018 });
+    view.rerender(<SyncBiometricSetting t={t} />);
+    expect(view.container.querySelector(".sync-biometric")).toHaveAttribute("data-keychain", "app-gated");
+    expect(screen.getByText(/On this Mac the key is stored in the login keychain/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Touch ID / Face ID unlock is not available (store step, code -34018).");
+    fireEvent.click(screen.getByRole("switch"));
+    expect(runtime.enableBiometricUnlock).toHaveBeenCalledTimes(2);
   });
 });
 

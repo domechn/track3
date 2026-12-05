@@ -196,13 +196,20 @@ pub fn supported(status: i32) -> bool {
     )
 }
 
-/// A denied data-protection probe selects the login keychain. Other probe errors must not guess a mode.
+/// A denied data-protection delete probe selects the login keychain. A locked keychain (-25308)
+/// cannot prove write access, so it does not select strong mode.
 pub fn probe_mode(status: i32) -> Result<KeychainMode, i32> {
     match status {
         ERR_SEC_MISSING_ENTITLEMENT => Ok(KeychainMode::AppGated),
-        0 | ERR_SEC_ITEM_NOT_FOUND | -25308 => Ok(KeychainMode::Strong),
+        0 | ERR_SEC_ITEM_NOT_FOUND => Ok(KeychainMode::Strong),
         other => Err(other),
     }
+}
+
+/// Retry only an entitlement failure in strong mode, never a failure of the app-gated attempt.
+pub fn strong_op_fallback(mode: KeychainMode, status: i32) -> Option<KeychainMode> {
+    (mode == KeychainMode::Strong && status == ERR_SEC_MISSING_ENTITLEMENT)
+        .then_some(KeychainMode::AppGated)
 }
 
 /// Store requires replacing its own item. A failed cleanup of the other mode cannot prevent that.
@@ -212,6 +219,11 @@ pub fn store_delete_result(active: i32, _other: i32) -> Result<(), i32> {
     } else {
         Err(active)
     }
+}
+
+/// Switching off reports only a failure to delete the active item.
+pub fn delete_result(active: i32, _inactive: i32) -> i32 {
+    active
 }
 
 /// Overwrites the bytes with volatile writes so the compiler keeps the wipe.
@@ -387,16 +399,44 @@ mod tests {
     }
 
     #[test]
-    fn only_missing_entitlement_selects_the_login_keychain() {
-        assert_eq!(
-            probe_mode(ERR_SEC_MISSING_ENTITLEMENT),
-            Ok(KeychainMode::AppGated)
-        );
-        for status in [0, ERR_SEC_ITEM_NOT_FOUND, -25308] {
-            assert_eq!(probe_mode(status), Ok(KeychainMode::Strong));
+    fn a_write_probe_selects_only_a_proven_keychain_mode() {
+        for (status, expected) in [
+            (ERR_SEC_MISSING_ENTITLEMENT, Ok(KeychainMode::AppGated)),
+            (ERR_SEC_ITEM_NOT_FOUND, Ok(KeychainMode::Strong)),
+            (0, Ok(KeychainMode::Strong)),
+            (ERR_SEC_PARAM, Err(ERR_SEC_PARAM)),
+            (ERR_SEC_NOT_AVAILABLE, Err(ERR_SEC_NOT_AVAILABLE)),
+            (-25308, Err(-25308)),
+        ] {
+            assert_eq!(probe_mode(status), expected, "probe status {status}");
         }
-        for status in [ERR_SEC_PARAM, ERR_SEC_NOT_AVAILABLE] {
-            assert_eq!(probe_mode(status), Err(status));
+    }
+
+    #[test]
+    fn a_missing_strong_entitlement_retries_in_app_gated_mode_once() {
+        assert_eq!(
+            strong_op_fallback(KeychainMode::Strong, ERR_SEC_MISSING_ENTITLEMENT),
+            Some(KeychainMode::AppGated)
+        );
+        assert_eq!(
+            strong_op_fallback(KeychainMode::AppGated, ERR_SEC_MISSING_ENTITLEMENT),
+            None
+        );
+        assert_eq!(
+            strong_op_fallback(KeychainMode::Strong, ERR_SEC_PARAM),
+            None
+        );
+    }
+
+    #[test]
+    fn deleting_the_inactive_mode_cannot_block_switch_off() {
+        for code in [
+            ERR_SEC_MISSING_ENTITLEMENT,
+            ERR_SEC_PARAM,
+            ERR_SEC_NOT_AVAILABLE,
+        ] {
+            assert_eq!(delete_result(0, code), 0);
+            assert_eq!(delete_result(code, 0), code);
         }
     }
 
