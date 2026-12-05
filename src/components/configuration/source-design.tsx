@@ -9,6 +9,7 @@ import type { OtherAttachment } from "@/middlelayers/datafetch/types";
 import type { PortfolioSourceStatus } from "@/middlelayers/portfolio-baseline";
 import { readStoredStatuses } from "@/middlelayers/ui-state/source-status-store";
 import { useTranslation } from "@/i18n";
+import { Switch } from "@/components/ui/switch";
 import { sourceStatusesChangedEvent } from "@/components/source-status-event";
 import { LicenseCenter, type ProUsage } from "@/middlelayers/license";
 import { SourceLogo } from "./source-logo";
@@ -215,10 +216,10 @@ export function SourceDesign({
           {names[item]} <span>{counts[item]}</span>
         </button>)}
       {tab !== "custom" && showFilter && <label htmlFor="hideInactive" className="t3-hide-inactive-source-control">
-        <input id="hideInactive" type="checkbox" checked={hideInactive}
+        <Switch id="hideInactive" checked={hideInactive}
           aria-labelledby="hideInactiveLabel"
           aria-describedby={hiddenSourceCount > 0 ? "hiddenInactiveSourceCount" : undefined}
-          onChange={(event) => onHideInactiveChange(event.target.checked)} />
+          onCheckedChange={onHideInactiveChange} />
         <span id="hideInactiveLabel">{t("config.hideInactiveSources")}</span>
         {hiddenSourceCount > 0 && <small id="hiddenInactiveSourceCount">{t("config.hiddenSourcesCount").replace("{count}", String(hiddenSourceCount))}</small>}
       </label>}

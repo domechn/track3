@@ -304,7 +304,7 @@ it("asks before deleting a rule", async () => {
   vi.mocked(listAlertRules).mockResolvedValue([savedRule]);
   const user = userEvent.setup();
   render(<GoalsAlerts />);
-  await screen.findByRole("checkbox", { name: "Enable Portfolio value goal" });
+  await screen.findByRole("switch", { name: "Enable Portfolio value goal" });
   await user.click(screen.getByRole("button", { name: "Delete" }));
   const dialog = await screen.findByRole("alertdialog");
   expect(dialog).toBeInTheDocument();
@@ -325,7 +325,7 @@ it("toggles a rule off and back on", async () => {
   });
   const user = userEvent.setup();
   render(<GoalsAlerts />);
-  const toggle = await screen.findByRole("checkbox", { name: "Enable Portfolio value goal" });
+  const toggle = await screen.findByRole("switch", { name: "Enable Portfolio value goal" });
   expect(toggle).toBeChecked();
   await user.click(toggle);
   await waitFor(() => expect(toggle).not.toBeChecked());

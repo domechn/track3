@@ -16,6 +16,7 @@ import type { CurrencyRateDetail } from "@/middlelayers/types";
 import { alertRuleFromDraft, alertDraftFromRule, needsAsset, needsWindow, type AlertDraft } from "@/middlelayers/ui-state/alert-draft";
 import { useDataChangedVersion } from "@/contexts/data-changed";
 import { Button } from "./ui/button";
+import { Switch } from "./ui/switch";
 import AISetupCard from "./common/ai-setup-card";
 import { FinanceChartSkeleton, GoalChart } from "./finance-charts";
 import { alertSentence, goalEtaDays } from "./finance-visuals";
@@ -358,8 +359,8 @@ export default function GoalsAlerts({ currency, isProUser }: { currency?: Curren
                         {t(rule.enabled ? "goals.enabled" : "finance.paused")}
                       </span>
                       <label className="flex items-center gap-1 text-xs">
-                        <input type="checkbox" checked={rule.enabled} aria-label={t("goals.enableRule").replace("{kind}", t(`goals.kind.${rule.kind}`))}
-                          onChange={(e) => void mutate(() => setAlertRuleEnabled(rule.id, e.target.checked))} />
+                        <Switch checked={rule.enabled} aria-label={t("goals.enableRule").replace("{kind}", t(`goals.kind.${rule.kind}`))}
+                          onCheckedChange={(checked) => void mutate(() => setAlertRuleEnabled(rule.id, checked))} />
                         {t("goals.enabled")}
                       </label>
                       <Button size="sm" variant="outline" onClick={(event) => edit(rule, event.currentTarget)}>{t("goals.edit")}</Button>

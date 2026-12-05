@@ -30,6 +30,12 @@ it("explains when every source on the tab is filtered out", async () => {
     onSaveExchange={async () => true} onSaveWallet={async () => true}
     onSaveBroker={async () => true} onSaveCustom={() => true} />);
   await screen.findByText("All sources in this tab are hidden");
+  const filter = screen.getByRole("switch", { name: "Hide inactive exchanges, brokers, and wallets" });
+  expect(filter).toHaveAttribute("id", "hideInactive");
+  expect(filter).toHaveAccessibleDescription("Hidden: 1");
+  expect(screen.getByText("Hidden: 1")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Hide inactive exchanges, brokers, and wallets"));
+  expect(noop).toHaveBeenCalledWith(false);
   expect(screen.getByTestId("source-table")).not.toHaveTextContent("No exchanges yet");
 });
 

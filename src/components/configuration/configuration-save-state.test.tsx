@@ -67,7 +67,7 @@ beforeEach(() => {
 describe("desktop sources auto-save", () => {
   it("does not show a hidden count when the current tab has no inactive sources", async () => {
     await renderSources();
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hide inactive exchanges/i }));
+    fireEvent.click(screen.getByRole("switch", { name: /Hide inactive exchanges/i }));
     expect(screen.queryByText(/Hidden:/)).not.toBeInTheDocument();
     expect(screen.getByTestId("source-table")).toHaveTextContent("Main");
   });
@@ -87,7 +87,7 @@ describe("desktop sources auto-save", () => {
         <Configuration initialPreferCurrency="USD" />
       </MemoryRouter>);
       await within(document.querySelector(".t3-fidelity-source-tabs") as HTMLElement)
-        .findByRole("checkbox", { name: /Hide inactive exchanges/i });
+        .findByRole("switch", { name: /Hide inactive exchanges/i });
       expect(document.querySelectorAll("#hideInactive")).toHaveLength(1);
       view.unmount();
     } finally {
@@ -110,12 +110,12 @@ describe("desktop sources auto-save", () => {
     </MemoryRouter>);
     expect(document.querySelectorAll("#hideInactive")).toHaveLength(1);
     const toolbar = within(document.querySelector(".t3-settings-source-tabs") as HTMLElement);
-    const control = await toolbar.findByRole("checkbox", { name: /Hide inactive exchanges/i });
+    const control = await toolbar.findByRole("switch", { name: /Hide inactive exchanges/i });
     expect(toolbar.queryByText("Hidden: 1")).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("source-table")).toHaveTextContent("Dormant exchange"));
     fireEvent.click(control);
     expect(toolbar.getByText("Hidden: 1")).toBeInTheDocument();
-    const checked = toolbar.getByRole("checkbox", { name: "Hide inactive exchanges, brokers, and wallets" });
+    const checked = toolbar.getByRole("switch", { name: "Hide inactive exchanges, brokers, and wallets" });
     expect(checked).toBeChecked();
     expect(checked).toHaveAccessibleDescription("Hidden: 1");
     expect(screen.getByTestId("source-table")).not.toHaveTextContent("Dormant exchange");
@@ -133,11 +133,11 @@ describe("desktop sources auto-save", () => {
     view.unmount();
     await renderSources();
     expect(within(document.querySelector(".t3-settings-source-tabs") as HTMLElement)
-      .getByRole("checkbox", { name: /Hide inactive exchanges/i })).toBeChecked();
+      .getByRole("switch", { name: /Hide inactive exchanges/i })).toBeChecked();
     fireEvent.click(within(document.querySelector(".t3-settings-source-tabs") as HTMLElement)
       .getByRole("button", { name: /^Custom assets 0$/ }));
     expect(within(document.querySelector(".t3-settings-source-tabs") as HTMLElement)
-      .queryByRole("checkbox", { name: /Hide inactive exchanges/i })).not.toBeInTheDocument();
+      .queryByRole("switch", { name: /Hide inactive exchanges/i })).not.toBeInTheDocument();
   });
   it("saves the merged configuration once for one edit", async () => {
     await renderSources();

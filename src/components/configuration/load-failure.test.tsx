@@ -38,7 +38,7 @@ const stored = configurationFromForm({
   stockBrokers: [], wallets: [], others: [],
 });
 
-const hideSwitches = () => screen.queryAllByRole("checkbox", { name: "Hide inactive exchanges, brokers, and wallets" });
+const hideSwitches = () => screen.queryAllByRole("switch", { name: "Hide inactive exchanges, brokers, and wallets" });
 const renderPage = () => render(<MemoryRouter initialEntries={["/settings/configuration?section=sources"]}>
   <DesktopConfiguration initialPreferCurrency="USD" />
 </MemoryRouter>);
