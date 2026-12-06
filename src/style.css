@@ -19,16 +19,12 @@ body:has(.sync-settings-page) .desktop-toast-viewport {
 }
 
 body:has(.desktop-toast-viewport) .sync-settings-page {
-  margin-right: min(380px, 38vw);
   padding-bottom: 8rem;
 }
 
 @media (max-width: 900px) {
   body:has(.sync-settings-page) .desktop-toast-viewport {
     max-width: min(100vw, 380px, 35vw);
-  }
-  body:has(.desktop-toast-viewport) .sync-settings-page {
-    margin-right: min(380px, 35vw);
   }
   body:has(.desktop-toast-viewport) .sync-settings-page .sm\:grid-cols-2 {
     grid-template-columns: minmax(0, 1fr);
@@ -1813,7 +1809,7 @@ button.analyze-source-list-name { height: 44px; line-height: 44px; }
 .t3-b-sync-category-description svg { flex: none; width: 12px; height: 12px; }
 .t3-settings-page-head h3 { color: hsl(var(--foreground)); font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; }
 .t3-settings-page-head p { margin-top: 4px; color: hsl(var(--muted-foreground)); font-size: 13px; }
-body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-state="open"])) .sync-settings-page { margin-right: 0; padding-bottom: 0; }
+body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-state="open"])) .sync-settings-page { padding-bottom: 0; }
 .t3-settings-content label[for="light"] > div { background: rgb(245 246 248); }
 .t3-settings-content label[for="light"] > div > div { background: rgb(234 237 241); }
 .t3-settings-content label[for="light"] > div > div > div { background: hsl(var(--foreground)); }

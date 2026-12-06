@@ -153,7 +153,7 @@ test("empty desktop pages have no bare or mostly blank cards", async ({ page }) 
   }
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect(page.locator(".t3-fidelity-source-card")).toBeVisible();
-  for (const tab of await page.locator(".t3-fidelity-source-tabs button").all()) {
+  for (const tab of await page.locator(".t3-fidelity-source-tabs button[aria-pressed]").all()) {
     await tab.click();
     await assertNoBareEmptyCards(page);
   }

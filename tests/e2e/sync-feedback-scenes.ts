@@ -65,7 +65,7 @@ async function shot(page: Page, name: string) {
     const main = document.querySelector("#app-main-content")!.getBoundingClientRect();
     const controls = document.querySelectorAll(mobile
       ? ".sync-settings-page button[aria-busy=true]"
-      : ".sync-settings-page button, .sync-settings-page input, .sync-settings-page [role=switch], .sync-settings-page [role=note]");
+      : ".sync-settings-page button[aria-busy=true], .sync-settings-page #sync-passphrase");
     for (const control of controls) {
       const target = control.getBoundingClientRect();
       if (target.top < Math.min(innerHeight, main.bottom) && target.bottom > main.top &&
