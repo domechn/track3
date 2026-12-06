@@ -26,6 +26,7 @@ import { CoinLotsTable, CoinSourcesTable, useStickyCoinChart, type CoinLotRow } 
 import { ArchiveIcon, BackpackIcon, ClockIcon } from "@radix-ui/react-icons";
 import EmptyState from "./empty-state";
 import SplitTransactionDialog from "./split-transaction-dialog";
+import { TinyTransactionsReview } from "./tiny-transactions-review";
 
 type Props = {
   symbol: string;
@@ -328,6 +329,7 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
         const count = key === "all" ? transactions.length : transactions.filter((row) => row.txnType === key).length;
         return <button type="button" key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => setFilter(key)}>{t(`coin.fidelity.${key}`)} {count}</button>;
       })}</div></div>
+      <TinyTransactionsReview symbol={symbol} assetType={assetType} sourceName={sourceName} />
       <div ref={transactionScrollArea} className="coin-fidelity-transaction-scroll" role="region" tabIndex={0} aria-label={t("coin.fidelity.transactions")} aria-busy={transactionsLoading} style={rows.length > paging.pageSize ? { height: Math.min(640, 24.5 + paging.pageSize * 52) } : undefined}>
         {!transactionsLoading && rows.length === 0 ? <EmptyState icon={ClockIcon} title={t("coin.transactions.empty.title")} hint={t("coin.transactions.empty.hint")} />
           : <table><thead><tr><th>{t("coin.fidelity.date")}</th><th>{t("coin.fidelity.type")}</th><th>{t("coin.fidelity.quantity")}</th><th>{t("coin.fidelity.price")}</th><th>{t("coin.fidelity.value")}</th><th>{t("coin.fidelity.source")}</th><th>{t("coin.fidelity.note")}</th><th /></tr></thead>

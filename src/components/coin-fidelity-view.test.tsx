@@ -5,6 +5,11 @@ import { expect, it, vi } from "vitest";
 import type { Transaction } from "@/middlelayers/types";
 import { applyTransactionSplit } from "@/middlelayers/charts";
 import CoinFidelityView from "./coin-fidelity-view";
+import { findNoiseTransactions } from "@/middlelayers/noise-transactions";
+
+vi.mock("@/middlelayers/noise-transactions", () => ({
+  findNoiseTransactions: vi.fn(),
+}));
 
 vi.mock("@/middlelayers/charts", () => ({
   queryCoinsAmountChange: () => Promise.resolve({ timestamps: [], values: [], amounts: [] }),
@@ -102,4 +107,22 @@ it("turns to the page of a highlighted transaction", async () => {
   const card = within(document.querySelector(".coin-fidelity-transactions") as HTMLElement);
   expect(await card.findByText("Showing 51-51 of 51")).toBeInTheDocument();
   expect(document.querySelectorAll(".coin-fidelity-transactions tr[data-highlight]")).toHaveLength(1);
+});
+
+it("opens a read-only review of tiny stored transactions", async () => {
+  vi.mocked(findNoiseTransactions).mockResolvedValue([{
+    symbol: "BTC", assetType: "crypto", wallet: "binance", count: 1, totalAmount: 1e-13,
+    totalValueUSD: 6e-9, rows: [{
+      id: 99, uuid: "snapshot", assetID: 1, assetType: "crypto", symbol: "BTC", wallet: "binance",
+      amount: 1e-13, price: 60_000, txnType: "sell", txnCreatedAt: "2026-12-04T00:00:00.000Z",
+      createdAt: "2026-12-04T00:00:00.000Z", updatedAt: "2026-12-04T00:00:00.000Z",
+    }],
+  }]);
+  render(view(transactions));
+  await userEvent.setup().click(screen.getByTestId("coin-tiny-transactions-review"));
+  const dialog = await screen.findByTestId("coin-tiny-transactions-dialog");
+  await waitFor(() => expect(dialog).toHaveAttribute("data-state", "ready"));
+  expect(within(dialog).getByText("1 tiny transaction found")).toBeInTheDocument();
+  expect(within(dialog).getByText(/0\.0000000000001 BTC/)).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
 });

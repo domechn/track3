@@ -46,6 +46,11 @@ const mocks = vi.hoisted(() => ({
   appCacheDir: vi.fn(),
   listWalletAliases: vi.fn(),
   toast: vi.fn(),
+  findNoiseTransactions: vi.fn(),
+}));
+
+vi.mock("@/middlelayers/noise-transactions", () => ({
+  findNoiseTransactions: mocks.findNoiseTransactions,
 }));
 
 vi.mock("@/middlelayers/charts", () => ({
@@ -326,6 +331,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  mocks.findNoiseTransactions.mockReset();
   mocks.listAllowedSymbols.mockReset();
   mocks.queryTransactionsBySymbolAndDateRange.mockReset();
   mocks.calculateTotalProfit.mockReset();
@@ -372,6 +378,28 @@ beforeEach(() => {
   mocks.getImageApiPath.mockResolvedValue("");
   mocks.appCacheDir.mockResolvedValue("/tmp/track3-cache");
   mocks.listWalletAliases.mockResolvedValue({});
+});
+
+it("opens a read-only tiny transaction review on the phone", async () => {
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query.includes("pointer: coarse"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+  mocks.findNoiseTransactions.mockResolvedValue([{
+    symbol: "BTC", assetType: "crypto", wallet: "wallet-1", count: 1, totalAmount: 1e-13,
+    totalValueUSD: 6e-9, rows: [{
+      id: 99, uuid: "snapshot", assetID: 1, assetType: "crypto", symbol: "BTC", wallet: "wallet-1",
+      amount: 1e-13, price: 60_000, txnType: "sell", txnCreatedAt: "2026-12-04T00:00:00.000Z",
+      createdAt: "2026-12-04T00:00:00.000Z", updatedAt: "2026-12-04T00:00:00.000Z",
+    }],
+  }]);
+  renderCoinAnalysis();
+  const button = await screen.findByTestId("coin-tiny-transactions-review");
+  fireEvent.click(button);
+  const dialog = await screen.findByTestId("coin-tiny-transactions-dialog");
+  await waitFor(() => expect(dialog).toHaveAttribute("data-state", "ready"));
+  expect(within(dialog).getByText("1 tiny transaction found")).toBeInTheDocument();
+  expect(within(dialog).getByText(/0\.0000000000001 BTC/)).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
 });
 
 afterEach(() => {

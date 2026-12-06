@@ -39,6 +39,7 @@ import {
   getAssetIdentity,
   getAssetType,
 } from "./datafetch/utils/coins";
+import { amountsMatchForRefresh } from "./refresh-amount-tolerance";
 import { fetchStockPrices } from "./datafetch/utils/price";
 import { COIN_PRICE_ISSUES, normalizedCoinSymbol, supportedCoinSymbol, type CoinPriceResult } from "./datafetch/coins/price";
 import { isBrokerCashSymbol } from "./entities/currency";
@@ -597,7 +598,7 @@ export function generateTransactions(
       const wallet = normalizeWalletToMD5(a.wallet);
       const l = beforeAssetMap.get(getRefreshCoinIdentity(a));
       if (!l) {
-        if (a.amount !== 0) {
+        if (!amountsMatchForRefresh(0, a.amount, a.price)) {
           return makeDraft(
             getAssetType(a),
             wallet,
@@ -609,7 +610,7 @@ export function generateTransactions(
         }
         return undefined;
       }
-      if (a.amount === l.amount) {
+      if (amountsMatchForRefresh(l.amount, a.amount, a.price)) {
         return undefined;
       }
       if (a.amount === 0 && l.amount > 0) {
@@ -636,7 +637,7 @@ export function generateTransactions(
         !blacklisted.has(lastAsset.symbol.toUpperCase()),
     )
     .map((la) => {
-      if (la.amount === 0) {
+      if (amountsMatchForRefresh(la.amount, 0, la.price)) {
         return undefined;
       }
       return makeVanishedDraft(la);

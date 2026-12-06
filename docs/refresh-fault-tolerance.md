@@ -15,3 +15,16 @@ Manual entries can be attached to an exchange or chain wallet and therefore shar
 Partial sources count as data present for portfolio alert evaluation. Insights identify partial sources separately from stale or failed sources and use only the alias and provider in their text. Sync copies the resulting snapshot amounts through its existing asset path; refresh statuses stay in local storage and accept older records without partial fields.
 
 Currency rate updates are nonfatal. Price aggregation and database persistence remain shared steps: if either fails, the previous committed snapshot remains in place and refresh shows a generic error.
+
+## Refresh amount tolerance
+
+For an existing, nonzero holding with a positive, known USD price, refresh treats an amount difference as noise only when **both** conditions hold:
+
+- `|new − old| <= max(0.000000001, 0.000000001 × max(|new|, |old|))`
+- `|new − old| × USD price < $0.01`
+
+The amount limit is absolute for holdings below one unit and relative above one unit. At 1 BTC, a 0.0000001 BTC move exceeds the amount limit and is recorded even at $60,000/BTC ($0.006). At 100 BTC, the same move falls within the relative limit and is ignored. A 0.00001 BTC move at $60,000 ($0.60) and a 0.0003 share move of a $200 stock ($0.06) are recorded. A 0.0000000000001 BTC difference at $60,000 is ignored. The strict one-cent condition records a difference worth exactly $0.01.
+
+New nonzero holdings and complete disappearances continue to create transactions, including when their amount is tiny. The existing missing-quote handling remains in place; an unknown price alone never proves that a change is worth less than one cent. The review dialog searches stored transactions by symbol and groups those whose positive, known USD price and amount meet the same numeric limits against zero. It is read-only; reviewing never modifies transaction or sync data.
+
+Coin amounts for the same wallet and symbol are sorted before summation, so permuting the same inputs does not change their total. `fetchPortfolios` uses `Promise.all`, which retains source input order even when network responses finish in another order. A configuration order change or a source changing the order of its own coins can still permute inputs; stable summation prevents that from changing the amount. Exchange amount variation remains a separate possible cause and has not been verified with real exchange responses.

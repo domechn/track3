@@ -20,20 +20,25 @@ export function combineCoinLists(coinLists: WalletCoin[][]): WalletCoin[] {
     (wallets[key] ??= []).push(coin);
     return wallets;
   }, {} as Record<string, WalletCoin[]>);
-  return Object.values(grouped).flatMap((group) =>
-    Object.values(
+  return Object.values(grouped).flatMap((group) => {
+    const amounts: Record<string, number[]> = {};
+    const combined = Object.values(
       group.reduce((symbols, coin) => {
         const key = coin.symbol;
         if (!symbols[key]) {
           symbols[key] = { ...coin, amount: 0 };
         }
-        symbols[key].amount += coin.amount;
+        (amounts[key] ??= []).push(coin.amount);
         if (coin.price) symbols[key].price = coin.price;
         if (coin.customPrice && !symbols[key].customPrice) symbols[key].customPrice = coin.customPrice;
         return symbols;
       }, {} as Record<string, WalletCoin>)
-    )
-  );
+    );
+    return combined.map((coin) => ({
+      ...coin,
+      amount: amounts[coin.symbol].sort((a, b) => a - b).reduce((sum, amount) => sum + amount, 0),
+    }));
+  });
 }
 export function calculateTotalValue(
   coinList: WalletCoin[],
