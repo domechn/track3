@@ -1,4 +1,6 @@
+import { chooseSelect } from "@/test/radix-select";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { expect, it, vi } from "vitest";
 import type { AlertRule } from "@/middlelayers/alerts";
@@ -28,13 +30,15 @@ function props(overrides: Partial<ComponentProps<typeof GoalsDesktop>> = {}): Co
   };
 }
 
-it("keeps the selected asset type when editing a stock rule", () => {
+it("keeps the selected asset type when editing a stock rule", async () => {
   const onDraft = vi.fn();
-  render(<GoalsDesktop {...props({ editorOpen: true, onDraft })} />);
+  render(<GoalsDesktop {...props({ editorOpen: true, onDraft, snapshots: [{
+    ...snapshot, assets: [...snapshot.assets, { assetType: "stock", symbol: "NVDA", wallet: "broker", amount: 1, value: 100, price: 100 }],
+  }] })} />);
   const picker = screen.getByRole("combobox", { name: "Asset" });
-  expect(picker).toHaveValue("stock:AAPL");
-  fireEvent.change(picker, { target: { value: "stock:AAPL" } });
-  expect(onDraft).toHaveBeenCalledWith(expect.objectContaining({ assetType: "stock", symbol: "AAPL" }));
+  expect(picker).toHaveTextContent("AAPL");
+  await chooseSelect(picker, "NVDA · $100.00");
+  expect(onDraft).toHaveBeenCalledWith(expect.objectContaining({ assetType: "stock", symbol: "NVDA" }));
 });
 
 it("opens a prefilled template from the empty Rules panel", () => {
@@ -56,11 +60,12 @@ it("lists only the two available comparators for move and allocation rules", () 
   }
 });
 
-it("shows and retains a custom cooldown", () => {
+it("shows and retains a custom cooldown", async () => {
   render(<GoalsDesktop {...props({ editorOpen: true })} />);
   expect(screen.getByText("Cooldown 90m")).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveValue("90");
-  expect(within(screen.getByRole("combobox", { name: "Cooldown" })).getByRole("option", { name: "90m" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveTextContent("90m");
+  await userEvent.click(screen.getByRole("combobox", { name: "Cooldown" }));
+  expect(screen.getByRole("option", { name: "90m" })).toBeInTheDocument();
 });
 
 it("labels a seven day cooldown with the correct unit", () => {

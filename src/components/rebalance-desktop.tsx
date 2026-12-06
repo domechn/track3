@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Fragment, useState, type ComponentProps } from "react";
 import type { RebalanceHolding, RebalanceResult, RebalanceTarget } from "@/middlelayers/rebalance";
 import type { AssetType } from "@/middlelayers/datafetch/types";
@@ -70,6 +71,7 @@ export default function RebalanceDesktop(props: Props) {
   const pts = (value: number) => t("rebalance.fidelity.pts")
     .replace("{value}", `${value > 0 ? "+" : value < 0 ? "−" : ""}${fixed(Math.abs(value))}`);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedDialog, setAdvancedDialog] = useState<HTMLElement | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lastIgnoreBelow, setLastIgnoreBelow] = useState(props.ignoreBelowValue);
   const {
@@ -254,24 +256,24 @@ export default function RebalanceDesktop(props: Props) {
           <small>{hasTrades ? t(trades.length === 1 ? "rebalance.fidelity.exportHintOne" : "rebalance.fidelity.exportHint").replace("{count}", String(trades.length)) : t("rebalance.fidelity.exportDisabled")}</small></div>
       </section>
     </div>
-    <Dialog open={advancedOpen} onOpenChange={setAdvancedOpen}><DialogContent className="t3-fidelity-advanced">
+    <Dialog open={advancedOpen} onOpenChange={setAdvancedOpen}><DialogContent ref={setAdvancedDialog} className="t3-fidelity-advanced">
       <DialogTitle>{t("rebalance.fidelity.advanced")}</DialogTitle><DialogDescription>{t("rebalance.fidelity.advancedHint")}</DialogDescription>
       <div className="t3-fidelity-advanced-options">
         <label className="t3-fidelity-field"><b>{t("rebalance.fidelity.toleranceInput")}</b><input type="number" min="0" max="100" step="0.1" value={Number.isNaN(tolerance) ? "" : tolerance} onChange={(event) => props.onTolerance(event.target.value === "" ? NaN : Number(event.target.value))} /></label>
-        <label className="t3-fidelity-field"><b>{t("rebalance.mode")}</b><select value={props.mode} onChange={(event) => props.onMode(event.target.value as "full" | "buys")}>
-          <option value="full">{t("rebalance.modeFull")}</option><option value="buys">{t("rebalance.modeBuys")}</option></select></label>
+        <label className="t3-fidelity-field"><b>{t("rebalance.mode")}</b><Select value={props.mode} onValueChange={(value) => props.onMode(value as "full" | "buys")}><SelectTrigger aria-label={t("rebalance.mode")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent portalContainer={advancedDialog}>
+          <SelectItem value="full">{t("rebalance.modeFull")}</SelectItem><SelectItem value="buys">{t("rebalance.modeBuys")}</SelectItem></SelectContent></Select></label>
         <label className="t3-fidelity-field"><b>{t("rebalance.injectedCash").replace("{currency}", currency.currency)}</b><input type="number" min="0" step="0.01" value={Number.isNaN(props.injectedCash) ? "" : props.injectedCash} onChange={(event) => props.onInjectedCash(event.target.value === "" ? NaN : Number(event.target.value))} /></label>
         <label className="t3-fidelity-field"><b>{t("rebalance.ignoreBelow").replace("{currency}", currency.currency)}</b><input type="number" min="0" step="0.01" value={Number.isNaN(ignoreBelowValue) ? "" : ignoreBelowValue} onChange={(event) => props.onIgnoreBelow(event.target.value === "" ? NaN : Number(event.target.value))} /></label>
       </div>
       <div className="t3-fidelity-advanced-rows">{targets.map((target, index) => <div key={index}>
-        <select aria-label={t("rebalance.targetKind")} value={target.kind} onChange={(event) => props.onTarget(index, event.target.value === "cash"
-          ? { kind: "cash", percent: target.percent } : event.target.value === "type"
+        <Select value={target.kind} onValueChange={(value) => props.onTarget(index, value === "cash"
+          ? { kind: "cash", percent: target.percent } : value === "type"
           ? { kind: "type", assetType: "crypto", percent: target.percent }
-          : { kind: "asset", assetType: "crypto", symbol: "", percent: target.percent })}>
-          <option value="asset">{t("rebalance.targetAsset")}</option><option value="type">{t("rebalance.targetType")}</option><option value="cash">{t("rebalance.targetCashOnly")}</option>
-        </select>
+          : { kind: "asset", assetType: "crypto", symbol: "", percent: target.percent })}><SelectTrigger aria-label={t("rebalance.targetKind")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent portalContainer={advancedDialog}>
+          <SelectItem value="asset">{t("rebalance.targetAsset")}</SelectItem><SelectItem value="type">{t("rebalance.targetType")}</SelectItem><SelectItem value="cash">{t("rebalance.targetCashOnly")}</SelectItem>
+        </SelectContent></Select>
         {target.kind === "asset" ? <input aria-label={t("rebalance.symbol")} value={target.symbol} onChange={(event) => props.onTarget(index, { ...target, symbol: event.target.value.toUpperCase() })} />
-          : target.kind === "type" ? <select aria-label={t("rebalance.targetType")} value={target.assetType} onChange={(event) => props.onTarget(index, { ...target, assetType: event.target.value as AssetType })}><option value="crypto">{t("rebalance.crypto")}</option><option value="stock">{t("rebalance.stock")}</option></select> : <span>{t("rebalance.targetCashOnly")}</span>}
+          : target.kind === "type" ? <Select value={target.assetType} onValueChange={(value) => props.onTarget(index, { ...target, assetType: value as AssetType })}><SelectTrigger aria-label={t("rebalance.targetType")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent portalContainer={advancedDialog}><SelectItem value="crypto">{t("rebalance.crypto")}</SelectItem><SelectItem value="stock">{t("rebalance.stock")}</SelectItem></SelectContent></Select> : <span>{t("rebalance.targetCashOnly")}</span>}
         <input aria-label={t("rebalance.percentFor").replace("{asset}", target.kind === "asset" ? target.symbol : target.kind)} type="number" value={Number.isNaN(target.percent) ? "" : target.percent} onChange={(event) => props.onTarget(index, { ...target, percent: event.target.value === "" ? NaN : Number(event.target.value) })} />
         <button onClick={() => props.onRemoveTarget(index)}>{t("common.delete")}</button>
       </div>)}</div>

@@ -6,6 +6,7 @@ import type { Transaction } from "@/middlelayers/types";
 import { applyTransactionSplit } from "@/middlelayers/charts";
 import CoinFidelityView from "./coin-fidelity-view";
 import { findNoiseTransactions } from "@/middlelayers/noise-transactions";
+import { chooseSelect } from "@/test/radix-select";
 
 vi.mock("@/middlelayers/noise-transactions", () => ({
   findNoiseTransactions: vi.fn(),
@@ -47,6 +48,15 @@ it("shows empty sections after transactions finish loading", () => {
   expect(screen.getByText("No transactions yet")).toBeInTheDocument();
   expect(screen.getByText("No sources yet")).toBeInTheDocument();
   expect(screen.getByText("No open lots yet")).toBeInTheDocument();
+});
+
+it("shows a themed position range menu and changes the selected range", async () => {
+  render(view(transactions));
+  const trigger = screen.getByRole("combobox", { name: "Position" });
+  expect(trigger.tagName).toBe("BUTTON");
+  expect(trigger).toHaveTextContent("Range: All time");
+  await chooseSelect(trigger, "Range: 30D");
+  expect(trigger).toHaveTextContent("Range: 30D");
 });
 
 it("pages transactions, resets on a filter, and clamps after a last-page deletion", async () => {

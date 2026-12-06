@@ -517,7 +517,8 @@ test("sell details retain that sale's realized gain outside the position range",
   await installTauriBridge(page, { fidelityDesktop: "full" });
   await page.goto("/#/coins/BTC");
   await expect(page.locator(".coin-fidelity-sources table tbody tr").first()).toBeVisible({ timeout: 40_000 });
-  await page.getByRole("combobox", { name: "Position" }).selectOption("30d");
+  await page.getByRole("combobox", { name: "Position" }).click();
+  await page.getByRole("option", { name: "Range: 30D" }).click();
   await page.getByRole("button", { name: /Transaction details/i }).nth(1).click();
   const sheet = page.getByRole("dialog", { name: /Sell 0.3500 BTC/ });
   await expect(sheet).toContainText("Realized (FIFO)");
@@ -761,12 +762,12 @@ test("Coin chart controls and source tags match source positioning", async ({ pa
   await page.goto("/#/coins/BTC");
   await expect(page.locator(".coin-fidelity-sources tbody tr").first()).toBeVisible({ timeout: 40_000 });
   expect((await page.locator(".coin-fidelity-chart-controls .coin-fidelity-controls").first().boundingBox())!.x).toBeCloseTo(699.6, 0);
-  const range = (await page.locator(".coin-fidelity-position-header select").boundingBox())!;
+  const range = (await page.locator(".coin-fidelity-position-header [role=combobox]").boundingBox())!;
   expect(range.x).toBeCloseTo(1405, 0);
   expect(range.y).toBe(295);
   expect(range.width).toBe(131);
   expect(range.height).toBe(30);
-  expect(await page.locator(".coin-fidelity-position-header select").evaluate((node) => {
+  expect(await page.locator(".coin-fidelity-position-header [role=combobox]").evaluate((node) => {
     const css = getComputedStyle(node);
     return { background: css.backgroundColor, border: css.borderColor, radius: css.borderRadius, padding: css.padding };
   })).toEqual({ background: "rgb(10, 10, 11)", border: "rgb(58, 58, 62)", radius: "6px", padding: "0px 28px 0px 12px" });

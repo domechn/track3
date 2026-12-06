@@ -76,7 +76,8 @@ test.describe("Comparison desktop fidelity", () => {
       for (const [index, symbol] of symbols.entries()) {
         if (symbol.startsWith("JUNK")) expect(index).toBeGreaterThan(cashIndex);
       }
-      await assets.getByRole("combobox", { name: "Sort assets" }).selectOption("valueChange");
+      await assets.getByRole("combobox", { name: "Sort assets" }).click();
+      await page.getByRole("option", { name: "Value change" }).click();
       const changed = await assets.locator("tbody tr").evaluateAll((rows) =>
         rows.map((row) => row.querySelector("th")?.firstChild?.textContent?.trim() ?? ""));
       expect(changed.indexOf("USD")).toBeGreaterThan(changed.indexOf("JUNK0"));

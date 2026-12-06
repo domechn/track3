@@ -1583,7 +1583,7 @@ button.analyze-source-list-name { height: 44px; line-height: 44px; }
   .t3-manage-rebalance > details > [data-ui-card] > div:first-child { padding: 18px 20px 10px; }
   .t3-manage-rebalance > details > [data-ui-card] > div:last-child { padding: 0 20px 18px; }
   .t3-manage-rebalance h3 { font-size: 15px; font-weight: 600; }
-  .t3-manage-rebalance :is(input:not([type="range"]), select) { min-height: 36px; border-color: hsl(var(--control)); border-radius: var(--radius); background: hsl(var(--sunken)); color: hsl(var(--foreground)); font-size: 13px; }
+  .t3-manage-rebalance :is(input:not([type="range"]), [role="combobox"]) { min-height: 36px; border-color: hsl(var(--control)); border-radius: var(--radius); background: hsl(var(--sunken)); color: hsl(var(--foreground)); font-size: 13px; }
   .t3-manage-rebalance button { border-radius: var(--radius-pill); }
   .t3-manage-rebalance > details [class*="grid-cols-["] { border-bottom: 1px solid hsl(var(--rule)); padding-block: 7px; }
   .t3-manage-rebalance > details [class*="grid-cols-["]:not(:has(~ [class*="grid-cols-["])) { border-bottom: 0; }
@@ -1640,7 +1640,7 @@ button.analyze-source-list-name { height: 44px; line-height: 44px; }
   .t3-goals-history time { display: block; margin-top: 5px; }
   .t3-goals-editor { border-color: hsl(var(--border)); border-radius: var(--radius); }
   .t3-goals-editor > summary { padding: 12px 18px; }
-  .t3-goals-editor select,
+  .t3-goals-editor [role="combobox"],
   .t3-goals-editor input { min-height: 36px; border-color: hsl(var(--control)); background: hsl(var(--sunken)); }
   .t3-goals-editor button { border-radius: var(--radius-pill); }
   .t3-goals-drawer { z-index: 80; inset: 0 0 0 auto; display: flex; flex-direction: column; width: min(440px, 100vw); max-width: none; height: 100dvh; overflow-y: auto; border-radius: 0; padding: 0; transform: none; background: hsl(var(--card)); box-shadow: var(--shadow-overlay); }
@@ -1675,8 +1675,8 @@ button.analyze-source-list-name { height: 44px; line-height: 44px; }
   .t3-manage-assistant .t3-action-confirmation { border-color: hsl(var(--accent-data) / .4); border-radius: var(--radius); background: hsl(var(--accent-data) / .08); }
 
 @media (pointer: coarse) {
-  .t3-manage-rebalance :is(input:not([type="range"]), select),
-  .t3-goals-editor :is(input, select) { min-height: 44px; }
+  .t3-manage-rebalance :is(input:not([type="range"]), [role="combobox"]),
+  .t3-goals-editor :is(input, [role="combobox"]) { min-height: 44px; }
 }
 @media (max-width: 900px) {
   .t3-manage-goals { grid-template-columns: minmax(0, 1fr); }
@@ -2310,8 +2310,8 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-fidelity-editor-field > label span { color: hsl(var(--faint)); font-size: 12px; font-weight: 400; }
   .t3-fidelity-editor-field > input, .t3-fidelity-editor-secret { width: 100%; height: 36px; padding: 0 12px; border: 1px solid hsl(var(--input)); border-radius: 6px; background: hsl(var(--sunken)); color: hsl(var(--foreground)); outline: 0; }
   .t3-fidelity-editor-address-wrap, .t3-fidelity-editor-price-wrap { position: relative; }
-  .t3-fidelity-editor-address-wrap input, .t3-fidelity-editor-price-wrap input, .t3-fidelity-editor-field select { width: 100%; height: 36px; padding: 0 12px; border: 1px solid hsl(var(--input)); border-radius: 6px; background: hsl(var(--sunken)); color: hsl(var(--foreground)); outline: 0; }
-  .t3-fidelity-editor-address-wrap input:focus, .t3-fidelity-editor-price-wrap input:focus, .t3-fidelity-editor-field select:focus { border-color: hsl(var(--accent-data)); box-shadow: 0 0 0 3px hsl(var(--accent-data) / .14); }
+  .t3-fidelity-editor-address-wrap input, .t3-fidelity-editor-price-wrap input, .t3-fidelity-editor-field [role="combobox"] { width: 100%; height: 36px; padding: 0 12px; border: 1px solid hsl(var(--input)); border-radius: 6px; background: hsl(var(--sunken)); color: hsl(var(--foreground)); outline: 0; }
+  .t3-fidelity-editor-address-wrap input:focus, .t3-fidelity-editor-price-wrap input:focus, .t3-fidelity-editor-field [role="combobox"]:focus { border-color: hsl(var(--accent-data)); box-shadow: 0 0 0 3px hsl(var(--accent-data) / .14); }
   .t3-fidelity-editor-address-wrap input.error { border-color: hsl(var(--negative)); }
   .t3-fidelity-editor-address-wrap > svg { position: absolute; top: 10px; right: 12px; width: 16px; height: 16px; }
   .t3-fidelity-editor-address-wrap > svg.valid { color: hsl(var(--positive)); }
@@ -3752,7 +3752,8 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 .coin-fidelity h2 { font-size: 15px; font-weight: 600; line-height: 20px; }
 .coin-fidelity-position-header > div { position: relative; color: #9b9da3; font-size: 12px; display: flex; align-items: center; gap: 10px; }
 .coin-fidelity-position-header > div::after { content: ""; position: absolute; right: 13px; top: calc(50% - 3.5px); width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); pointer-events: none; }
-.coin-fidelity-position-header select { appearance: none; width: 131px; height: 30px; color: #fff; background: #0a0a0b; border: 1px solid #3a3a3e; border-radius: 6px; padding: 0 28px 0 12px; font-size: 12px; }
+.coin-fidelity-position-header [role="combobox"] { width: 131px; height: 30px; min-height: 0; color: hsl(var(--foreground)); background: hsl(var(--sunken)); border: 1px solid hsl(var(--control)); border-radius: 6px; padding: 0 28px 0 12px; font-size: 12px; }
+.coin-fidelity-position-header [role="combobox"] > svg { display: none; }
 .coin-fidelity-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; gap: 16px; margin-top: 16px; }
 .coin-fidelity-main-column { grid-column: span 7; display: grid; align-content: start; gap: 16px; min-width: 0; }
 .coin-fidelity-side-column { grid-column: span 5; display: grid; align-content: start; gap: 16px; min-width: 0; }
@@ -3939,7 +3940,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 .light :is(.fidelity-page-head strong, .fidelity-card-head h2, .fidelity-card-head h3, .fidelity-month-head b, .fidelity-year-head b, .fidelity-ath-value) { color: hsl(var(--foreground)); }
 .light :is(.fidelity-page-head p, .fidelity-caption, .fidelity-small, .fidelity-kpis small, .fidelity-facts > div > span:first-child, .coin-fidelity-heading p, .coin-fidelity-metric > small) { color: hsl(var(--muted-foreground)); }
 .light :is(.fidelity-card, .coin-fidelity-card) { background: hsl(var(--card)); border-color: hsl(var(--border)); box-shadow: var(--shadow-card); }
-.light :is(.fidelity-month-card, .fidelity-year-card, .coin-fidelity-position-header select, .coin-fidelity-imported) { background: hsl(var(--sunken)); border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
+.light :is(.fidelity-month-card, .fidelity-year-card, .coin-fidelity-position-header [role="combobox"], .coin-fidelity-imported) { background: hsl(var(--sunken)); border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
 .light :is(.fidelity-attribution-options > div, .coin-fidelity-controls, .t3-fidelity-ranges) { background: hsl(var(--raised)); border-color: hsl(var(--border)); }
 .light :is(.fidelity-attribution-options button[aria-pressed="true"], .coin-fidelity-controls button.active, .t3-fidelity-ranges button[aria-pressed="true"]) { background: hsl(var(--card)); color: hsl(var(--foreground)); }
 .light :is(.fidelity-empty, .coin-fidelity-sources td, .coin-fidelity-transactions th, .coin-fidelity-transactions td, .coin-fidelity-sheet-row) { border-color: hsl(var(--border)); }
@@ -4173,7 +4174,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 :where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-footnote { display: flex; align-items: center; gap: 6px; margin-top: 16px; padding-bottom: 3px; color: var(--f-faint); font-size: 12px; }
 :where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-footnote svg { width: 14px; height: 14px; }
 :where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-gaps .fidelity-card-head label { display: flex; align-items: center; gap: 8px; color: var(--f-faint); font-size: 12px; }
-:where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-gaps select { height: 34px; padding: 0 12px; border: 1px solid var(--f-control); border-radius: 6px; background: var(--f-sunken); color: var(--f-text); }
+:where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-gaps [role="combobox"] { height: 34px; min-height: 0; padding: 0 12px; border: 1px solid var(--f-control); border-radius: 6px; background: var(--f-sunken); color: var(--f-text); }
 :where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-gaps .fidelity-gap-group td { height: 30px; background: var(--f-hover); color: var(--f-muted); font-size: 12px; font-weight: 600; }
 :where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-gaps th:nth-child(3), :where(body:has(.t3-records-fidelity-shell)) .fidelity-cost-gaps tbody tr:not(.fidelity-gap-group) td:nth-child(3) { text-align: right; }
 

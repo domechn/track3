@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -74,7 +75,7 @@ it("changes page size and clamps when the last page shrinks", async () => {
   view.rerender(<Example rows={rows.slice(0, 26)} onPageChange={onPageChange} />);
   expect(screen.getByText("Showing 26-26 of 26")).toBeInTheDocument();
   expect(onPageChange).toHaveBeenCalledTimes(1);
-  await user.selectOptions(screen.getByRole("combobox", { name: "Rows per page" }), "50");
+  await chooseSelect(screen.getByRole("combobox", { name: "Rows per page" }), "50");
   expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   expect(screen.getByTestId("rows").textContent?.split(",")).toHaveLength(26);
 });

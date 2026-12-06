@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { format } from "date-fns";
 import md5 from "md5";
@@ -282,7 +283,7 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
         {metric(t("coin.fidelity.holdingsValue"), money(value), `${num(amount, assetType === "stock" ? 0 : 4)} ${symbol}`)}
         {metric(t("coin.fidelity.sharePortfolio"), portfolioTotal ? `${num(value / portfolioTotal * 100, 1)}%` : "–", t("coin.fidelity.ofTotal").replace("{value}", money(portfolioTotal)))}
       </div>}
-      <div className="coin-fidelity-position-header"><h2>{t("coin.fidelity.position")}</h2><div>FIFO <select aria-label={t("coin.fidelity.position")} value={range} onChange={e => setRange(e.target.value as typeof range)}><option value="all">{t("coin.fidelity.rangeAll")}</option><option value="30d">{t("coin.fidelity.range30")}</option><option value="1y">{t("coin.fidelity.rangeYear")}</option></select></div></div>
+      <div className="coin-fidelity-position-header"><h2>{t("coin.fidelity.position")}</h2><div>FIFO <Select value={range} onValueChange={value => setRange(value as typeof range)}><SelectTrigger aria-label={t("coin.fidelity.position")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{t("coin.fidelity.rangeAll")}</SelectItem><SelectItem value="30d">{t("coin.fidelity.range30")}</SelectItem><SelectItem value="1y">{t("coin.fidelity.rangeYear")}</SelectItem></SelectContent></Select></div></div>
       <div className="coin-fidelity-metrics bottom">
         {metric(t("coin.fidelity.positions"), `${num(amount, custom ? 2 : assetType === "stock" ? 0 : 4)} ${symbol}`, sourceCount)}
         {metric(t("coin.fidelity.costPrice"), money(averageBuy, false, custom ? 4 : 2), t("coin.fidelity.avgBuy"), "", custom && buyQty < amount ? t("coin.fidelity.pricedBuysOnly").replace("{priced}", num(buyQty, 0)).replace("{total}", num(amount, 0)) : undefined)}

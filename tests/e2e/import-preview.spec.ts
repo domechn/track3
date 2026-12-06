@@ -87,7 +87,8 @@ test("Replace with file retains the local cost price", async ({ page }) => {
   await page.getByRole("button", { name: "Review snapshots" }).click();
   const review = page.getByRole("dialog", { name: "Review snapshots" });
   await expect(review.getByText("Different", { exact: true })).toBeVisible();
-  await review.getByRole("combobox").selectOption("replace");
+  await review.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Replace" }).click();
   await review.getByRole("button", { name: "Apply selected choices" }).click();
   await expect(page.getByText(/1 selected/i)).toBeVisible();
   await page.getByRole("button", { name: "Confirm replacement" }).click();

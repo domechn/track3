@@ -32,8 +32,9 @@ for (const state of ["list", "delete", "edit", "edit-error", "empty", "kinds"] a
     }
     if (state === "edit-error") {
       await page.getByRole("button", { name: "Add rule" }).first().click();
-      await page.getByRole("dialog").getByLabel("Kind").selectOption("asset_price_move");
-      await expect(page.getByRole("dialog").getByLabel("Cooldown")).toHaveValue("1440");
+      await page.getByRole("dialog").getByLabel("Kind").click();
+      await page.getByRole("option", { name: "Asset price move" }).click();
+      await expect(page.getByRole("dialog").getByLabel("Cooldown")).toContainText("24 hours");
       await page.getByRole("dialog").getByLabel("Threshold").fill("0");
       await page.getByRole("dialog").getByRole("button", { name: "Add rule" }).click();
     }
@@ -81,15 +82,17 @@ test("Goals saves a stock rule with its asset type", async ({ page }) => {
   await expect(page.getByTestId("goals-summary")).toBeVisible();
   await page.getByRole("button", { name: "Add rule" }).first().click();
   const editor = page.getByRole("dialog");
-  await editor.getByRole("combobox", { name: "Kind" }).selectOption("asset_price_target");
-  await editor.getByRole("combobox", { name: "Asset" }).selectOption("stock:AAPL");
+  await editor.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: "Asset price target" }).click();
+  await editor.getByRole("combobox", { name: "Asset" }).click();
+  await page.getByRole("option", { name: /AAPL/ }).click();
   await editor.getByRole("spinbutton", { name: "Threshold" }).fill("250");
   await editor.getByRole("button", { name: "Add rule" }).click();
   await expect(page.getByText("AAPL price", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText("AAPL price", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit rule" }).last().click();
-  await expect(editor.getByRole("combobox", { name: "Asset" })).toHaveValue("stock:AAPL");
+  await expect(editor.getByRole("combobox", { name: "Asset" })).toContainText("AAPL");
 });
 
 test("Goals deletes a rule only after confirmation and keeps it deleted after reload", async ({ page }) => {

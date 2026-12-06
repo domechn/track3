@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { expect, it, vi } from "vitest";
@@ -22,7 +23,7 @@ function props(overrides: Partial<ComponentProps<typeof RebalanceDesktop>> = {})
   };
 }
 
-it("shows and changes stored mode, injected cash, and custom ignore threshold", () => {
+it("shows and changes stored mode, injected cash, and custom ignore threshold", async () => {
   const onMode = vi.fn();
   const onInjectedCash = vi.fn();
   const onIgnoreBelow = vi.fn();
@@ -31,8 +32,8 @@ it("shows and changes stored mode, injected cash, and custom ignore threshold", 
   expect(screen.getByRole("switch", { name: /Ignore small holdings/ })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Rules" }));
   const mode = screen.getByRole("combobox", { name: "Trade mode" });
-  expect(mode).toHaveValue("buys");
-  fireEvent.change(mode, { target: { value: "full" } });
+  expect(mode).toHaveTextContent("Only buys");
+  await chooseSelect(mode, "Full rebalance");
   expect(onMode).toHaveBeenCalledWith("full");
   const cash = screen.getByRole("spinbutton", { name: "New cash (USD)" });
   expect(cash).toHaveValue(125);

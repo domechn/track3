@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -87,9 +88,9 @@ describe("Comparison page", () => {
         expect(document.querySelector(`${rowSelector}:nth-child(2)`)).toHaveTextContent("Top mover");
       }
       const sort = screen.getByRole("combobox", { name: "Sort assets" });
-      await userEvent.selectOptions(sort, "valueChange");
+      await chooseSelect(sort, "Value change");
       expect(symbols()[0]).toContain("JUNK0");
-      await userEvent.selectOptions(sort, "percentChange");
+      await chooseSelect(sort, "Percent change");
       expect(symbols()[0]).toContain("JUNK24");
       expect(document.querySelector(mover)).toHaveTextContent("JUNK0");
     } finally {

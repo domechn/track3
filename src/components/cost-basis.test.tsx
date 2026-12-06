@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import CostBasisPage from "./cost-basis";
@@ -544,10 +545,10 @@ it("clears a reason filter when the next report no longer has that reason", asyn
   vi.mocked(loadCostBasisReport).mockImplementation(async (options) => options.method === "HIFO" ? other as never : report as never);
   render(<CostBasisPage />);
   await screen.findByRole("table", { name: "Data gaps to review" });
-  fireEvent.change(screen.getByRole("combobox", { name: "Reason" }), { target: { value: "missing-lots" } });
+  await chooseSelect(screen.getByRole("combobox", { name: "Reason" }), "Missing lots");
   fireEvent.click(screen.getByRole("button", { name: "HIFO" }));
   await waitFor(() => expect(screen.getByRole("table", { name: "Data gaps to review" })).toHaveTextContent("NEW"));
-  expect(screen.getByRole("combobox", { name: "Reason" })).toHaveValue("all");
+  expect(screen.getByRole("combobox", { name: "Reason" })).toHaveTextContent("All reasons");
 });
 
 it("returns data gaps to page one when the next report has fewer gaps", async () => {

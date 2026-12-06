@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import {
   CheckIcon, ChevronLeftIcon, Cross2Icon, ExclamationTriangleIcon, EyeNoneIcon,
@@ -67,6 +68,7 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
   const [broker, setBroker] = useState<StockBrokerDraft>({ type: "ibkr", queryId: "", token: "", alias: "", active: true });
   const [custom, setCustom] = useState({ symbol: "", alias: "", amount: "", price: "", follow: false, followSymbol: "" });
   const [attachmentIndex, setAttachmentIndex] = useState(0);
+  const [editorDialog, setEditorDialog] = useState<HTMLElement | null>(null);
   const [showSecret, setShowSecret] = useState(false);
   const [showPassphrase, setShowPassphrase] = useState(false);
   const [showToken, setShowToken] = useState(false);
@@ -133,7 +135,7 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
   const info = <div className="t3-fidelity-editor-banner">{shield}<div><b>{t(tab === "wallets" ? "fidelity.editor.publicAddress" : "fidelity.editor.readOnly")}</b><span>{t(tab === "wallets" ? "fidelity.editor.publicAddressDetail" : "fidelity.editor.readOnlyDetail")}</span></div></div>;
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
-    <DialogContent className="t3-fidelity-editor" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }}>
+    <DialogContent ref={setEditorDialog} className="t3-fidelity-editor" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }}>
       <div className="t3-fidelity-editor-head">
         {tab === "exchanges" && step === "form" && <button type="button" className="t3-fidelity-editor-back" onClick={() => setStep("pick")}><ChevronLeftIcon />{t("fidelity.editor.chooseExchange")}</button>}
         <div className="t3-fidelity-editor-heading">
@@ -203,11 +205,11 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
           {custom.follow ? <EditorField label={t("fidelity.editor.followSymbol")}><input aria-label={t("fidelity.editor.followSymbol")} value={custom.followSymbol} onChange={(event) => setCustom({ ...custom, followSymbol: event.target.value })} /></EditorField>
             : <EditorField label={t("fidelity.editor.priceUsd")} hint={t("fidelity.editor.customValue").replace("{value}", Number(custom.amount) * Number(custom.price.replace(/,/g, "")) > 0 ? `$${(Number(custom.amount) * Number(custom.price.replace(/,/g, ""))).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—")}><div className="t3-fidelity-editor-price-wrap"><input aria-label={t("fidelity.editor.priceUsd")} value={custom.price} onChange={(event) => setCustom({ ...custom, price: event.target.value })} inputMode="decimal" /><span>USD</span></div></EditorField>}
           <EditorField label={t("fidelity.editor.attachSource")} hint={t("fidelity.editor.attachHint")}>
-            <select aria-label={t("fidelity.editor.attachSource")} value={attachmentIndex} onChange={(event) => setAttachmentIndex(Number(event.target.value))}>
-              {attachmentOptions.map((option, index) => <option key={`${option.name}:${index}`} value={index} disabled={option.disabled}>
+            <Select value={String(attachmentIndex)} onValueChange={(value) => setAttachmentIndex(Number(value))}><SelectTrigger aria-label={t("fidelity.editor.attachSource")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent portalContainer={editorDialog}>
+              {attachmentOptions.map((option, index) => <SelectItem key={`${option.name}:${index}`} value={String(index)} disabled={option.disabled}>
                 {option.name}{option.disabled ? ` · ${t("fidelity.source.unavailable")}` : ""}
-              </option>)}
-            </select>
+              </SelectItem>)}
+            </SelectContent></Select>
           </EditorField>
         </>}
       </div>

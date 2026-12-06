@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { MobileOthers } from "@/mobile/components/configuration/mobile-others";
@@ -93,12 +94,12 @@ it("saves a listed asset follow rule with the custom holding", () => {
   }));
 });
 
-it("saves a stock follow rule from the fidelity editor", () => {
+it("saves a stock follow rule from the fidelity editor", async () => {
   const save = vi.fn();
   render(<MobileOthers fidelityLayout others={[]} addRequest={1} onSave={save} onRemove={vi.fn()} onAttach={vi.fn()} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Symbol" }), { target: { value: "NVDA-RSU" } });
   fireEvent.click(screen.getByRole("radio", { name: "Follow a listed asset" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Listed asset type" }), { target: { value: "stock" } });
+  await chooseSelect(screen.getByRole("combobox", { name: "Listed asset type" }), "Stock");
   fireEvent.change(screen.getByRole("textbox", { name: "Listed asset symbol" }), { target: { value: "nvda" } });
   fireEvent.click(screen.getByRole("button", { name: "Add asset" }));
   expect(save).toHaveBeenCalledWith(null, expect.objectContaining({
