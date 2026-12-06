@@ -34,6 +34,7 @@ import { calculateSnapshotProfit } from "./charts-interval-profit";
 import { readStoredStatuses } from "./ui-state/source-status-store";
 import { getMemoryCacheInstance } from "./datafetch/utils/cache";
 import { COIN_PRICE_ISSUES } from "./datafetch/coins/price";
+import { combineCoinLists } from "./datafetch/utils/coins";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -101,6 +102,56 @@ vi.mock("./entities/transactions", () => ({
     saveTransactions: vi.fn(),
   },
 }));
+
+describe("refresh amount noise", () => {
+  const at = "2026-12-04T00:00:00.000Z";
+  const wallet = md5("Main (2)");
+  const before = (amount: number, price = 60_000, assetType: "crypto" | "stock" = "crypto", symbol = "BTC"): AssetModel => ({
+    id: 1, uuid: "previous", createdAt: at, assetType, symbol, wallet, amount, price, value: amount * price,
+  });
+  const after = (amount: number, price = 60_000, assetType: "crypto" | "stock" = "crypto", symbol = "BTC") => ({
+    wallet: "Main (2)", symbol, assetType, amount, price, usdValue: amount * price,
+  });
+  const diff = (oldAmount: number | undefined, nextAmount: number | undefined, price = 60_000,
+    assetType: "crypto" | "stock" = "crypto", symbol = "BTC") =>
+    generateTransactions("refresh", at, oldAmount === undefined ? [] : [before(oldAmount, price, assetType, symbol)],
+      nextAmount === undefined ? [] : [after(nextAmount, price, assetType, symbol)], [],
+      { [`${assetType}:${symbol}`]: price });
+
+  it.each([
+    ["buy", 1, 1 + 1e-13, 60_000, "crypto", "BTC", undefined],
+    ["sell", 1, 1 - 1e-13, 60_000, "crypto", "BTC", undefined],
+    ["buy", 100, 100 + 1e-7, 60_000, "crypto", "BTC", undefined],
+    ["sell", 100, 100 - 1e-7, 60_000, "crypto", "BTC", undefined],
+    ["buy", 1, 1 + 0.00001, 60_000, "crypto", "BTC", "buy"],
+    ["sell", 1, 1 - 0.00001, 60_000, "crypto", "BTC", "sell"],
+    ["stock buy", 1, 1.0003, 200, "stock", "AAPL", "buy"],
+    ["token drift", 1, 1 + 1e-12, 0.0000001, "crypto", "TINY", undefined],
+    ["unpriced move", 1, 1 + 1e-13, 0, "crypto", "BTC", "buy"],
+  ] as const)("handles %s amounts", (_name, oldAmount, nextAmount, price, assetType, symbol, expectedType) => {
+    const drafts = diff(oldAmount, nextAmount, price, assetType, symbol);
+    expect(drafts.map((draft) => draft.txnType)).toEqual(expectedType ? [expectedType] : []);
+  });
+
+  it("keeps new and vanished holdings as transactions", () => {
+    expect(diff(undefined, 0.00001)[0]).toMatchObject({ txnType: "buy", amount: 0.00001 });
+    expect(diff(0.00001, 0)[0]).toMatchObject({ txnType: "sell", amount: 0.00001 });
+    expect(diff(0.00001, undefined)[0]).toMatchObject({ txnType: "sell", amount: 0.00001 });
+  });
+
+  it("records no later transaction across eight shuffled three-source BTC refreshes", () => {
+    const sources = [0.1, 0.2, 0.3];
+    let previous: AssetModel[] = [];
+    for (let day = 0; day < 8; day++) {
+      const ordered = day % 2 ? [...sources].reverse() : sources;
+      const [coin] = combineCoinLists(ordered.map((amount) => [{ wallet: "Main (2)", symbol: "BTC", assetType: "crypto", amount }]));
+      const drafts = generateTransactions(`day-${day}`, at, previous,
+        [{ ...coin, price: 60_000, usdValue: coin.amount * 60_000 }]);
+      expect(drafts).toHaveLength(day === 0 ? 1 : 0);
+      previous = [before(coin.amount)];
+    }
+  });
+});
 
 let operation: RefreshOperation & { refreshCreatedAt: string };
 

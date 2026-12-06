@@ -3,6 +3,15 @@ import { combineCoinLists, calculateTotalValue } from "./coins";
 import { WalletCoin } from "../types";
 
 describe("asset type aware coin utilities", () => {
+  it("shows that plain float accumulation depends on source order but combined BTC does not", () => {
+    const amounts = [0.1, 0.2, 0.3];
+    expect(amounts.reduce((sum, amount) => sum + amount, 0))
+      .not.toBe([...amounts].reverse().reduce((sum, amount) => sum + amount, 0));
+    const combine = (values: number[]) => combineCoinLists(values.map((amount) => [
+      { wallet: "Main (2)", symbol: "BTC", assetType: "crypto", amount },
+    ]))[0].amount;
+    expect(combine(amounts)).toBe(combine([...amounts].reverse()));
+  });
   it("keeps the first available rule when duplicate custom rows are combined", () => {
     const price = { kind: "manual" as const, usd: 0.42, setAt: "2026-11-01T10:00:00.000Z" };
     const result = combineCoinLists([[

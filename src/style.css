@@ -3807,6 +3807,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 .coin-fidelity-transactions .t3-empty-state { min-height: 201px; }
 .coin-fidelity-transactions .coin-fidelity-section-head { align-items: center; margin-bottom: 12px; }
 .coin-fidelity-transactions .coin-fidelity-section-head h2 { transform: translateY(-1px); }
+.coin-fidelity-transactions .coin-tiny-review-button { display: block; margin-bottom: 10px; }
 .coin-fidelity-transactions table { font-variant-numeric: tabular-nums; }
 .coin-fidelity-transaction-scroll { overflow: auto; }
 .coin-fidelity-transactions thead { position: sticky; top: 0; z-index: 1; background: #131217; }

@@ -174,6 +174,7 @@ body:has(.fd-page), .app-layout:has(.fd-page) { background:hsl(var(--background)
 .fd-lot-row { min-height:42px; border-top:1px solid var(--fd-rule); font-size:12px; }
 .fd-lot-header span:not(:first-child),.fd-lot-row span:not(:first-child) { text-align:right; }
 .fd-coin-transactions .fd-card-heading { margin-bottom:10px; }
+.fd-coin-transactions .coin-tiny-review-button { display:block; min-height:44px; margin-bottom:8px; }
 .fd-tx-filters { position:relative; isolation:isolate; max-width:100%; height:44px; overflow-x:auto; overflow-y:hidden; margin:-6px 0 6px; padding:0 2px; background:transparent; }
 .fd-tx-filters::before { position:absolute; z-index:-1; inset:6px 0; border-radius:4px; background:var(--fd-raised); content:""; }
 .fd-tx-filters button { margin-block:0; padding-inline:10px; }
