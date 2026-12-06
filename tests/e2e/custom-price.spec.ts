@@ -34,7 +34,13 @@ test("custom price screens work in both shells, themes, and languages", async ({
     const prefix = `${output}/${width}-${theme}-${locale}`;
     await page.goto("/#/settings/configuration?section=sources");
     if (mobile) await page.getByRole("tab").last().click();
-    else await page.locator(".t3-settings-source-tabs button").last().click();
+    else {
+      const customTab = page.locator(".t3-settings-source-tabs").getByRole("button", {
+        name: locale === "en" ? /^Custom assets \d+$/ : /^自定义资产 \d+$/,
+      });
+      await customTab.click();
+      await expect(customTab).toHaveAttribute("aria-pressed", "true");
+    }
     const priceEditor = mobile
       ? page.getByRole("button", { name: locale === "en" ? "Edit NOVA" : "编辑 NOVA" })
       : page.getByRole("button", { name: locale === "en" ? /^Set price for NOVA/ : /^设置 NOVA 的价格/ });
