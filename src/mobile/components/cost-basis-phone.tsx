@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import type { CostBasisMethod, CostBasisWarning } from "@/middlelayers/cost-basis";
@@ -97,7 +98,7 @@ export function PhoneCostBasis({
 }) {
   const { t, locale } = useTranslation();
   const [exportOpen, setExportOpen] = useState(false);
-  const yearRef = useRef<HTMLSelectElement>(null);
+  const yearRef = useRef<HTMLButtonElement>(null);
   const [holdingOpen, setHoldingOpen] = useState(false);
   const [lotTab, setLotTab] = useState<"disposals" | "open">("disposals");
   const [gapReason, setGapReason] = useState("all");
@@ -278,11 +279,9 @@ export function PhoneCostBasis({
           <input aria-label={t("cost.to")} type="date" value={to} onChange={(event) => onTo(event.target.value)} /></label>
       </div> : <label className="fidelity-year-select">
         <span className="sr-only">{t("cost.taxYear")}</span>
-        <select ref={yearRef} value={year} aria-label={t("cost.taxYear")}
-          onChange={(event) => onYear(event.target.value)}>
-          {years.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <Icon kind="chevron" />
+        <Select value={year} onValueChange={(value) => onYear(value)}><SelectTrigger ref={yearRef} aria-label={t("cost.taxYear")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+          {years.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+        </SelectContent></Select>
       </label>}
       <button type="button" className="fidelity-cost-rule" aria-label={t("cost.holdingDays")}
         onClick={() => setHoldingOpen(true)}><Icon kind="info" />
@@ -465,12 +464,12 @@ export function PhoneCostBasis({
       {gaps.length > 0 && <section className="fidelity-cost-card fidelity-cost-gaps" id="fidelity-cost-gaps">
         <div className="fidelity-card-heading"><h2>{t("cost.warnings")}</h2></div>
         <label className="fidelity-gap-filter"><span className="sr-only">{t("fidelity.cost.gapReason")}</span>
-          <select value={gapReason} aria-label={t("fidelity.cost.gapReason")} onChange={(event) => { setGapReason(event.target.value); setGapPage(0); }}>
-            <option value="all">{t("fidelity.cost.gapAll")}</option>
-            {reasons.map((reason) => <option key={reason} value={reason}>{reason === "dust"
+          <Select value={gapReason} onValueChange={(value) => { setGapReason(value); setGapPage(0); }}><SelectTrigger aria-label={t("fidelity.cost.gapReason")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+            <SelectItem value="all">{t("fidelity.cost.gapAll")}</SelectItem>
+            {reasons.map((reason) => <SelectItem key={reason} value={reason}>{reason === "dust"
               ? t("fidelity.cost.gapDust").replace("{count}", String(gaps.find((row) => row.dust)?.dust ?? 0))
-              : t(`fidelity.cost.reason.${reason}`)}</option>)}
-          </select><Icon kind="chevron" />
+              : t(`fidelity.cost.reason.${reason}`)}</SelectItem>)}
+          </SelectContent></Select>
         </label>
         <div className="fidelity-card-scroll" role="region" aria-label={t("cost.warnings")} tabIndex={0}>
         <table aria-label={t("cost.warnings")}><thead><tr>

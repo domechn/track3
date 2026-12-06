@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 
 const sessionPageSizes = new Map<string, number>();
@@ -56,10 +57,9 @@ export function Pager({ count, page, pages, pageSize = 10, previous, next, first
       <button type="button" className={buttonClass} onClick={next} disabled={page === pages}>{t(`${labelPrefix}.next`)}</button>
       {pages > 5 && last && <button type="button" className={buttonClass} onClick={last} disabled={page === pages}>{t(`${labelPrefix}.lastPage`)}</button>}
       {pageSizes && setPageSize && <label className="ml-1 flex items-center gap-1">{t(`${labelPrefix}.pageSize`)}
-        <select className="min-h-11 rounded-md border border-border bg-background px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={t(`${labelPrefix}.pageSize`)} value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
-          {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
-        </select>
+        <Select value={String(pageSize)} onValueChange={(value) => setPageSize(Number(value))}><SelectTrigger className="min-h-11 w-auto min-w-0 rounded-md border border-border bg-background px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={t(`${labelPrefix}.pageSize`)}><SelectValue /></SelectTrigger><SelectContent>
+          {pageSizes.map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
+        </SelectContent></Select>
       </label>}
     </div>
   </nav>;

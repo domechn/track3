@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -194,11 +195,10 @@ export function MobileOthers(props: {
             <small>{t("fidelity.settings.custom.manualHint").replace("{value}", money(Number(editor.amount) * Number(editor.priceDraft.amount || 0), true))}</small></div>}
           {editor.priceDraft.kind === "follow" && <><div className="fidelity-editor-field">
             <label htmlFor="fidelity-custom-type">{t("config.customPrice.assetType")}</label>
-            <select id="fidelity-custom-type" value={editor.priceDraft.assetType}
-              onChange={(event) => setEditor({ ...editor, priceDraft: { ...editor.priceDraft, assetType: event.target.value as PriceDraft["assetType"] } })}>
-              <option value="crypto">{t("coin.assetType.crypto")}</option>
-              <option value="stock">{t("coin.assetType.stock")}</option>
-            </select></div>
+            <Select value={editor.priceDraft.assetType} onValueChange={(value) => setEditor({ ...editor, priceDraft: { ...editor.priceDraft, assetType: value as PriceDraft["assetType"] } })}><SelectTrigger id="fidelity-custom-type" className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+              <SelectItem value="crypto">{t("coin.assetType.crypto")}</SelectItem>
+              <SelectItem value="stock">{t("coin.assetType.stock")}</SelectItem>
+            </SelectContent></Select></div>
             <div className="fidelity-editor-field"><label htmlFor="custom-price-symbol">{t("fidelity.settings.custom.followSymbol")}</label>
             <div className="fidelity-editor-input"><input id="custom-price-symbol" value={editor.priceDraft.symbol}
               onChange={(event) => setEditor({ ...editor, priceDraft: { ...editor.priceDraft, symbol: event.target.value } })} /></div></div>
@@ -206,11 +206,10 @@ export function MobileOthers(props: {
               <div className="fidelity-editor-input"><input id="fidelity-custom-ratio" inputMode="decimal" value={editor.priceDraft.ratio}
                 onChange={(event) => setEditor({ ...editor, priceDraft: { ...editor.priceDraft, ratio: event.target.value } })} /></div></div></>}
           <div className="fidelity-editor-field"><label htmlFor="fidelity-custom-attach">{t("fidelity.settings.custom.attachSource")}</label>
-            <select id="fidelity-custom-attach" value={editor.value.attachTo ? encodedAttachTo(editor.value.attachTo) : ""}
-              onChange={(event) => setEditor({ ...editor, value: { ...editor.value, attachTo: parseAttachTo(event.target.value) } })}>
-              <option value="">{t("fidelity.settings.custom.standalone")}</option>
-              {props.attachOptions?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select><small>{t("fidelity.settings.custom.attachHint")}</small></div>
+            <Select value={editor.value.attachTo ? encodedAttachTo(editor.value.attachTo) : "__none__"} onValueChange={(value) => setEditor({ ...editor, value: { ...editor.value, attachTo: parseAttachTo(value === "__none__" ? "" : value) } })}><SelectTrigger id="fidelity-custom-attach" className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+              <SelectItem value="__none__">{t("fidelity.settings.custom.standalone")}</SelectItem>
+              {props.attachOptions?.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+            </SelectContent></Select><small>{t("fidelity.settings.custom.attachHint")}</small></div>
           {error && <p role="alert" className="fidelity-editor-error">{error}</p>}
         </div>
         <footer className="fidelity-editor-foot"><button type="button" onClick={() => setEditor(undefined)}>{t("common.cancel")}</button>

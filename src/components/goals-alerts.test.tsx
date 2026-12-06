@@ -221,12 +221,17 @@ it.each([
   render(<GoalsAlerts />);
   await screen.findByText("Create your first rule");
   await userEvent.click(screen.getByRole("button", { name: label }));
-  expect(screen.getByRole("combobox", { name: "Alert kind" })).toHaveValue(kind);
+  expect(screen.getByRole("combobox", { name: "Alert kind" })).toHaveTextContent({
+    asset_price_target: "Asset price target",
+    total_value_target: "Portfolio value goal",
+    allocation_deviation: "Allocation deviation",
+    portfolio_value_change: "Portfolio value change (%)",
+  }[kind]);
   if (symbol) expect(screen.getByRole("textbox", { name: "Symbol" })).toHaveValue(symbol);
   else expect(screen.queryByRole("textbox", { name: "Symbol" })).not.toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Comparison" })).toHaveValue(comparator);
+  expect(screen.getByRole("combobox", { name: "Comparison" })).toHaveTextContent(comparator === "gte" ? "At least" : "At most");
   expect(screen.getByRole("spinbutton", { name: "Threshold" })).toHaveValue(threshold);
-  if (window) expect(screen.getByRole("combobox", { name: "Window" })).toHaveValue(window);
+  if (window) expect(screen.getByRole("combobox", { name: "Window" })).toHaveTextContent(window);
   else expect(screen.queryByRole("combobox", { name: "Window" })).not.toBeInTheDocument();
 });
 

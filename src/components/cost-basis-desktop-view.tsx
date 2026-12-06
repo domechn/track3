@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { format } from "date-fns";
 import { zhCN } from "date-fns/locale";
@@ -294,10 +295,10 @@ export function CostBasisDesktopView({ report, method, pending = false, year, qu
       {t("cost.fidelity.stablecoinFootnote")}</p>}
     {!pending && allGaps.length > 0 && <section className="fidelity-card fidelity-cost-gaps">
       <div className="fidelity-card-head"><h2>{t("cost.warnings")}</h2>
-        <label>{t("cost.fidelity.reason")} <select value={reason} onChange={(event) => { setReason(event.target.value); setGapPage(0); }}>
-          <option value="all">{t("cost.fidelity.allReasons")}</option>
-          {gapReasons.map((code) => <option key={code} value={code}>{t(code === "dust" ? "cost.fidelity.dust" : `cost.fidelity.reason.${code}`)}</option>)}
-        </select></label>
+        <label>{t("cost.fidelity.reason")} <Select value={reason} onValueChange={(value) => { setReason(value); setGapPage(0); }}><SelectTrigger aria-label={t("cost.fidelity.reason")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+          <SelectItem value="all">{t("cost.fidelity.allReasons")}</SelectItem>
+          {gapReasons.map((code) => <SelectItem key={code} value={code}>{t(code === "dust" ? "cost.fidelity.dust" : `cost.fidelity.reason.${code}`)}</SelectItem>)}
+        </SelectContent></Select></label>
       </div>
       <div className="fidelity-card-scroll" role="region" aria-label={t("cost.warnings")} tabIndex={0}>
       <table aria-label={t("cost.warnings")}><thead><tr>{["date", "coin", "amount", "reason"].map((key) => <th key={key}>{t(`cost.fidelity.gap.${key}`)}</th>)}</tr></thead>

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -69,7 +71,9 @@ export function CustomPriceFields({
   currency?: string;
   rate?: number;
 }) {
-  return <div className="space-y-4">
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const dialog = container?.closest<HTMLElement>('[role="dialog"][data-state="open"]');
+  return <div ref={setContainer} className="space-y-4">
     <div className="space-y-2">
       <Label>{t("config.customPrice.mode")}</Label>
       <RadioGroup aria-label={t("config.customPrice.mode")} value={draft.kind} onValueChange={(kind) => onChange({ ...draft, kind: kind as PriceDraft["kind"] })} className="grid gap-2">
@@ -95,11 +99,10 @@ export function CustomPriceFields({
     {draft.kind === "follow" && <>
       <div className="space-y-2">
         <Label htmlFor="custom-price-type">{t("config.customPrice.assetType")}</Label>
-        <select id="custom-price-type" className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-          value={draft.assetType} onChange={(event) => onChange({ ...draft, assetType: event.target.value as AssetType })}>
-          <option value="crypto">{t("coin.assetType.crypto")}</option>
-          <option value="stock">{t("coin.assetType.stock")}</option>
-        </select>
+        <Select value={draft.assetType} onValueChange={(value) => onChange({ ...draft, assetType: value as AssetType })}><SelectTrigger id="custom-price-type" className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"><SelectValue /></SelectTrigger><SelectContent portalContainer={dialog}>
+          <SelectItem value="crypto">{t("coin.assetType.crypto")}</SelectItem>
+          <SelectItem value="stock">{t("coin.assetType.stock")}</SelectItem>
+        </SelectContent></Select>
       </div>
       <div className="space-y-2">
         <Label htmlFor="custom-price-symbol">{t("config.customPrice.symbol")}</Label>

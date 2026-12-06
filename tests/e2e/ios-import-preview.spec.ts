@@ -47,7 +47,8 @@ test("iOS confirms before replacing a local snapshot", async ({ page }) => {
   await page.goto("/#/settings/data?section=backup");
   await page.getByRole("button", { name: "逐条检查快照" }).click();
   const review = page.getByRole("dialog", { name: "逐条检查快照" });
-  await review.getByRole("combobox").selectOption("replace");
+  await review.getByRole("combobox").click();
+  await page.getByRole("option", { name: "用文件替换" }).click();
   await review.getByRole("button", { name: "应用所选操作" }).click();
   const confirm = page.getByRole("alertdialog", { name: "替换本地快照？" });
   await expect(confirm).toContainText("已选 1 条");

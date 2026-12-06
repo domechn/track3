@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import React from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -105,7 +106,7 @@ it("lets an iPhone owner choose an alert kind in one form row", async () => {
   render(<GoalsAlerts />);
   await userEvent.click(screen.getByRole("button", { name: "Add alert" }));
   const kind = screen.getByRole("combobox", { name: "Alert kind" });
-  await userEvent.selectOptions(kind, "asset_value_target");
+  await chooseSelect(kind, "Asset value goal");
   expect(screen.getByRole("textbox", { name: "Symbol" })).toBeInTheDocument();
 });
 

@@ -104,7 +104,7 @@
 .t3-fidelity-segmented { display: flex; width: 100%; padding: 2px; border-radius: 999px; background: #1a1a1e; }
 .t3-fidelity-segmented button { flex: 1; height: 28px; border: 0; border-radius: 999px; background: transparent; color: #9b9da3; font-size: 12px; font-weight: 500; cursor: pointer; }
 .t3-fidelity-segmented button.selected { background: #2a2a30; color: #fff; }
-.t3-fidelity-field > input,.t3-fidelity-field > select { width: 100%; height: 36px; padding: 0 12px; border: 1px solid #3a3a3e; border-radius: 6px; background: #0a0a0b; color: #fff; }
+.t3-fidelity-field > input,.t3-fidelity-field [role="combobox"] { width: 100%; height: 36px; padding: 0 12px; border: 1px solid hsl(var(--control)); border-radius: 6px; background: hsl(var(--sunken)); color: hsl(var(--foreground)); }
 .t3-fidelity-advanced-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .t3-fidelity-switch-field { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
 .t3-fidelity-switch-field b { display: block; }
@@ -150,7 +150,7 @@
 .t3-fidelity-advanced { max-width: 680px; }
 .t3-fidelity-advanced-rows { display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
 .t3-fidelity-advanced-rows > div { display: grid; grid-template-columns: 120px 1fr 90px auto; gap: 8px; }
-.t3-fidelity-advanced-rows :is(input,select) { min-width: 0; padding: 6px; border: 1px solid #3a3a3e; border-radius: 6px; background: #0a0a0b; }
+.t3-fidelity-advanced-rows :is(input,[role="combobox"]) { min-width: 0; padding: 6px; border: 1px solid hsl(var(--control)); border-radius: 6px; background: hsl(var(--sunken)); }
 .t3-fidelity-advanced-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 1200px) {
   .t3-fidelity-grid { grid-template-columns: 1fr; }

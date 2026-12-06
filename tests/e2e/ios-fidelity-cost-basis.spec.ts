@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { executeSceneSql, installFidelityRecords } from "./fidelity-records-scenes";
 
@@ -169,7 +169,7 @@ test("the empty year actions match the source's text hierarchy and position", as
   await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await installFidelityRecords(page);
   await page.goto("/#/cost-basis");
-  await page.getByLabel("Tax year").selectOption("2025");
+  await chooseTaxYear(page, "2025");
   const empty = page.locator(".fidelity-no-lots");
   await expect(empty.getByRole("heading", { name: "No sales in 2025" })).toHaveCSS("font-size", "15px");
   await expect(empty.getByRole("button", { name: "Choose another year" })).toHaveCSS("color", "rgb(155, 157, 163)");
@@ -379,7 +379,7 @@ test("default, export, methods, range, lots and gaps", async ({ page }) => {
   await page.screenshot({ path: `${dir}/cost-basis-open-phone-long.png`, fullPage: true,
     style: longPageCaptureStyle });
   await page.getByRole("button", { name: /Dispositions/ }).click();
-  await page.getByLabel("Tax year").selectOption("2025");
+  await chooseTaxYear(page, "2025");
   await expect(page.getByRole("button", { name: /^Export$/ })).toBeEnabled();
   await page.getByLabel("Tax year").blur();
   await page.mouse.click(20, 20);
@@ -415,11 +415,11 @@ test("phone keeps the holding days control and describes a custom threshold accu
 test("phone saves the selected tax year across a reload", async ({ page }) => {
   await installFidelityRecords(page);
   await page.goto("/#/cost-basis");
-  await page.getByLabel("Tax year").selectOption("2024");
+  await chooseTaxYear(page, "2024");
   await page.getByLabel("Tax year").blur();
   await expect(page.locator(".fidelity-cost")).toHaveAttribute("aria-busy", "false");
   await page.reload();
-  await expect(page.getByLabel("Tax year")).toHaveValue("2024");
+  await expect(page.getByLabel("Tax year")).toContainText("2024");
 });
 
 test("Export traps focus, closes with Escape, restores focus, and closes on navigation", async ({ page }) => {
@@ -452,15 +452,15 @@ test("empty year action focuses a real year list and selecting a year persists",
   await page.goto("/#/cost-basis");
   await expect(page.locator(".fidelity-cost")).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
   const year = page.getByRole("combobox", { name: "Tax year" });
-  await expect(year).toHaveValue("2026");
-  await year.selectOption("2025");
+  await expect(year).toContainText("2026");
+  await chooseTaxYear(page, "2025");
   await expect(page.getByRole("button", { name: "Choose another year" })).toBeVisible();
   await page.getByRole("button", { name: "Choose another year" }).click();
   await expect(year).toBeFocused();
-  await year.selectOption("2024");
+  await chooseTaxYear(page, "2024");
   await expect(page.locator(".fidelity-cost")).toHaveAttribute("aria-busy", "false");
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Tax year" })).toHaveValue("2024");
+  await expect(page.getByRole("combobox", { name: "Tax year" })).toContainText("2024");
 });
 
 test("cost basis reached from Analytics keeps Back visible", async ({ page }) => {
@@ -627,7 +627,7 @@ test("empty tax year has both recovery actions and a centered by-asset empty box
   await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await installFidelityRecords(page);
   await page.goto("/#/cost-basis");
-  await page.getByLabel("Tax year").selectOption("2025");
+  await chooseTaxYear(page, "2025");
   await expect(page.locator(".fidelity-cost")).toHaveAttribute("aria-busy", "false");
   expect(Math.round((await page.locator(".fidelity-kpi-primary > :nth-child(3) span").first().boundingBox())!.x)).toBe(157);
   await expect(page.locator(".fidelity-cost-by-asset .fidelity-chart-empty")).toBeVisible();
@@ -641,7 +641,7 @@ test("empty tax year has both recovery actions and a centered by-asset empty box
   await expect(page.getByRole("button", { name: "Show open lots" })).toHaveCSS("font-size", "12px");
   await page.getByRole("button", { name: "Choose another year" }).click();
   await expect(page.getByLabel("Tax year")).toBeFocused();
-  await expect(page.getByLabel("Tax year")).toHaveValue("2025");
+  await expect(page.getByLabel("Tax year")).toContainText("2025");
 });
 
 test("SOL quantity uses the same four decimals in its warning and data gaps", async ({ page }) => {
@@ -651,3 +651,8 @@ test("SOL quantity uses the same four decimals in its warning and data gaps", as
   await expect(page.locator(".fidelity-cost-warning")).toContainText("35.0000 SOL", { timeout: 20_000 });
   await expect(page.locator(".fidelity-cost-gaps tbody")).toContainText("35.0000");
 });
+
+async function chooseTaxYear(page: Page, year: string) {
+  await page.getByRole("combobox", { name: "Tax year" }).click();
+  await page.getByRole("option", { name: year, exact: true }).click();
+}

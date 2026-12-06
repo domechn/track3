@@ -257,8 +257,7 @@ body:has(.fd-page), .app-layout:has(.fd-page) { background:hsl(var(--background)
 .fd-coin-changes.manual>.fd-coin-metric,.fd-coin-changes.manual>.fd-coin-metric:nth-child(3),.fd-coin-changes.manual>.fd-coin-metric:nth-child(4) { min-height:106px; padding:0 10px 0; border-top:0; border-left:1px solid var(--fd-border); }
 .fd-coin-changes.manual>.fd-coin-metric:first-child { padding-left:0; border-left:0; }
 .fd-range-select { display:inline-flex; align-items:center; height:30px; padding:0 12px; gap:6px; border:1px solid var(--fd-control); border-radius:6px; background:var(--fd-sunken); color:var(--fd-text); }
-.fd-range-select::after { content:""; width:7px; height:7px; margin-left:2px; border-right:1.5px solid var(--fd-faint); border-bottom:1.5px solid var(--fd-faint); transform:rotate(45deg) translateY(-2px); pointer-events:none; }
-.fd-position .fd-range-select select { width:auto; max-width:none; height:28px; padding:0; appearance:none; border:0; background:transparent; cursor:pointer; }
+.fd-position .fd-range-select [role="combobox"] { width:auto; max-width:none; height:28px; min-height:0; padding:0; border:0; background:transparent; font-size:12px; cursor:pointer; }
 .fd-position { margin-top:17px; }
 .fd-position-grid { grid-template-rows:72px 54px 72px; row-gap:16px; }
 .fd-position-grid>.fd-coin-metric { min-height:0; }
@@ -266,7 +265,7 @@ body:has(.fd-page), .app-layout:has(.fd-page) { background:hsl(var(--background)
 .fd-lot-header { height:24px; }
 .fd-tx-row { height:64px; min-height:64px; padding:10px 0; }
 .fd-coin .fd-card nav { margin-top:12px; }
-.fd-coin .fd-card nav select { color:var(--fd-text); background:var(--fd-surface); border-color:var(--fd-border); }
+.fd-coin .fd-card nav [role="combobox"] { color:var(--fd-text); background:var(--fd-surface); border-color:var(--fd-border); }
 .fd-coin-transactions .fd-tx-main b,.fd-coin-transactions .fd-tx-main strong { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .fd-tx-row small { margin-top:4px; line-height:16px; }
 .fd-coin-trend:has(.fd-manual-rows) .fd-empty { min-height:90px; padding:12px; margin-bottom:14px; }

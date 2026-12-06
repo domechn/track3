@@ -1,10 +1,11 @@
+import { chooseSelect } from "@/test/radix-select";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import ImportPreview from "./import-preview";
 import type { ImportPreviewRow } from "@/middlelayers/datamanager";
 import zh from "@/i18n/locales/zh.json";
 
-it("shows each snapshot and applies row and bulk choices without hiding collision warnings", () => {
+it("shows each snapshot and applies row and bulk choices without hiding collision warnings", async () => {
   const rows: ImportPreviewRow[] = [
     { uuid: "new", createdAt: "2024-01-01T00:00:00Z", total: 5, assetCount: 2, status: "new", choice: "import", transactionIdCollisions: 1 },
     { uuid: "same", createdAt: "2024-01-02T00:00:00Z", total: 6, assetCount: 3, status: "same", choice: "skip", transactionIdCollisions: 0 },
@@ -19,7 +20,7 @@ it("shows each snapshot and applies row and bulk choices without hiding collisio
       { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(row.createdAt)))).toBeInTheDocument();
   }
   fireEvent.click(screen.getByRole("button", { name: "Replace all different" }));
-  fireEvent.change(within(screen.getByTestId("import-row-new")).getByRole("combobox"), { target: { value: "skip" } });
+  await chooseSelect(within(screen.getByTestId("import-row-new")).getByRole("combobox"), "Skip");
   fireEvent.click(screen.getByRole("button", { name: "Apply selected choices" }));
   expect(onImport).not.toHaveBeenCalled();
   expect(screen.getByText(/1 selected/i)).toBeInTheDocument();

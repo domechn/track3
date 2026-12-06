@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -334,32 +335,29 @@ export default function Rebalance({ currency, quoteColor = "green-up-red-down" }
                   : "grid grid-cols-[minmax(90px,1fr)_minmax(85px,1fr)_72px_32px] items-end gap-1.5 sm:grid-cols-[150px_minmax(120px,1fr)_110px_32px] touch:grid-cols-2 touch:sm:grid-cols-[150px_minmax(120px,1fr)_110px_44px]"}>
                   <label className="space-y-1 text-xs text-muted-foreground">
                     <span>{t("rebalance.targetKind")}</span>
-                    <select className={`${mobile ? "h-11" : "h-8"} w-full rounded-md border border-input bg-background px-2 text-xs text-foreground`}
-                      value={target.kind} onChange={(event) => {
+                    <Select value={target.kind} onValueChange={(value) => {
                         const percent = target.percent;
                         const previousAsset = target.kind === "asset"
                           ? { assetType: target.assetType, symbol: target.symbol } : target.previousAsset;
-                        updateTarget(index, event.target.value === "cash"
+                        updateTarget(index, value === "cash"
                           ? { kind: "cash", percent, previousAsset }
-                          : event.target.value === "type"
+                          : value === "type"
                             ? { kind: "type", assetType: target.kind === "cash" ? "crypto" : target.assetType, percent, previousAsset }
                             : { kind: "asset", assetType: previousAsset?.assetType ?? "crypto", symbol: previousAsset?.symbol ?? "", percent });
-                      }}>
-                      <option value="asset">{t("rebalance.targetAsset")}</option>
-                      <option value="type">{t("rebalance.targetType")}</option>
-                      <option value="cash">{t(stablecoinsAsCash ? "rebalance.targetCash" : "rebalance.targetCashOnly")}</option>
-                    </select>
+                      }}><SelectTrigger aria-label={t("rebalance.targetKind")} className={`${mobile ? "h-11" : "h-8"} w-full rounded-md border border-input bg-background px-2 text-xs text-foreground`}><SelectValue /></SelectTrigger><SelectContent>
+                      <SelectItem value="asset">{t("rebalance.targetAsset")}</SelectItem>
+                      <SelectItem value="type">{t("rebalance.targetType")}</SelectItem>
+                      <SelectItem value="cash">{t(stablecoinsAsCash ? "rebalance.targetCash" : "rebalance.targetCashOnly")}</SelectItem>
+                    </SelectContent></Select>
                   </label>
                   {target.kind === "cash" ? <span className="pb-2 text-xs">{t(stablecoinsAsCash ? "rebalance.targetCash" : "rebalance.targetCashOnly")}</span> :
                     target.kind === "type" ? (
                       <label className="space-y-1 text-xs text-muted-foreground">
                         <span>{t("rebalance.targetType")}</span>
-                        <select className={`${mobile ? "h-11" : "h-8"} w-full rounded-md border border-input bg-background px-2 text-xs text-foreground`}
-                          value={target.assetType}
-                          onChange={(event) => updateTarget(index, { ...target, assetType: event.target.value as AssetType })}>
-                          <option value="crypto">{t("rebalance.crypto")}</option>
-                          <option value="stock">{t("rebalance.stock")}</option>
-                        </select>
+                        <Select value={target.assetType} onValueChange={(value) => updateTarget(index, { ...target, assetType: value as AssetType })}><SelectTrigger aria-label={t("rebalance.targetType")} className={`${mobile ? "h-11" : "h-8"} w-full rounded-md border border-input bg-background px-2 text-xs text-foreground`}><SelectValue /></SelectTrigger><SelectContent>
+                          <SelectItem value="crypto">{t("rebalance.crypto")}</SelectItem>
+                          <SelectItem value="stock">{t("rebalance.stock")}</SelectItem>
+                        </SelectContent></Select>
                       </label>
                     ) : (
                       <label className="space-y-1 text-xs text-muted-foreground">
@@ -438,11 +436,10 @@ export default function Rebalance({ currency, quoteColor = "green-up-red-down" }
             <CardContent className="grid grid-cols-2 gap-2 px-4 pb-4 md:grid-cols-4">
               <label htmlFor="rebalance-mode" className="space-y-1 text-xs text-muted-foreground">
                 <span>{t("rebalance.mode")}</span>
-                <select id="rebalance-mode" className="touch:h-11 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground h-8"
-                  value={mode} onChange={(event) => setMode(event.target.value as "full" | "buys")}>
-                  <option value="full">{t("rebalance.modeFull")}</option>
-                  <option value="buys">{t("rebalance.modeBuys")}</option>
-                </select>
+                <Select value={mode} onValueChange={(value) => setMode(value as "full" | "buys")}><SelectTrigger id="rebalance-mode" className="touch:h-11 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground h-8"><SelectValue /></SelectTrigger><SelectContent>
+                  <SelectItem value="full">{t("rebalance.modeFull")}</SelectItem>
+                  <SelectItem value="buys">{t("rebalance.modeBuys")}</SelectItem>
+                </SelectContent></Select>
               </label>
               {numberField("rebalance-cash", t("rebalance.injectedCash").replace("{currency}", currency.currency), injectedCash, setInjectedCash)}
               {numberField("rebalance-minimum", t("rebalance.minimumTrade").replace("{currency}", currency.currency), minimumTradeValue, setMinimumTradeValue)}

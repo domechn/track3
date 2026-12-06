@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -168,7 +169,7 @@ describe("Rebalance page", () => {
     await user.click(await screen.findByRole("button", { name: "Plan actions" }));
     await user.click(await screen.findByRole("button", { name: "Advanced setup" }));
     expect(screen.getByText("Manual setup").closest("details")).toHaveAttribute("open");
-    expect(screen.getAllByLabelText("Target kind")[0]).toHaveValue("type");
+    expect(screen.getAllByLabelText("Target kind")[0]).toHaveTextContent("Asset type");
     expect(screen.getByLabelText("New cash (USD)")).toBeInTheDocument();
     expect(screen.getByLabelText("Trade mode")).toBeInTheDocument();
     expect(screen.getByLabelText("Tolerance band (%)")).toHaveValue(3);
@@ -396,7 +397,7 @@ describe("Rebalance page", () => {
     render(<Rebalance currency={currency} />);
     expect(await screen.findByRole("table", { name: "Suggested trades" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("New cash (USD)"), { target: { value: "20" } });
-    fireEvent.change(screen.getByLabelText("Trade mode"), { target: { value: "buys" } });
+    await chooseSelect(screen.getByLabelText("Trade mode"), "Only buys");
     expect(screen.getByRole("row", { name: /ETH/ })).toHaveTextContent("Buy");
     expect(screen.getByRole("row", { name: /ETH/ })).toHaveTextContent("20.00");
     expect(screen.getByRole("row", { name: /BTC/ })).toHaveTextContent("No trade");
@@ -570,11 +571,11 @@ describe("Rebalance page", () => {
     await screen.findByText("Set targets to see suggestions.");
     fireEvent.click(screen.getByRole("button", { name: "Add target" }));
     expect(screen.getByLabelText("Target percentage for Coin or asset")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Target kind"), { target: { value: "type" } });
-    fireEvent.change(screen.getByLabelText("Asset type"), { target: { value: "stock" } });
+    await chooseSelect(screen.getByLabelText("Target kind"), "Asset type");
+    await chooseSelect(screen.getByLabelText("Asset type"), "Stock");
     fireEvent.change(screen.getByLabelText("Target percentage for Stock"), { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: "Add target" }));
-    fireEvent.change(screen.getAllByLabelText("Target kind")[1], { target: { value: "cash" } });
+    await chooseSelect(screen.getAllByLabelText("Target kind")[1], "Cash / stablecoins");
     fireEvent.change(screen.getByLabelText("Target percentage for Cash / stablecoins"), { target: { value: "40" } });
     fireEvent.change(screen.getByLabelText("Tolerance band (%)"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Save targets" }));
@@ -594,9 +595,9 @@ describe("Rebalance page", () => {
     });
     render(<Rebalance currency={currency} />);
     const kind = await screen.findByLabelText("Target kind");
-    fireEvent.change(kind, { target: { value: "type" } });
-    fireEvent.change(kind, { target: { value: "cash" } });
-    fireEvent.change(kind, { target: { value: "asset" } });
+    await chooseSelect(kind, "Asset type");
+    await chooseSelect(kind, "Cash / stablecoins");
+    await chooseSelect(kind, "Coin or asset");
     expect(screen.getByRole("textbox", { name: "Symbol" })).toHaveValue("AAPL");
     fireEvent.click(screen.getByRole("button", { name: "Save targets" }));
     await waitFor(() => expect(saveRebalanceProfile).toHaveBeenCalledWith({

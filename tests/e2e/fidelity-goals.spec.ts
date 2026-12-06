@@ -190,9 +190,12 @@ test("falling move thresholds round trip through the phone editor as negative va
   await page.goto("/#/goals");
   await page.getByRole("button", { name: "Add rule" }).first().click();
   const editor = page.getByRole("dialog", { name: "Add rule" });
-  await editor.getByRole("combobox", { name: "Kind" }).selectOption("asset_price_move");
-  await editor.getByRole("combobox", { name: "Asset" }).selectOption("crypto:BTC");
-  await editor.getByRole("combobox", { name: "Comparator" }).selectOption("lte");
+  await editor.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: "Asset price move" }).click();
+  await editor.getByRole("combobox", { name: "Asset" }).click();
+  await page.getByRole("option", { name: /BTC Bitcoin/ }).click();
+  await editor.getByRole("combobox", { name: "Comparator" }).click();
+  await page.getByRole("option", { name: "falls more than" }).click();
   await editor.getByRole("spinbutton", { name: "Threshold" }).fill("10");
   await editor.getByRole("button", { name: "Add rule" }).click();
   await expect(page.getByText("Falls more than 10% in 7 days")).toBeVisible();
@@ -247,7 +250,8 @@ test("rule edit, invalid add, and delete use approved overlays", async ({ page }
   })).toEqual({ y: 425, height: 32 });
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Add rule" }).first().click();
-  await page.getByRole("combobox", { name: "Kind" }).selectOption("asset_price_move");
+  await page.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: "Asset price move" }).click();
   await page.getByRole("button", { name: "Add rule" }).last().click();
   await capture(page, "goals-edit-error", false);
   await expect(page.getByText("2 fields need attention")).toBeVisible();

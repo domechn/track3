@@ -62,6 +62,8 @@ SQLite with versioned migrations in `src-tauri/migrations/` (`init`, `v01t02`, `
 
 ## Code Style
 
+- App TSX uses the project Radix Select instead of native `<select>`; any required exception needs a same-line `// native-select-ok: <reason>` comment.
+
 - TypeScript is strict (`tsconfig.json`); fix types instead of suppressing.
 - Use path alias `@/*` for local imports (`tsconfig.json`, `vite.config.ts`).
 - Keep existing file naming: kebab-case component files in `src/components/`.

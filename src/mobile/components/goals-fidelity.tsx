@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -235,13 +236,13 @@ export default function GoalsFidelity({
           <div><b>{t("fidelity.goals.fieldsAttention")}</b><span>{t("fidelity.goals.fieldsRequired")}</span></div></div>}
         <label className="pf-editor-field">{t("fidelity.goals.kind")}
           <span className="pf-select"><span aria-hidden="true">{kindFor(draft.kind)}</span>
-          <select aria-label={t("fidelity.goals.kind")} value={draft.kind} onChange={(event) => onDraft({ ...draft, kind: event.target.value as AlertKind,
-            window: event.target.value === "asset_price_move" ? "7d" : draft.window,
-            threshold: event.target.value === "asset_price_move" || event.target.value === "portfolio_value_change"
+          <Select value={draft.kind} onValueChange={(value) => onDraft({ ...draft, kind: value as AlertKind,
+            window: value === "asset_price_move" ? "7d" : draft.window,
+            threshold: value === "asset_price_move" || value === "portfolio_value_change"
               ? draft.threshold && draft.comparator === "lte" && !draft.threshold.startsWith("-")
                 ? `-${draft.threshold}` : draft.threshold : draft.threshold,
-            cooldownMinutes: event.target.value === "asset_price_move" ? "1440" : draft.cooldownMinutes })}>
-            {kindIds.map((kind) => <option key={kind} value={kind}>{kindFor(kind)}</option>)}</select></span></label>
+            cooldownMinutes: value === "asset_price_move" ? "1440" : draft.cooldownMinutes })}><SelectTrigger aria-label={t("fidelity.goals.kind")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+            {kindIds.map((kind) => <SelectItem key={kind} value={kind}>{kindFor(kind)}</SelectItem>)}</SelectContent></Select></span></label>
         {["asset_value_target", "asset_price_target", "asset_price_move", "allocation_deviation"].includes(draft.kind) &&
           <label className="pf-editor-field">{t("fidelity.goals.asset")}
             <span className={`pf-select ${invalid && !draft.symbol.trim() ? "pf-invalid" : ""}`}>
@@ -251,40 +252,38 @@ export default function GoalsFidelity({
                 : selectedAsset ? <span className="pf-select-asset" aria-hidden="true"><b>{selectedAsset.symbol}</b>
                 <span>{planAssetName(selectedAsset)} · {usd(selectedAsset.price)}</span></span>
                 : <span className="pf-select-placeholder" aria-hidden="true">{t("fidelity.goals.chooseAsset")}</span>}
-            <select aria-label={t("fidelity.goals.asset")}
-              value={draft.symbol ? `${draft.assetType}:${draft.symbol}` : ""} onChange={(event) => {
-                if (event.target.value.endsWith(":*")) {
-                  onDraft({ ...draft, assetType: event.target.value.startsWith("stock:") ? "stock" : "crypto", symbol: "*" });
+            <Select value={draft.symbol ? `${draft.assetType}:${draft.symbol}` : "__none__"} onValueChange={(value) => {
+                if ((value === "__none__" ? "" : value).endsWith(":*")) {
+                  onDraft({ ...draft, assetType: (value === "__none__" ? "" : value).startsWith("stock:") ? "stock" : "crypto", symbol: "*" });
                   return;
                 }
-                const asset = snapshots[0]?.assets.find((item) => `${item.assetType}:${item.symbol}` === event.target.value);
+                const asset = snapshots[0]?.assets.find((item) => `${item.assetType}:${item.symbol}` === (value === "__none__" ? "" : value));
                 onDraft({ ...draft, assetType: asset?.assetType ?? draft.assetType, symbol: asset?.symbol ?? "" });
-              }}>
-              <option value="">{t("fidelity.goals.chooseAsset")}</option>
+              }}><SelectTrigger aria-label={t("fidelity.goals.asset")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+              <SelectItem value="__none__">{t("fidelity.goals.chooseAsset")}</SelectItem>
               {draft.kind === "allocation_deviation" && <>
-                <option value="crypto:*">{t("fidelity.goals.anyCryptoAsset")}</option>
-                <option value="stock:*">{t("fidelity.goals.anyStockAsset")}</option>
+                <SelectItem value="crypto:*">{t("fidelity.goals.anyCryptoAsset")}</SelectItem>
+                <SelectItem value="stock:*">{t("fidelity.goals.anyStockAsset")}</SelectItem>
               </>}
-              {draft.symbol && draft.symbol !== "*" && !selectedAsset && <option value={`${draft.assetType}:${draft.symbol}`}>{draft.symbol}</option>}
-              {snapshots[0]?.assets.map((asset) => <option key={`${asset.assetType}:${asset.symbol}`} value={`${asset.assetType}:${asset.symbol}`}>
-                {asset.symbol} {planAssetName(asset)} · {usd(asset.price)}</option>)}
-            </select></span>
+              {draft.symbol && draft.symbol !== "*" && !selectedAsset && <SelectItem value={`${draft.assetType}:${draft.symbol}`}>{draft.symbol}</SelectItem>}
+              {snapshots[0]?.assets.map((asset) => <SelectItem key={`${asset.assetType}:${asset.symbol}`} value={`${asset.assetType}:${asset.symbol}`}>
+                {asset.symbol} {planAssetName(asset)} · {usd(asset.price)}</SelectItem>)}
+            </SelectContent></Select></span>
             {invalid && !draft.symbol.trim() && <small className="pf-field-error"><PlanIcon name="alert" />{t("fidelity.goals.chooseAssetError")}</small>}
           </label>}
         <label className="pf-editor-field">{t("fidelity.goals.comparator")}
           <span className="pf-select"><span aria-hidden="true">{comparatorLabel(draft.comparator)}</span>
-          <select aria-label={t("fidelity.goals.comparator")} value={draft.comparator}
-            onChange={(event) => {
-              const comparator = event.target.value as "gte" | "lte";
+          <Select value={draft.comparator} onValueChange={(value) => {
+              const comparator = value as "gte" | "lte";
               const negative = comparator === initialMoveSign.current.comparator
                 ? initialMoveSign.current.negative : comparator === "lte";
               if (moveKind) moveSign.current = { id: draft.id, kind: draft.kind, comparator, negative };
               onDraft({ ...draft, comparator, threshold: moveKind && thresholdMagnitude
                 ? `${negative ? "-" : ""}${thresholdMagnitude}` : draft.threshold });
-            }}>
-            <option value="gte">{comparatorLabel("gte")}</option>
-            <option value="lte">{comparatorLabel("lte")}</option>
-          </select></span></label>
+            }}><SelectTrigger aria-label={t("fidelity.goals.comparator")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+            <SelectItem value="gte">{comparatorLabel("gte")}</SelectItem>
+            <SelectItem value="lte">{comparatorLabel("lte")}</SelectItem>
+          </SelectContent></Select></span></label>
         <label className="pf-editor-field">{t("fidelity.goals.threshold")}
           <span className={`pf-editor-number ${invalid && invalidThreshold ? "pf-invalid" : ""}`}>
             {unitLabel(draft.kind) === "$" && "$"}
@@ -305,10 +304,9 @@ export default function GoalsFidelity({
               onClick={() => onDraft({ ...draft, window })}>{windowName(window)}</button>)}</div></div>}
         <label className="pf-editor-field">{t("fidelity.goals.cooldown")}
           <span className="pf-select"><span aria-hidden="true">{cooldownOptions.find(([value]) => value === draft.cooldownMinutes)?.[1] ?? t("fidelity.goals.chooseCooldown")}</span>
-          <select aria-label={t("fidelity.goals.cooldown")} value={draft.cooldownMinutes}
-            onChange={(event) => onDraft({ ...draft, cooldownMinutes: event.currentTarget.value })}>
+          <Select value={draft.cooldownMinutes} onValueChange={(value) => onDraft({ ...draft, cooldownMinutes: value })}><SelectTrigger aria-label={t("fidelity.goals.cooldown")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
             {cooldownOptions.map(([value, label]) =>
-              <option key={value} value={value}>{label}</option>)}</select></span></label>
+              <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></span></label>
         <div className={`pf-preview ${invalid ? "pf-dim" : ""}`}><span>{t("fidelity.goals.preview")}</span>
           <p>{invalid ? t("fidelity.goals.previewIncomplete") : previewMove
             ? highlightPreview(previewText, [draft.symbol, `${draft.threshold}%`, windowName(draft.window)], previewMove)

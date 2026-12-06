@@ -537,7 +537,7 @@
   :is(.ios-d3-goals, .ios-d3-rebalance) .glass:where(:not([data-ai-setup-card])) > div:first-child { padding: 18px 18px 10px; }
   :is(.ios-d3-goals, .ios-d3-rebalance) .glass > div:nth-child(2) { padding: 0 18px 18px; }
   :is(.ios-d3-goals, .ios-d3-rebalance) button:not([role="switch"]) { min-height: 44px; border-radius: 11px; box-shadow: none; }
-  :is(.ios-d3-goals, .ios-d3-rebalance) :is(input:not([type="checkbox"]):not([type="range"]), select) { min-height: 44px; border-color: transparent; border-radius: 10px; background: hsl(var(--secondary)); font-size: 16px; }
+  :is(.ios-d3-goals, .ios-d3-rebalance) :is(input:not([type="checkbox"]):not([type="range"]), [role="combobox"]) { min-height: 44px; border-color: transparent; border-radius: 10px; background: hsl(var(--secondary)); font-size: 16px; }
   :is(.ios-d3-goals, .ios-d3-rebalance) .text-xs { font-size: 13px; line-height: 1.3; }
   :is(.ios-d3-goals, .ios-d3-rebalance) .ios-d3-ai-suggestions { flex-wrap: wrap; min-width: 0; overflow: visible; margin: 0; padding: 0; }
   :is(.ios-d3-goals, .ios-d3-rebalance) [data-ai-setup-suggestion] { flex: 0 1 auto; max-width: 100%; height: auto; min-height: 44px; border: 0; border-radius: 16px; background: hsl(var(--secondary)); padding: 8px 14px; font-size: 13px; line-height: 1.3; white-space: normal; text-align: left; overflow-wrap: anywhere; }
@@ -563,7 +563,7 @@
   .ios-d3-goal-rule button.text-destructive { color: var(--ios-loss); }
   #goal-rule-editor { border: 0; border-radius: 14px; background: hsl(var(--card)); box-shadow: none; }
   #goal-rule-editor .flex.flex-wrap.gap-2 button { min-height: 44px; border-radius: 99px; }
-  #goal-rule-editor :is(input, select) { min-height: 44px; font-size: 16px; }
+  #goal-rule-editor :is(input, [role="combobox"]) { min-height: 44px; font-size: 16px; }
   .ios-d3-goal-editor { max-width: 560px; margin: 0 auto; padding-bottom: 120px; }
   .ios-d3-goal-editor > button:first-child { padding-left: 0; color: hsl(var(--primary)); font-size: 17px; }
   .ios-d3-goal-editor-nav { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 52px; margin-inline: -20px; padding-inline: 16px; }
@@ -574,12 +574,12 @@
   .ios-d3-goal-editor #goal-rule-editor .ios-d3-goal-editor-heading { display: none; }
   .ios-d3-goal-editor #goal-rule-editor { background: transparent; }
   .ios-d3-goal-editor #goal-rule-editor .ios-d3-goal-editor-content { padding: 16px 0; }
-  .ios-d3-goal-editor #goal-rule-editor :is(input, select) { min-height: 48px; border: 0; border-radius: 12px; background: hsl(var(--card)); color: hsl(var(--foreground)); }
+  .ios-d3-goal-editor #goal-rule-editor :is(input, [role="combobox"]) { min-height: 48px; border: 0; border-radius: 12px; background: hsl(var(--card)); color: hsl(var(--foreground)); }
   .ios-d3-goal-rule label:has(.ios-switch) { gap: 6px; font-size: 13px; }
   .ios-d3-rebalance .ios-d3-target { position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 0; border-radius: 14px; background: hsl(var(--card)); padding: 16px; }
-  .ios-d3-rebalance .ios-d3-target :is(input:not([type="range"]), select) { border: 0; border-radius: 10px; background: hsl(var(--secondary)); color: hsl(var(--foreground)); font-size: 16px; }
+  .ios-d3-rebalance .ios-d3-target :is(input:not([type="range"]), [role="combobox"]) { border: 0; border-radius: 10px; background: hsl(var(--secondary)); color: hsl(var(--foreground)); font-size: 16px; }
   .ios-d3-rebalance .ios-d3-target input::placeholder { color: hsl(var(--muted-foreground)); }
-  .ios-d3-rebalance .ios-d3-target select { padding: 0 10px; font-size: 16px; }
+  .ios-d3-rebalance .ios-d3-target [role="combobox"] { padding: 0 10px; font-size: 16px; }
   .ios-d3-target > label:has(input[type="number"]) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .ios-d3-target > label:has(input[type="number"]) input { width: 92px; text-align: right; }
   .ios-d3-target > div:has(input[type="range"]) { order: 2; }
@@ -1706,7 +1706,7 @@ body:has(#app-top-bar .t3-topbar-sync-button) .ios-d3-toast-viewport > li[data-s
 .ios-d3-rebalance.t3-manage-rebalance > details { border: 1px solid hsl(var(--border)); border-radius: var(--radius); background: hsl(var(--card)); }
 .ios-d3-rebalance.t3-manage-rebalance details > summary { border-radius: var(--radius); background: hsl(var(--card)); color: hsl(var(--foreground)); font-size: 13px; }
 .ios-d3-rebalance.t3-manage-rebalance .ios-d3-target { border: 1px solid hsl(var(--border)); border-radius: var(--radius); background: hsl(var(--card)); padding: 12px; }
-.ios-d3-rebalance.t3-manage-rebalance .ios-d3-target :is(input:not([type="range"]), select) { border: 1px solid hsl(var(--control)); border-radius: var(--radius); background: hsl(var(--sunken)); color: hsl(var(--foreground)); font-size: 16px; }
+.ios-d3-rebalance.t3-manage-rebalance .ios-d3-target :is(input:not([type="range"]), [role="combobox"]) { border: 1px solid hsl(var(--control)); border-radius: var(--radius); background: hsl(var(--sunken)); color: hsl(var(--foreground)); font-size: 16px; }
 .ios-d3-rebalance.t3-manage-rebalance .ios-d3-rebalance-presets { border-radius: var(--radius-pill); background: hsl(var(--secondary)); }
 .ios-d3-rebalance.t3-manage-rebalance .ios-d3-rebalance-presets > button { border-radius: var(--radius-pill); background: transparent; color: hsl(var(--muted-foreground)); }
 .ios-d3-rebalance.t3-manage-rebalance .ios-d3-rebalance-presets > button:active { background: hsl(var(--raised)); color: hsl(var(--foreground)); }
@@ -1737,7 +1737,7 @@ body:has(#app-top-bar .t3-topbar-sync-button) .ios-d3-toast-viewport > li[data-s
 .ios-d3-goals.t3-manage-goals .t3-goals-history li { border: 0; border-top: 1px solid hsl(var(--rule)); border-radius: 0; padding: 12px 0; }
 .ios-d3-goal-editor .ios-d3-goal-editor-nav { border-bottom: 1px solid hsl(var(--border)); background: hsl(var(--card)); }
 .ios-d3-goal-editor #goal-rule-editor .ios-d3-goal-editor-content { padding: 16px; }
-.ios-d3-goal-editor #goal-rule-editor :is(input, select) { border: 1px solid hsl(var(--control)); border-radius: var(--radius); background: hsl(var(--sunken)); }
+.ios-d3-goal-editor #goal-rule-editor :is(input, [role="combobox"]) { border: 1px solid hsl(var(--control)); border-radius: var(--radius); background: hsl(var(--sunken)); }
 
 .ios-d3-chat.t3-manage-assistant { background: hsl(var(--background)); border: 0; box-shadow: none; }
 .ios-d3-chat.t3-manage-assistant .ios-d3-chat-header { border-bottom: 1px solid hsl(var(--border)); background: hsl(var(--background)); }
@@ -2012,7 +2012,7 @@ body:has(.fidelity-cost) {
   border-radius: 999px; font-weight: 500; white-space: nowrap;
 }
 .fidelity-pill:focus-visible, .fidelity-segments button:focus-visible,
-.fidelity-cost select:focus-visible, .fidelity-cost input:focus-visible,
+.fidelity-cost [role="combobox"]:focus-visible, .fidelity-cost input:focus-visible,
 .fidelity-cost button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 .fidelity-export-button {
   position: relative; isolation: isolate; min-width: 116px; gap: 7px;
@@ -2053,8 +2053,8 @@ body:has(.fidelity-cost) {
 .fidelity-year-select { height: 34px; display: flex; align-items: center; border: 1px solid var(--f-control);
   border-radius: 6px; background: var(--f-sunken); padding-right: 10px; }
 .fidelity-year-select { width: 100%; transform: translateY(-2px); }
-.fidelity-year-select select {
-  appearance: none; width: 100%; height: 100%; min-width: 0; min-height: 0;
+.fidelity-year-select [role="combobox"] {
+  width: 100%; height: 100%; min-width: 0; min-height: 0;
   border: 0; background: transparent; padding: 0 12px; outline: none;
 }
 .fidelity-year-select svg { flex: none; width: 18px; height: 18px; color: var(--f-faint); pointer-events: none; }
@@ -2237,7 +2237,7 @@ body:has(.fidelity-cost) {
 .fidelity-cost-stable-note { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 8px; color: var(--f-faint); font-size: 12px; }
 .fidelity-cost-stable-note svg { flex: none; width: 14px; height: 14px; }
 .fidelity-gap-filter { display: inline-flex; align-items: center; position: relative; max-width: 100%; margin: 0 0 12px; }
-.fidelity-gap-filter select { appearance: none; height: 36px; max-width: 100%; border: 1px solid var(--f-control);
+.fidelity-gap-filter [role="combobox"] { height: 36px; min-height: 0; max-width: 100%; border: 1px solid var(--f-control);
   border-radius: 6px; background: var(--f-sunken); padding: 0 34px 0 12px; }
 .fidelity-gap-filter svg { position: absolute; right: 10px; width: 14px; height: 14px; pointer-events: none; color: var(--f-faint); }
 .fidelity-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--f-border); padding-top: 12px; color: var(--f-faint); }
@@ -3589,7 +3589,7 @@ body:has(.fidelity-history, .fidelity-history-detail) {
   .fidelity-custom-segment { display: flex; width: fit-content; border: 1px solid #222224; border-radius: 999px; background: #1c1c20; padding: 2px; }
   .fidelity-custom-segment button { min-height: 28px; border: 0; border-radius: 999px; background: transparent; padding: 0 12px; color: #9b9da3; font-size: 12px; }
   .fidelity-custom-segment button[aria-checked="true"] { background: #303036; color: white; }
-  .fidelity-custom-editor select { width: 100%; height: 44px; min-height: 44px; appearance: none; border: 1px solid #3a3a3e; border-radius: 6px; background: #0a0a0b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239b9da3' stroke-width='2'%3E%3Cpath d='m4 7 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 20px; padding: 0 40px 0 12px; color: white; font-size: 13px; }
+  .fidelity-custom-editor [role="combobox"] { width: 100%; height: 44px; min-height: 44px; border: 1px solid hsl(var(--control)); border-radius: 6px; background: hsl(var(--sunken)); padding: 0 12px; color: hsl(var(--foreground)); font-size: 13px; }
 }
 
 @font-face {
@@ -4080,7 +4080,7 @@ body:has(.fidelity-history, .fidelity-history-detail) {
   #app-main-content .fidelity-b-sync .sync-device-actions { padding: 14px 0 0; }
   body :is(input, textarea, select) { font-size: 16px !important; }
   #app-main-content .fidelity-blacklist-add input,
-  .fidelity-editor-overlay :is(input, textarea, select),
+  .fidelity-editor-overlay :is(input, textarea, [role="combobox"]),
   #app-main-content .fidelity-b :is(input:not([type="checkbox"]), textarea, select) { font-size: 16px !important; }
   #app-main-content .fidelity-blacklist-add button { font-size: 13px; }
   #app-main-content .fidelity-blacklist-row button { font-size: 13px; }

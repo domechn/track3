@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import { render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
@@ -137,7 +138,7 @@ it("normalizes a falling portfolio move when switching from a value rule", async
     /></MemoryRouter>;
   }
   render(<Editor />);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "portfolio_value_change");
+  await chooseSelect(screen.getByRole("combobox", { name: "Kind" }), "Portfolio value change");
   const threshold = screen.getByRole("spinbutton", { name: "Threshold" });
   expect(threshold).toHaveValue(50000);
   await userEvent.clear(threshold);
@@ -160,7 +161,7 @@ it("keeps the entered magnitude when switching to a move kind", async () => {
     /></MemoryRouter>;
   }
   render(<Editor />);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "asset_price_move");
+  await chooseSelect(screen.getByRole("combobox", { name: "Kind" }), "Asset price move");
   expect(screen.getByRole("spinbutton", { name: "Threshold" })).toHaveValue(12);
 });
 
@@ -261,7 +262,7 @@ it("shows a stored two-hour cooldown in the editor without changing its selected
     draft: { ...draft, kind: "asset_price_move", symbol: "BTC", threshold: "10", cooldownMinutes: "120" },
     prices: { "24h": { "crypto:BTC": 56_000 } },
   });
-  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveValue("120");
+  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveTextContent("2 hours");
   expect(screen.getByText("2 hours", { selector: ".pf-select > span" })).toBeInTheDocument();
   expect(screen.getByText(/2 hour cooldown/)).toBeInTheDocument();
 });
@@ -274,7 +275,7 @@ it("names a 30-minute cooldown in minutes in the rule and preview", () => {
     prices: { "24h": { "crypto:BTC": 56_000 } },
   });
   expect(screen.getByText("Cooldown 30m")).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveValue("30");
+  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveTextContent("30 minutes");
   expect(screen.getByText(/30 minute cooldown/)).toBeInTheDocument();
 });
 
@@ -286,7 +287,7 @@ it("shows a zero cooldown as zero minutes without inventing a day", () => {
     prices: { "24h": { "crypto:BTC": 56_000 } },
   });
   expect(screen.getByText("Cooldown 0m")).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveValue("0");
+  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveTextContent("0 minutes");
   expect(screen.getByText(/0 minute cooldown/)).toBeInTheDocument();
 });
 
@@ -389,8 +390,8 @@ it.each([
   }
   render(<Editor />);
   const select = screen.getByRole("combobox", { name: "Comparator" });
-  await userEvent.selectOptions(select, comparator === "gte" ? "lte" : "gte");
-  await userEvent.selectOptions(select, comparator);
+  await chooseSelect(select, comparator === "gte" ? "falls more than" : "rises more than");
+  await chooseSelect(select, comparator === "gte" ? "rises more than" : "falls more than");
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(saved[0]).toMatchObject({ comparator, threshold: expected });
 });
@@ -412,11 +413,11 @@ it("resets a legacy move sign baseline when the same rule is reopened after savi
     /></MemoryRouter>;
   }
   render(<Editor />);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Comparator" }), "lte");
+  await chooseSelect(screen.getByRole("combobox", { name: "Comparator" }), "falls more than");
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(saved[0]).toMatchObject({ comparator: "lte", threshold: -10 });
   await userEvent.click(screen.getByRole("button", { name: "Reopen editor" }));
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Comparator" }), "gte");
+  await chooseSelect(screen.getByRole("combobox", { name: "Comparator" }), "rises more than");
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(saved[1]).toMatchObject({ comparator: "gte", threshold: 10 });
 });
@@ -436,7 +437,7 @@ it("types a falling move as negative after changing the comparator with an empty
     /></MemoryRouter>;
   }
   render(<Editor />);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Comparator" }), "lte");
+  await chooseSelect(screen.getByRole("combobox", { name: "Comparator" }), "falls more than");
   await userEvent.type(screen.getByRole("spinbutton", { name: "Threshold" }), "5");
   await userEvent.click(within(document.querySelector(".pf-editor-footer") as HTMLElement).getByRole("button", { name: "Add rule" }));
   expect(saved[0]).toMatchObject({ comparator: "lte", threshold: -5 });
@@ -455,8 +456,8 @@ it("types a falling move as negative when the comparator was chosen before the m
     /></MemoryRouter>;
   }
   render(<Editor />);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Comparator" }), "lte");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "portfolio_value_change");
+  await chooseSelect(screen.getByRole("combobox", { name: "Comparator" }), "falls to or below");
+  await chooseSelect(screen.getByRole("combobox", { name: "Kind" }), "Portfolio value change");
   await userEvent.type(screen.getByRole("spinbutton", { name: "Threshold" }), "5");
   await userEvent.click(within(document.querySelector(".pf-editor-footer") as HTMLElement).getByRole("button", { name: "Add rule" }));
   expect(saved[0]).toMatchObject({ kind: "portfolio_value_change", comparator: "lte", threshold: -5 });
@@ -481,7 +482,7 @@ it("saves the selected asset type when stock and crypto share a symbol", async (
     /></MemoryRouter>;
   }
   render(<Editor />);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Asset" }), "stock:BTC");
+  await chooseSelect(screen.getByRole("combobox", { name: "Asset" }), "BTC BTC · $90.00");
   expect(document.querySelector(".pf-select-asset")).toHaveTextContent("BTC · $90.00");
   expect(document.querySelector(".pf-select-asset")).not.toHaveTextContent("Bitcoin");
   await userEvent.click(within(document.querySelector(".pf-editor-footer") as HTMLElement).getByRole("button", { name: "Add rule" }));
@@ -582,10 +583,10 @@ it("lets an any-asset allocation rule retain its wildcard after changing the ass
   }
   render(<Editor />);
   const asset = screen.getByRole("combobox", { name: "Asset" });
-  expect(asset).toHaveValue("crypto:*");
+  expect(asset).toHaveTextContent("Any crypto asset");
   expect(asset.closest(".pf-select")).toHaveTextContent("Any crypto asset");
-  await userEvent.selectOptions(asset, "crypto:BTC");
-  await userEvent.selectOptions(asset, "crypto:*");
+  await chooseSelect(asset, "BTC Bitcoin · $60.00");
+  await chooseSelect(asset, "Any crypto asset");
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(saved[0]).toMatchObject({ kind: "allocation_deviation", assetType: "crypto", symbol: "*" });
 });

@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { useDarkTheme } from "./common/theme";
@@ -194,18 +195,16 @@ export default function GoalsAlerts({ currency, isProUser }: { currency?: Curren
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-sm">
             <span>{t("goals.kind")}</span>
-            <select className="h-10 w-full rounded-md border bg-background px-3" value={draft.kind}
-              onChange={(e) => setDraft({ ...draft, kind: e.target.value as AlertKind })}>
-              {templates.map((kind) => <option key={kind} value={kind}>{t(`goals.kind.${kind}`)}</option>)}
-            </select>
+            <Select value={draft.kind} onValueChange={(value) => setDraft({ ...draft, kind: value as AlertKind })}><SelectTrigger aria-label={t("goals.kind")} className="h-10 w-full rounded-md border bg-background px-3"><SelectValue /></SelectTrigger><SelectContent>
+              {templates.map((kind) => <SelectItem key={kind} value={kind}>{t(`goals.kind.${kind}`)}</SelectItem>)}
+            </SelectContent></Select>
           </label>
           {needsAsset(draft.kind) && <>
             <label className="space-y-1 text-sm">
               <span>{t("goals.assetType")}</span>
-              <select className="h-10 w-full rounded-md border bg-background px-3" value={draft.assetType}
-                onChange={(e) => setDraft({ ...draft, assetType: e.target.value as AssetType })}>
-                <option value="crypto">{t("rebalance.crypto")}</option><option value="stock">{t("rebalance.stock")}</option>
-              </select>
+              <Select value={draft.assetType} onValueChange={(value) => setDraft({ ...draft, assetType: value as AssetType })}><SelectTrigger aria-label={t("goals.assetType")} className="h-10 w-full rounded-md border bg-background px-3"><SelectValue /></SelectTrigger><SelectContent>
+                <SelectItem value="crypto">{t("rebalance.crypto")}</SelectItem><SelectItem value="stock">{t("rebalance.stock")}</SelectItem>
+              </SelectContent></Select>
             </label>
             <label className="space-y-1 text-sm">
               <span>{t("goals.symbol")}</span>
@@ -216,10 +215,9 @@ export default function GoalsAlerts({ currency, isProUser }: { currency?: Curren
           </>}
           <label className="space-y-1 text-sm">
             <span>{t("goals.comparator")}</span>
-            <select className="h-10 w-full rounded-md border bg-background px-3" value={draft.comparator}
-              onChange={(e) => setDraft({ ...draft, comparator: e.target.value as AlertComparator })}>
-              <option value="gte">{t("goals.atLeast")}</option><option value="lte">{t("goals.atMost")}</option>
-            </select>
+            <Select value={draft.comparator} onValueChange={(value) => setDraft({ ...draft, comparator: value as AlertComparator })}><SelectTrigger aria-label={t("goals.comparator")} className="h-10 w-full rounded-md border bg-background px-3"><SelectValue /></SelectTrigger><SelectContent>
+              <SelectItem value="gte">{t("goals.atLeast")}</SelectItem><SelectItem value="lte">{t("goals.atMost")}</SelectItem>
+            </SelectContent></Select>
           </label>
           <label className="space-y-1 text-sm">
             <span>{t("goals.threshold")}</span>
@@ -230,10 +228,9 @@ export default function GoalsAlerts({ currency, isProUser }: { currency?: Curren
           </label>
           {needsWindow(draft.kind) && <label className="space-y-1 text-sm">
             <span>{t("goals.window")}</span>
-            <select className="h-10 w-full rounded-md border bg-background px-3" value={draft.window}
-              onChange={(e) => setDraft({ ...draft, window: e.target.value as AlertWindow })}>
-              <option value="24h">24h</option><option value="7d">7d</option><option value="30d">30d</option>
-            </select>
+            <Select value={draft.window} onValueChange={(value) => setDraft({ ...draft, window: value as AlertWindow })}><SelectTrigger aria-label={t("goals.window")} className="h-10 w-full rounded-md border bg-background px-3"><SelectValue /></SelectTrigger><SelectContent>
+              <SelectItem value="24h">24h</SelectItem><SelectItem value="7d">7d</SelectItem><SelectItem value="30d">30d</SelectItem>
+            </SelectContent></Select>
           </label>}
           <label className="space-y-1 text-sm">
             <span>{t("goals.cooldown")}</span>

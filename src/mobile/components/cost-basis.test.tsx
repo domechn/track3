@@ -1,3 +1,4 @@
+import { chooseSelect } from "@/test/radix-select";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import CostBasisPage from "@/mobile/components/cost-basis";
@@ -231,7 +232,7 @@ it("marks old phone report busy as soon as the visible filter changes", async ()
   render(<CostBasisPage />);
   await screen.findByRole("button", { name: "Dispositions 1" }, { timeout: 15_000 });
   await waitFor(() => expect(document.querySelector(".fidelity-cost")).toHaveAttribute("aria-busy", "false"));
-  fireEvent.change(screen.getByLabelText("Tax year"), { target: { value: "2024" } });
+  await chooseSelect(screen.getByLabelText("Tax year"), "2024");
   expect(document.querySelector(".fidelity-cost")).toHaveAttribute("aria-busy", "true");
 });
 
@@ -391,7 +392,7 @@ it("filters phone gaps by reason and pages six real warnings", async () => {
   expect(table).not.toHaveTextContent("GAP-6");
   fireEvent.click(screen.getByRole("button", { name: "Next page of Data gaps to review" }));
   expect(table).toHaveTextContent("GAP-6");
-  fireEvent.change(screen.getByRole("combobox", { name: "Reason" }), { target: { value: "unknown-disposal" } });
+  await chooseSelect(screen.getByRole("combobox", { name: "Reason" }), "Unknown disposal");
   expect(within(table).getAllByRole("row")).toHaveLength(2);
   expect(table).toHaveTextContent("SOL");
   expect(table).not.toHaveTextContent("GAP-6");

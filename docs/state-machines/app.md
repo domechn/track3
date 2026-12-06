@@ -4,6 +4,8 @@ Updater, Pro checkout, encryption key rotation dialog, sources auto-save, alert 
 
 ## Conventions for UI machines
 
+- App TSX uses the project Radix Select instead of native `<select>`; any required exception needs a same-line `// native-select-ok: <reason>` comment.
+
 - **The code is the source of truth.** A table here documents the transitions a component performs. Where the code exports the same table (for example `updateTransitions` in `src/components/auto-updater-state.ts`), a test keeps the two in step.
 - **Expose the phase in the DOM.** Put `data-state="<phase>"` on the element that represents the machine. The value is the literal phase from the TypeScript union, never translated copy.
 - **Add `data-testid` only when there is no accessible role** to query by, such as a hidden marker element.

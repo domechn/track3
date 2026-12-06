@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 export type ComparisonSort = "currentValue" | "valueChange" | "percentChange";
 
 type SortableRow = {
@@ -18,11 +19,10 @@ export function ComparisonSortSelect({ value, onChange, t }: {
 }) {
   return <label className="comparison-sort mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground">
     {t("comparison.sort.label")}
-    <select className="rounded-md border border-input bg-background px-2 py-1 text-foreground"
-      value={value} onChange={(event) => onChange(event.target.value as ComparisonSort)}>
-      <option value="currentValue">{t("comparison.sort.currentValue")}</option>
-      <option value="valueChange">{t("comparison.sort.valueChange")}</option>
-      <option value="percentChange">{t("comparison.sort.percentChange")}</option>
-    </select>
+    <Select value={value} onValueChange={(value) => onChange(value as ComparisonSort)}><SelectTrigger aria-label={t("comparison.sort.label")} className="rounded-md border border-input bg-background px-2 py-1 text-foreground"><SelectValue /></SelectTrigger><SelectContent>
+      <SelectItem value="currentValue">{t("comparison.sort.currentValue")}</SelectItem>
+      <SelectItem value="valueChange">{t("comparison.sort.valueChange")}</SelectItem>
+      <SelectItem value="percentChange">{t("comparison.sort.percentChange")}</SelectItem>
+    </SelectContent></Select>
   </label>;
 }

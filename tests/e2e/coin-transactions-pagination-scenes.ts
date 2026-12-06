@@ -80,10 +80,12 @@ export function coinTransactionPaginationTests() {
     await card.locator("nav").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${output}/${testInfo.project.name}-${theme}-footer2.png` });
     const pageSize = card.getByRole("combobox", { name: "Rows per page" });
-    await pageSize.selectOption("50");
+    await pageSize.click();
+    await page.getByRole("option", { name: "50", exact: true }).click();
     await expect(rows).toHaveCount(50);
     await expect(card).toContainText("Showing 1-50 of 313");
-    await pageSize.selectOption(mobile ? "15" : "25");
+    await pageSize.click();
+    await page.getByRole("option", { name: mobile ? "15" : "25", exact: true }).click();
     await expect(rows).toHaveCount(mobile ? 15 : 25);
     await card.getByRole("button", { name: "Last" }).click();
     await expect(rows).toHaveCount(13);

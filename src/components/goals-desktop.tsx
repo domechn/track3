@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import type { AlertHistory, AlertKind, AlertPrices, AlertRule, AlertSnapshot, AlertWindow } from "@/middlelayers/alerts";
 import { measureRule } from "@/middlelayers/alerts";
@@ -93,6 +94,7 @@ export default function GoalsDesktop(props: Props) {
   const [deleteRule, setDeleteRule] = useState<AlertRule | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const [editorDialog, setEditorDialog] = useState<HTMLElement | null>(null);
   const latest = props.snapshots[0];
   const measurements = rules.map((rule) => measureRule(rule, props.snapshots, props.prices, props.targets));
   const currentTotal = latest?.assets.reduce((sum, asset) => sum + asset.value, 0) ?? 0;
@@ -294,7 +296,7 @@ export default function GoalsDesktop(props: Props) {
       <DialogDescription>{t("goals.clearConfirm")}</DialogDescription><div className="t3-fidelity-goal-delete-actions"><button onClick={() => setClearOpen(false)}>{t("common.cancel")}</button><button className="danger" onClick={() => { props.onClear(); setClearOpen(false); }}>{t("goals.fidelity.clear")}</button></div>
     </DialogContent></Dialog>
     <Dialog open={props.editorOpen} onOpenChange={(open) => { if (!open) closeEditor(); }}>
-      <DialogContent className="t3-goals-drawer t3-fidelity-goal-drawer" onCloseAutoFocus={(event) => { event.preventDefault(); props.onEditorCloseFocus(); }}>
+      <DialogContent ref={setEditorDialog} className="t3-goals-drawer t3-fidelity-goal-drawer" onCloseAutoFocus={(event) => { event.preventDefault(); props.onEditorCloseFocus(); }}>
         <div className="t3-fidelity-drawer-head"><div><DialogTitle>{props.draft.id ? t("goals.editRule") : t("goals.fidelity.addRule")}</DialogTitle>
           <DialogDescription>{props.draft.id && editRule ? ruleTitle(editRule, t) : t("goals.fidelity.editorSubtitle")}</DialogDescription></div>
           <button aria-label={t("common.close")} onClick={closeEditor}><FidelityIcon name="close" /></button></div>
@@ -302,30 +304,30 @@ export default function GoalsDesktop(props: Props) {
           {props.status && <div className="t3-fidelity-banner" role="alert"><FidelityIcon name="alert" /><div><b>{props.status}</b></div></div>}
           {(assetError || thresholdError) && <div className="t3-fidelity-banner" role="alert"><FidelityIcon name="alert" /><div><b>{t("goals.fidelity.fieldsError").replace("{count}", String([assetError, thresholdError].filter(Boolean).length))}</b>
             <span>{t("goals.fidelity.fieldsHint")}</span></div></div>}
-          <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.kind")}</b><select aria-label={t("goals.fidelity.kind")} value={props.draft.kind} onChange={(event) => {
-            const kind = event.target.value as AlertKind;
+          <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.kind")}</b><Select value={props.draft.kind} onValueChange={(value) => {
+            const kind = value as AlertKind;
             props.onDraft({ ...props.draft, kind, symbol: "", threshold: "", window: kind === "asset_price_move" ? "7d" : "24h" });
             setAttempted(false);
-          }}>{kinds.map((kind) => <option key={kind} value={kind}>{kindName(kind, t)}</option>)}</select><small>{t(`goals.fidelity.kindHint.${props.draft.kind}`)}</small></label>
-          {needsAsset(props.draft.kind) && <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.asset")}</b><span className="t3-fidelity-asset-select"><select aria-label={t("goals.fidelity.asset")} className={assetError ? "error" : ""} value={props.draft.symbol ? `${props.draft.assetType}:${props.draft.symbol}` : ""} onChange={(event) => {
-            const asset = assets.find((item) => `${item.assetType}:${item.symbol}` === event.target.value);
+          }}><SelectTrigger aria-label={t("goals.fidelity.kind")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent portalContainer={editorDialog}>{kinds.map((kind) => <SelectItem key={kind} value={kind}>{kindName(kind, t)}</SelectItem>)}</SelectContent></Select><small>{t(`goals.fidelity.kindHint.${props.draft.kind}`)}</small></label>
+          {needsAsset(props.draft.kind) && <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.asset")}</b><span className="t3-fidelity-asset-select"><Select value={props.draft.symbol ? `${props.draft.assetType}:${props.draft.symbol}` : "__none__"} onValueChange={(value) => {
+            const asset = assets.find((item) => `${item.assetType}:${item.symbol}` === (value === "__none__" ? "" : value));
             props.onDraft({ ...props.draft, assetType: asset?.assetType ?? props.draft.assetType, symbol: asset?.symbol ?? "" });
-          }}>
-            <option value="">{t("goals.fidelity.chooseAsset")}</option>{assets.map((asset) => <option key={`${asset.assetType}:${asset.symbol}`} value={`${asset.assetType}:${asset.symbol}`}>{asset.symbol} · {money(asset.price)}</option>)}
-          </select>{props.draft.symbol && <span className="t3-fidelity-asset-select-value"><b>{props.draft.symbol}</b><span>{money(assets.find((asset) => asset.symbol === props.draft.symbol && asset.assetType === props.draft.assetType)?.price ?? 0)}</span></span>}</span>
+          }}><SelectTrigger aria-label={t("goals.fidelity.asset")} className={`min-w-0 ${assetError ? "error" : ""}`}><SelectValue /></SelectTrigger><SelectContent portalContainer={editorDialog}>
+            <SelectItem value="__none__">{t("goals.fidelity.chooseAsset")}</SelectItem>{assets.map((asset) => <SelectItem key={`${asset.assetType}:${asset.symbol}`} value={`${asset.assetType}:${asset.symbol}`}>{asset.symbol} · {money(asset.price)}</SelectItem>)}
+          </SelectContent></Select>{props.draft.symbol && <span className="t3-fidelity-asset-select-value"><b>{props.draft.symbol}</b><span>{money(assets.find((asset) => asset.symbol === props.draft.symbol && asset.assetType === props.draft.assetType)?.price ?? 0)}</span></span>}</span>
           {assetError ? <small className="error"><FidelityIcon name="alert" />{t("goals.fidelity.assetError")}</small> : <small>{t("goals.fidelity.assetHint")}</small>}</label>}
-          <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.comparator")}</b><select aria-label={t("goals.fidelity.comparator")} value={props.draft.comparator} onChange={(event) => props.onDraft({ ...props.draft, comparator: event.target.value as "gte" | "lte" })}>
-            <option value="gte">{t(props.draft.kind === "asset_price_move" ? "goals.fidelity.comparator.rises" : props.draft.kind === "asset_price_target" ? "goals.fidelity.comparator.above" : "goals.fidelity.comparator.reaches")}</option>
-            <option value="lte">{t(props.draft.kind === "asset_price_move" ? "goals.fidelity.comparator.falls" : props.draft.kind === "asset_price_target" ? "goals.fidelity.comparator.below" : "goals.fidelity.comparator.fallsTo")}</option>
-          </select></label>
+          <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.comparator")}</b><Select value={props.draft.comparator} onValueChange={(value) => props.onDraft({ ...props.draft, comparator: value as "gte" | "lte" })}><SelectTrigger aria-label={t("goals.fidelity.comparator")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent portalContainer={editorDialog}>
+            <SelectItem value="gte">{t(props.draft.kind === "asset_price_move" ? "goals.fidelity.comparator.rises" : props.draft.kind === "asset_price_target" ? "goals.fidelity.comparator.above" : "goals.fidelity.comparator.reaches")}</SelectItem>
+            <SelectItem value="lte">{t(props.draft.kind === "asset_price_move" ? "goals.fidelity.comparator.falls" : props.draft.kind === "asset_price_target" ? "goals.fidelity.comparator.below" : "goals.fidelity.comparator.fallsTo")}</SelectItem>
+          </SelectContent></Select></label>
           <label className="t3-fidelity-drawer-field"><b>{t("goals.threshold")}</b><span className={`t3-fidelity-threshold ${thresholdError ? "error" : ""}`}><input type="number" aria-label={t("goals.threshold")} value={props.draft.threshold} onChange={(event) => props.onDraft({ ...props.draft, threshold: event.target.value })} /><span>{["asset_price_move", "portfolio_value_change"].includes(props.draft.kind) ? "%" : props.draft.kind === "allocation_deviation" ? t("goals.fidelity.pointUnit") : props.currencySymbol ?? "$"}</span></span>
             {thresholdError ? <small className="error"><FidelityIcon name="alert" />{t("goals.fidelity.thresholdError")}</small> : <small>{t(`goals.fidelity.thresholdHint.${props.draft.kind}`)}</small>}</label>
           {needsWindow(props.draft.kind) && <div className="t3-fidelity-drawer-field"><b>{t("goals.window")}</b><div className="t3-fidelity-segmented">{(["24h", "7d", "30d"] as AlertWindow[]).map((value) =>
             <button key={value} className={props.draft.window === value ? "selected" : ""} onClick={() => props.onDraft({ ...props.draft, window: value })}>{windowName(value, t)}</button>)}</div>
             <small className="t3-fidelity-window-hint">{t("goals.fidelity.windowHint")}</small></div>}
-          <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.cooldown")}</b><select aria-label={t("goals.fidelity.cooldown")} value={props.draft.cooldownMinutes} onChange={(event) => props.onDraft({ ...props.draft, cooldownMinutes: event.target.value })}>
-            {[["60", "oneHour"], ["360", "sixHours"], ["1440", "24h"], ["10080", "7d"]].map(([value, label]) => <option key={value} value={value}>{t(`goals.fidelity.window.${label}`)}</option>)}
-            {!["60", "360", "1440", "10080"].includes(props.draft.cooldownMinutes) && <option value={props.draft.cooldownMinutes}>{cooldownLabel(Number(props.draft.cooldownMinutes))}</option>}</select>
+          <label className="t3-fidelity-drawer-field"><b>{t("goals.fidelity.cooldown")}</b><Select value={props.draft.cooldownMinutes} onValueChange={(value) => props.onDraft({ ...props.draft, cooldownMinutes: value })}><SelectTrigger aria-label={t("goals.fidelity.cooldown")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent portalContainer={editorDialog}>
+            {[["60", "oneHour"], ["360", "sixHours"], ["1440", "24h"], ["10080", "7d"]].map(([value, label]) => <SelectItem key={value} value={value}>{t(`goals.fidelity.window.${label}`)}</SelectItem>)}
+            {!["60", "360", "1440", "10080"].includes(props.draft.cooldownMinutes) && <SelectItem value={props.draft.cooldownMinutes}>{cooldownLabel(Number(props.draft.cooldownMinutes))}</SelectItem>}</SelectContent></Select>
             <small>{t("goals.fidelity.cooldownHint")}</small></label>
           <div className={`t3-fidelity-preview ${assetError || thresholdError ? "dim" : ""}`}><small>{t("goals.fidelity.preview")}</small><div>{assetError || thresholdError
             ? t("goals.fidelity.previewIncomplete")
