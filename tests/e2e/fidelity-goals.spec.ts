@@ -194,6 +194,10 @@ test("falling move thresholds round trip through the phone editor as negative va
   await page.getByRole("option", { name: "Asset price move" }).click();
   await editor.getByRole("combobox", { name: "Asset" }).click();
   await page.getByRole("option", { name: /BTC Bitcoin/ }).click();
+  await expect(editor.locator(".pf-select-asset")).toBeVisible();
+  await expect(editor.locator(".pf-select-asset b")).toHaveCSS("font-weight", "600");
+  await expect(editor.locator(".pf-select-asset span")).toHaveCSS("color", "rgb(154, 156, 162)");
+  await expect(editor.getByRole("combobox", { name: "Asset" })).toBeVisible();
   await editor.getByRole("combobox", { name: "Comparator" }).click();
   await page.getByRole("option", { name: "falls more than" }).click();
   await editor.getByRole("spinbutton", { name: "Threshold" }).fill("10");
@@ -255,6 +259,9 @@ test("rule edit, invalid add, and delete use approved overlays", async ({ page }
   await page.getByRole("button", { name: "Add rule" }).last().click();
   await capture(page, "goals-edit-error", false);
   await expect(page.getByText("2 fields need attention")).toBeVisible();
+  expect(await page.locator(".pf-select.pf-invalid [role=combobox]").evaluate((node) =>
+    getComputedStyle(node).borderColor)).toBe(await page.locator(".pf-editor-number.pf-invalid").evaluate((node) =>
+    getComputedStyle(node).borderColor));
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Delete SOL 7d move" }).click();
   await page.evaluate(() => document.getElementById("app-main-content")!.scrollTo(0, 0));

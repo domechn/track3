@@ -2054,7 +2054,7 @@ body:has(.fidelity-cost) {
   border-radius: 6px; background: var(--f-sunken); padding-right: 10px; }
 .fidelity-year-select { width: 100%; transform: translateY(-2px); }
 .fidelity-year-select [role="combobox"] {
-  width: 100%; height: 100%; min-width: 0; min-height: 0;
+  width: 100%; height: 44px; min-width: 0; min-height: 44px;
   border: 0; background: transparent; padding: 0 12px; outline: none;
 }
 .fidelity-year-select svg { flex: none; width: 18px; height: 18px; color: var(--f-faint); pointer-events: none; }
@@ -2237,7 +2237,7 @@ body:has(.fidelity-cost) {
 .fidelity-cost-stable-note { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 8px; color: var(--f-faint); font-size: 12px; }
 .fidelity-cost-stable-note svg { flex: none; width: 14px; height: 14px; }
 .fidelity-gap-filter { display: inline-flex; align-items: center; position: relative; max-width: 100%; margin: 0 0 12px; }
-.fidelity-gap-filter [role="combobox"] { height: 36px; min-height: 0; max-width: 100%; border: 1px solid var(--f-control);
+.fidelity-gap-filter [role="combobox"] { height: 44px; min-height: 44px; max-width: 100%; border: 1px solid var(--f-control);
   border-radius: 6px; background: var(--f-sunken); padding: 0 34px 0 12px; }
 .fidelity-gap-filter svg { position: absolute; right: 10px; width: 14px; height: 14px; pointer-events: none; color: var(--f-faint); }
 .fidelity-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--f-border); padding-top: 12px; color: var(--f-faint); }

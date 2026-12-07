@@ -40,7 +40,8 @@ export function coinTransactionPaginationTests() {
     await expect(card).toContainText(mobile ? "Showing 1-15 of 313" : "Showing 1-25 of 313");
     await card.getByTestId("coin-tiny-transactions-review").click();
     const review = page.getByTestId("coin-tiny-transactions-dialog");
-    await expect(review).toHaveAttribute("data-state", "ready");
+    await expect(review).toHaveAttribute("data-state", "open");
+    await expect(review.locator("[data-state=ready]")).toBeVisible();
     await expect(review).toContainText("0.0000000000001 BTC");
     await expect(review.getByRole("button", { name: /delete/i })).toHaveCount(0);
     await page.keyboard.press("Escape");

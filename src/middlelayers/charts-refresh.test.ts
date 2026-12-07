@@ -121,6 +121,8 @@ describe("refresh amount noise", () => {
   it.each([
     ["buy", 1, 1 + 1e-13, 60_000, "crypto", "BTC", undefined],
     ["sell", 1, 1 - 1e-13, 60_000, "crypto", "BTC", undefined],
+    ["buy drift", 1, 1 + 1e-7, 60_000, "crypto", "BTC", undefined],
+    ["sell drift", 1, 1 - 1e-7, 60_000, "crypto", "BTC", undefined],
     ["buy", 100, 100 + 1e-7, 60_000, "crypto", "BTC", undefined],
     ["sell", 100, 100 - 1e-7, 60_000, "crypto", "BTC", undefined],
     ["buy", 1, 1 + 0.00001, 60_000, "crypto", "BTC", "buy"],
@@ -139,17 +141,21 @@ describe("refresh amount noise", () => {
     expect(diff(0.00001, undefined)[0]).toMatchObject({ txnType: "sell", amount: 0.00001 });
   });
 
-  it("records no later transaction across eight shuffled three-source BTC refreshes", () => {
+  it("records no later transaction across all six three-source BTC orders or a matching tiny sale", () => {
     const sources = [0.1, 0.2, 0.3];
+    const orders = [
+      sources, [sources[0], sources[2], sources[1]], [sources[1], sources[0], sources[2]],
+      [sources[1], sources[2], sources[0]], [sources[2], sources[0], sources[1]], [...sources].reverse(),
+    ];
     let previous: AssetModel[] = [];
-    for (let day = 0; day < 8; day++) {
-      const ordered = day % 2 ? [...sources].reverse() : sources;
+    for (const [day, ordered] of orders.entries()) {
       const [coin] = combineCoinLists(ordered.map((amount) => [{ wallet: "Main (2)", symbol: "BTC", assetType: "crypto", amount }]));
       const drafts = generateTransactions(`day-${day}`, at, previous,
         [{ ...coin, price: 60_000, usdValue: coin.amount * 60_000 }]);
       expect(drafts).toHaveLength(day === 0 ? 1 : 0);
       previous = [before(coin.amount)];
     }
+    expect(diff(1, 1 - 1e-7)).toHaveLength(0);
   });
 });
 

@@ -18,6 +18,8 @@ beforeEach(() => vi.mocked(TRANSACTION_HANDLER.listTransactions).mockReset());
 
 it("reads stored transactions and groups only verified sub-cent amount noise by symbol and wallet", async () => {
   vi.mocked(TRANSACTION_HANDLER.listTransactions).mockResolvedValue([
+    { ...row(0, "BTC", "Main (2)", 1, 60_000), txnType: "buy", txnCreatedAt: "2026-11-30T00:00:00.000Z" },
+    { ...row(0, "BTC", "Elsewhere", 1, 60_000), txnType: "buy", txnCreatedAt: "2026-11-30T00:00:00.000Z" },
     row(1, "BTC", "Main (2)", 1e-13, 60_000),
     row(2, "BTC", "Main (2)", 2e-13, 60_000),
     row(3, "BTC", "Elsewhere", 1e-13, 60_000),
@@ -37,4 +39,16 @@ it("reads stored transactions and groups only verified sub-cent amount noise by 
     }),
   ]);
   expect(groups[0].totalAmount).toBeCloseTo(3e-13, 20);
+});
+
+it("uses the prior holding for the value and 0.1% cap, without treating a new tiny holding as noise", async () => {
+  vi.mocked(TRANSACTION_HANDLER.listTransactions).mockResolvedValue([
+    row(4, "BTC", "Main", 0.00001, 60_000),
+    row(2, "BTC", "Main", 1e-7, 60_000),
+    { ...row(1, "BTC", "Main", 1, 60_000), txnType: "buy" },
+    { ...row(3, "DOGE", "Other", 1e-7, 0.000001), txnType: "buy" },
+  ]);
+  const groups = await findNoiseTransactions();
+  expect(groups).toHaveLength(1);
+  expect(groups[0].rows.map((item) => item.id)).toEqual([2]);
 });

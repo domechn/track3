@@ -174,7 +174,9 @@ body:has(.fd-page), .app-layout:has(.fd-page) { background:hsl(var(--background)
 .fd-lot-row { min-height:42px; border-top:1px solid var(--fd-rule); font-size:12px; }
 .fd-lot-header span:not(:first-child),.fd-lot-row span:not(:first-child) { text-align:right; }
 .fd-coin-transactions .fd-card-heading { margin-bottom:10px; }
-.fd-coin-transactions .coin-tiny-review-button { display:block; min-height:44px; margin-bottom:8px; }
+.fd-coin-transactions .fd-card-heading > span { display:flex; align-items:center; height:20px; }
+.fd-coin-transactions .coin-tiny-review-button { display:inline-flex; align-items:center; min-height:44px; white-space:nowrap; }
+.coin-ipad-transactions .coin-tiny-review-button { display:inline-flex; align-items:center; min-height:44px; white-space:nowrap; }
 .fd-tx-filters { position:relative; isolation:isolate; max-width:100%; height:44px; overflow-x:auto; overflow-y:hidden; margin:-6px 0 6px; padding:0 2px; background:transparent; }
 .fd-tx-filters::before { position:absolute; z-index:-1; inset:6px 0; border-radius:4px; background:var(--fd-raised); content:""; }
 .fd-tx-filters button { margin-block:0; padding-inline:10px; }
@@ -257,7 +259,7 @@ body:has(.fd-page), .app-layout:has(.fd-page) { background:hsl(var(--background)
 .fd-coin-changes.manual>.fd-coin-metric,.fd-coin-changes.manual>.fd-coin-metric:nth-child(3),.fd-coin-changes.manual>.fd-coin-metric:nth-child(4) { min-height:106px; padding:0 10px 0; border-top:0; border-left:1px solid var(--fd-border); }
 .fd-coin-changes.manual>.fd-coin-metric:first-child { padding-left:0; border-left:0; }
 .fd-range-select { display:inline-flex; align-items:center; height:30px; padding:0 12px; gap:6px; border:1px solid var(--fd-control); border-radius:6px; background:var(--fd-sunken); color:var(--fd-text); }
-.fd-position .fd-range-select [role="combobox"] { width:auto; max-width:none; height:28px; min-height:0; padding:0; border:0; background:transparent; font-size:12px; cursor:pointer; }
+.fd-position .fd-range-select [role="combobox"] { width:auto; max-width:none; height:44px; min-height:44px; padding:0; border:0; background:transparent; font-size:12px; cursor:pointer; }
 .fd-position { margin-top:17px; }
 .fd-position-grid { grid-template-rows:72px 54px 72px; row-gap:16px; }
 .fd-position-grid>.fd-coin-metric { min-height:0; }

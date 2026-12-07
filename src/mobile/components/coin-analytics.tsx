@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/table";
 import { WalletAnalyzer } from "@/middlelayers/wallet";
 import { timeToDateStr } from "@/utils/date";
+import { TinyTransactionsReview } from "@/components/tiny-transactions-review";
 import {
   CaretSortIcon,
   CheckIcon,
@@ -782,6 +783,7 @@ const App = ({
           <CardTitle className="text-sm font-medium text-muted-foreground">
             {t("coin.history")}
           </CardTitle>
+          <TinyTransactionsReview symbol={symbol} assetType={assetType} sourceName={(wallet) => walletAliasMap[wallet] || wallet} />
         </CardHeader>
         <CardContent className="space-y-2">
           {isMobile && <div style={orderedTransactions.length > transactionPaging.pageSize ? { minHeight: transactionPaging.pageSize * 64 } : undefined}>

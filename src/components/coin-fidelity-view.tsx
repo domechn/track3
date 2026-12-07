@@ -326,11 +326,10 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
       </div>
     </div>
     <section className="coin-fidelity-card coin-fidelity-transactions">
-      <div className="coin-fidelity-section-head"><h2>{t("coin.fidelity.transactions")}</h2><div className="coin-fidelity-controls" role="group" aria-label={t("coin.fidelity.transactions")}>{(["all","buy","sell","deposit","withdraw"] as const).filter((key) => key === "all" || transactions.some((row) => row.txnType === key)).map((key) => {
+      <div className="coin-fidelity-section-head"><h2>{t("coin.fidelity.transactions")}</h2><TinyTransactionsReview symbol={symbol} assetType={assetType} sourceName={sourceName} /><div className="coin-fidelity-controls" role="group" aria-label={t("coin.fidelity.transactions")}>{(["all","buy","sell","deposit","withdraw"] as const).filter((key) => key === "all" || transactions.some((row) => row.txnType === key)).map((key) => {
         const count = key === "all" ? transactions.length : transactions.filter((row) => row.txnType === key).length;
         return <button type="button" key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => setFilter(key)}>{t(`coin.fidelity.${key}`)} {count}</button>;
       })}</div></div>
-      <TinyTransactionsReview symbol={symbol} assetType={assetType} sourceName={sourceName} />
       <div ref={transactionScrollArea} className="coin-fidelity-transaction-scroll" role="region" tabIndex={0} aria-label={t("coin.fidelity.transactions")} aria-busy={transactionsLoading} style={rows.length > paging.pageSize ? { height: Math.min(640, 24.5 + paging.pageSize * 52) } : undefined}>
         {!transactionsLoading && rows.length === 0 ? <EmptyState icon={ClockIcon} title={t("coin.transactions.empty.title")} hint={t("coin.transactions.empty.hint")} />
           : <table><thead><tr><th>{t("coin.fidelity.date")}</th><th>{t("coin.fidelity.type")}</th><th>{t("coin.fidelity.quantity")}</th><th>{t("coin.fidelity.price")}</th><th>{t("coin.fidelity.value")}</th><th>{t("coin.fidelity.source")}</th><th>{t("coin.fidelity.note")}</th><th /></tr></thead>
