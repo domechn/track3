@@ -16,6 +16,7 @@ function useModal(onDismiss?: () => void) {
     )).filter((element) => element.getClientRects().length > 0 || import.meta.env.MODE === "test");
     (controls()[0] ?? root).focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (Array.from(document.querySelectorAll('[aria-modal="true"]')).at(-1) !== root) return;
       if (event.key === "Escape" && dismissRef.current) {
         event.preventDefault();

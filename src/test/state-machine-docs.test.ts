@@ -43,6 +43,7 @@ const machines: Array<[file: string, values: string[]]> = [
   ["ibkr-flex.md", []],
   ["sync.md", [...Object.keys(biometricPhases), ...Object.keys(biometricReasons)]],
   ["split-transaction.md", splitDialogStates],
+  ["app.md", ["loading", "ready", "failed"]],
 ];
 
 describe("state machine docs", () => {

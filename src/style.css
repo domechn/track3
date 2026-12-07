@@ -3752,7 +3752,8 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 .coin-fidelity h2 { font-size: 15px; font-weight: 600; line-height: 20px; }
 .coin-fidelity-position-header > div { position: relative; color: #9b9da3; font-size: 12px; display: flex; align-items: center; gap: 10px; }
 .coin-fidelity-position-header > div::after { content: ""; position: absolute; right: 13px; top: calc(50% - 3.5px); width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); pointer-events: none; }
-.coin-fidelity-position-header [role="combobox"] { width: 131px; height: 30px; min-height: 0; color: hsl(var(--foreground)); background: hsl(var(--sunken)); border: 1px solid hsl(var(--control)); border-radius: 6px; padding: 0 28px 0 12px; font-size: 12px; }
+.dark .coin-fidelity { --coin-position-control: 240 3% 23.5%; }
+.coin-fidelity-position-header [role="combobox"] { width: 131px; height: 30px; min-height: 0; color: hsl(var(--foreground)); background: hsl(var(--sunken)); border: 1px solid hsl(var(--coin-position-control, var(--control))); border-radius: 6px; padding: 0 28px 0 12px; font-size: 12px; }
 .coin-fidelity-position-header [role="combobox"] > svg { display: none; }
 .coin-fidelity-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; gap: 16px; margin-top: 16px; }
 .coin-fidelity-main-column { grid-column: span 7; display: grid; align-content: start; gap: 16px; min-width: 0; }
@@ -3808,7 +3809,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 .coin-fidelity-transactions .t3-empty-state { min-height: 201px; }
 .coin-fidelity-transactions .coin-fidelity-section-head { align-items: center; margin-bottom: 12px; }
 .coin-fidelity-transactions .coin-fidelity-section-head h2 { transform: translateY(-1px); }
-.coin-fidelity-transactions .coin-tiny-review-button { display: block; margin-bottom: 10px; }
+.coin-fidelity-transactions .coin-tiny-review-button { white-space: nowrap; }
 .coin-fidelity-transactions table { font-variant-numeric: tabular-nums; }
 .coin-fidelity-transaction-scroll { overflow: auto; }
 .coin-fidelity-transactions thead { position: sticky; top: 0; z-index: 1; background: #131217; }
@@ -3995,6 +3996,8 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
   .coin-fidelity-heading > div { flex-basis: 100%; }
 }
 @media (max-width: 600px) {
+  .coin-fidelity-position-header [role="combobox"],
+  .coin-fidelity-transactions .coin-tiny-review-button { height: 44px; }
   .coin-fidelity-metrics, .coin-fidelity-custom .coin-fidelity-metrics.top { grid-template-columns: minmax(0, 1fr); }
   .coin-fidelity-metric { border-left: 0; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
   .coin-fidelity-sources table { width: 100%; table-layout: fixed; font-size: 11px; }

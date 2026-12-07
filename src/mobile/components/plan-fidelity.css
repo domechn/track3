@@ -243,9 +243,12 @@
   .pf-editor-field [role="combobox"], .pf-editor-number { display: flex; align-items: center; width: 100%; height: 44px; padding: 0 12px; border: 1px solid hsl(var(--control)); border-radius: 6px; background: hsl(var(--sunken)); color: hsl(var(--foreground)); font: 400 13px/18px "Public Sans Variable", "Public Sans", sans-serif; }
   .pf-select { position: relative; display: flex; align-items: center; width: 100%; height: 44px; font-weight: 400; }
   .pf-select > span[aria-hidden="true"] { display: none; }
+  .pf-select:has(.pf-select-asset) > span[aria-hidden="true"] { position: absolute; inset: 0 auto 0 13px; z-index: 1; display: flex; align-items: center; pointer-events: none; }
+  .pf-select:has(.pf-select-asset) [role="combobox"] { color: transparent; }
+  .pf-select:has(.pf-select-asset) [role="combobox"] svg { color: hsl(var(--faint)); }
   .pf-select [role="combobox"] { min-width: 0; }
   .pf-select:focus-within { border-color: hsl(var(--accent-data)); box-shadow: 0 0 0 3px hsl(var(--accent-data) / .14); }
-  .pf-select.pf-invalid { border-color: hsl(var(--negative)); }
+  .pf-select.pf-invalid [role="combobox"] { border-color: hsl(var(--negative)); }
   .pf-select-asset { display: inline-flex; align-items: center; gap: 8px; }
   .pf-select-asset b { font-weight: 600; }
   .pf-select-asset span, .pf-select-placeholder { color: hsl(var(--faint)); }

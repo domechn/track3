@@ -75,7 +75,7 @@ export default function ImportPreview({ rows, busy, result, onImport, onCancel, 
             <p className="font-medium">{recordedAt} <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs">{t(`data.importPreview.status.${row.status}`)}</span></p>
             <p className="text-xs text-muted-foreground">{t("data.importPreview.rowDetail").replace("{total}", `${currency.symbol}${prettyNumberToLocaleString(currencyWrapper(currency)(row.total))}`).replace("{assets}", String(row.assetCount))}</p>
           </div>
-          <Select value={choices[row.uuid]} onValueChange={(value) => setChoices((previous) => ({ ...previous, [row.uuid]: value as ImportChoice }))} disabled={busy}><SelectTrigger aria-label={t("data.importPreview.choiceFor").replace("{date}", recordedAt)} className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><SelectValue /></SelectTrigger><SelectContent>
+          <Select value={choices[row.uuid]} onValueChange={(value) => setChoices((previous) => ({ ...previous, [row.uuid]: value as ImportChoice }))} disabled={busy}><SelectTrigger aria-label={t("data.importPreview.choiceFor").replace("{date}", recordedAt)} className="min-h-10 w-auto rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><SelectValue /></SelectTrigger><SelectContent>
             {options.map((choice) => <SelectItem key={choice} value={choice}>{t(`data.importPreview.choice.${choice}`)}</SelectItem>)}
           </SelectContent></Select>
         </div>;

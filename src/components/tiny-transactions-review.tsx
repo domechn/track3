@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import type { AssetType } from "@/middlelayers/datafetch/types";
 import { findNoiseTransactions, type NoiseTransactionGroup } from "@/middlelayers/noise-transactions";
 import { useTranslation } from "@/i18n";
+import { timeToDateStr } from "@/utils/date";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 
-export function TinyTransactionsReview({ symbol, assetType, sourceName }: {
+export function TinyTransactionsReview({ symbol, assetType, sourceName, compact = false }: {
   symbol: string;
   assetType: AssetType;
   sourceName: (wallet: string) => string;
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -27,10 +29,11 @@ export function TinyTransactionsReview({ symbol, assetType, sourceName }: {
   const count = groups.reduce((sum, group) => sum + group.count, 0);
   const precise = (amount: number) => amount.toLocaleString("en-US", { maximumFractionDigits: 18 });
   return <>
-    <button type="button" data-testid="coin-tiny-transactions-review" className="coin-tiny-review-button text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      onClick={() => setOpen(true)}>{t("coin.transactions.tinyReview")}</button>
+    <button type="button" data-testid="coin-tiny-transactions-review" aria-label={t("coin.transactions.tinyReview")} className="coin-tiny-review-button text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => setOpen(true)}>{t(compact ? "coin.transactions.tinyReviewShort" : "coin.transactions.tinyReview")}</button>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent data-testid="coin-tiny-transactions-dialog" data-state={state} className="coin-tiny-review-dialog">
+      <DialogContent data-testid="coin-tiny-transactions-dialog" className="coin-tiny-review-dialog">
+        <div data-state={state} className="grid gap-4">
         <DialogHeader>
           <DialogTitle>{t("coin.transactions.tinyDialogTitle")}</DialogTitle>
           <DialogDescription>{t("coin.transactions.tinyDialogDescription")}</DialogDescription>
@@ -44,12 +47,13 @@ export function TinyTransactionsReview({ symbol, assetType, sourceName }: {
                 {groups.map((group) => <section key={`${group.assetType}:${group.symbol}:${group.wallet}`} className="border-t border-border py-3">
                   <h3 className="mb-2 text-sm font-medium">{group.symbol} · {sourceName(group.wallet)}</h3>
                   <ul className="space-y-2">{group.rows.map((row) => <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-                    <span>{new Date(row.txnCreatedAt).toLocaleDateString()} · {t(`coin.txnType.${row.txnType}`)}</span>
+                    <span>{timeToDateStr(new Date(row.txnCreatedAt).getTime())} · {t(`coin.txnType.${row.txnType}`)}</span>
                     <span className="whitespace-nowrap tabular-nums">{precise(row.amount)} {row.symbol} · ${precise(row.amount * row.price)}</span>
                   </li>)}</ul>
                 </section>)}
               </div>}
             </>}
+        </div>
       </DialogContent>
     </Dialog>
   </>;

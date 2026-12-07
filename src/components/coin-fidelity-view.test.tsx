@@ -131,8 +131,10 @@ it("opens a read-only review of tiny stored transactions", async () => {
   render(view(transactions));
   await userEvent.setup().click(screen.getByTestId("coin-tiny-transactions-review"));
   const dialog = await screen.findByTestId("coin-tiny-transactions-dialog");
-  await waitFor(() => expect(dialog).toHaveAttribute("data-state", "ready"));
+  await waitFor(() => expect(dialog.querySelector("[data-state=ready]")).toBeInTheDocument());
+  expect(dialog).toHaveAttribute("data-state", "open");
   expect(within(dialog).getByText("1 tiny transaction found")).toBeInTheDocument();
+  expect(within(dialog).getByText(/2026-12-4/)).toBeInTheDocument();
   expect(within(dialog).getByText(/0\.0000000000001 BTC/)).toBeInTheDocument();
   expect(within(dialog).queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
 });

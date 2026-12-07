@@ -396,10 +396,20 @@ it("opens a read-only tiny transaction review on the phone", async () => {
   const button = await screen.findByTestId("coin-tiny-transactions-review");
   fireEvent.click(button);
   const dialog = await screen.findByTestId("coin-tiny-transactions-dialog");
-  await waitFor(() => expect(dialog).toHaveAttribute("data-state", "ready"));
+  await waitFor(() => expect(dialog.querySelector("[data-state=ready]")).toBeInTheDocument());
+  expect(dialog).toHaveAttribute("data-state", "open");
   expect(within(dialog).getByText("1 tiny transaction found")).toBeInTheDocument();
   expect(within(dialog).getByText(/0\.0000000000001 BTC/)).toBeInTheDocument();
   expect(within(dialog).queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+});
+
+it("shows the tiny transaction review in the iPad transactions header", async () => {
+  vi.spyOn(window, "innerWidth", "get").mockReturnValue(1180);
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+    matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+  renderCoinAnalysis();
+  await waitFor(() => expect(document.querySelector(".coin-ipad-transactions .coin-tiny-review-button")).toBeInTheDocument());
 });
 
 afterEach(() => {

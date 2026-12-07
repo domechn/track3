@@ -15,6 +15,28 @@ Updater, Pro checkout, encryption key rotation dialog, sources auto-save, alert 
 
 Each section gives where the state lives, the diagram, the events table, where the state is exposed in the DOM, and the tests that pin it.
 
+## Tiny transactions review
+
+State: `state` in `src/components/tiny-transactions-review.tsx`. Opening the dialog loads recorded transactions for the selected asset. Closing it cancels updates from that load.
+
+```mermaid
+stateDiagram-v2
+  [*] --> loading: open
+  loading --> ready: load succeeds
+  loading --> failed: load fails
+  ready --> loading: reopen
+  failed --> loading: reopen
+```
+
+| event | from | to |
+|---|---|---|
+| open or reopen | loading, ready, failed | loading |
+| transaction load succeeds | loading | ready |
+| transaction load fails | loading | failed |
+
+- DOM: an inner wrapper of `DialogContent` carries `data-state="loading|ready|failed"`. `DialogContent` retains Radix's `data-state="open|closed"` and the `coin-tiny-transactions-dialog` test ID.
+- Tests: `src/components/coin-fidelity-view.test.tsx` and `src/mobile/components/coin-analytics.test.tsx`.
+
 ## Auto updater
 
 State: `updateReducer` in `src/components/auto-updater-state.ts`, driven by `src/components/auto-updater.tsx`. Timers held by the component: 30 s auto-download after `available`, 20 s first-byte watchdog, 30 s progress watchdog, retry after 2 s, 5 s and 15 s.

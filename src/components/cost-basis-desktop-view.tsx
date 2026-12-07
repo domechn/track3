@@ -295,7 +295,7 @@ export function CostBasisDesktopView({ report, method, pending = false, year, qu
       {t("cost.fidelity.stablecoinFootnote")}</p>}
     {!pending && allGaps.length > 0 && <section className="fidelity-card fidelity-cost-gaps">
       <div className="fidelity-card-head"><h2>{t("cost.warnings")}</h2>
-        <label>{t("cost.fidelity.reason")} <Select value={reason} onValueChange={(value) => { setReason(value); setGapPage(0); }}><SelectTrigger aria-label={t("cost.fidelity.reason")} className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
+        <label>{t("cost.fidelity.reason")} <Select value={reason} onValueChange={(value) => { setReason(value); setGapPage(0); }}><SelectTrigger aria-label={t("cost.fidelity.reason")} className="min-w-0 w-auto"><SelectValue /></SelectTrigger><SelectContent>
           <SelectItem value="all">{t("cost.fidelity.allReasons")}</SelectItem>
           {gapReasons.map((code) => <SelectItem key={code} value={code}>{t(code === "dust" ? "cost.fidelity.dust" : `cost.fidelity.reason.${code}`)}</SelectItem>)}
         </SelectContent></Select></label>
