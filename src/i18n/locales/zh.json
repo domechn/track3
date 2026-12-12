@@ -1170,6 +1170,8 @@
   "coin.transactions.tinyNone": "未发现微额交易。",
   "coin.transactions.tinyDialogTitle": "微额交易",
   "coin.transactions.tinyDialogDescription": "查看每笔价值低于 $0.01 且变动不超过持仓 0.1% 的交易记录。",
+  "coin.transactions.tinyDialogRule": "对于变动前后价值均低于 $1 的现有非零持仓，低于 $0.01 的变动会被忽略。对于价值达到 $1 的持仓，变动还必须不超过持仓的 0.1%。",
+  "coin.transactions.tinyDialogLegacyNote": "这些旧记录是在规则变更前创建的；这里只供查看",
   "coin.transactions.tinyFailed": "无法加载微额交易。",
   "goals.enabled": "已启用",
   "goals.enableRule": "启用{kind}",

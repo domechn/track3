@@ -20,13 +20,15 @@ Currency rate updates are nonfatal. Price aggregation and database persistence r
 
 ## Refresh amount tolerance
 
-For an existing, nonzero holding with a positive, known USD price, refresh treats an amount difference as noise only when **both** conditions hold:
+For an existing, nonzero holding with a positive, known USD price, refresh treats an amount difference as noise when it is worth **less than $0.01**. The 0.1% relative cap applies only when either the before or after holding is worth at least $1:
 
-- `|new − old| <= 0.001 × max(|new|, |old|)` (0.1% of the holding)
-- `|new − old| × USD price < $0.01`
+- When `max(|new|, |old|) × USD price < $1`, only `|new − old| × USD price < $0.01` is required.
+- Otherwise, `|new − old| <= 0.001 × max(|new|, |old|)` is also required.
+
+At 3e-7 BTC and $47,300/BTC, a ±1e-8 BTC move is ignored even though it exceeds 0.1% of the holding. At 3e-6 BTC, a 1e-7 BTC move ($0.00473) is ignored, while a 5e-7 BTC move ($0.02365) is recorded. At 0.05 BTC, a 1e-7 BTC move is ignored, while a 0.0002 BTC sale is recorded. Main (2) moving from 2.1e-7 to 1.6e-7 BTC through sub-cent changes creates no new transactions; Main (1)'s 0.0008 BTC buy and 0.0002 BTC sell remain transactions.
 
 At 1 BTC, drifts of 0.0000000000001, 0.000000001, 0.00000001 and 0.0000001 BTC at $60,000/BTC are ignored; the last is worth $0.006. A 0.00001 BTC move at $60,000 ($0.60), a 0.0005 BTC move ($30), and a 0.0003 share move of a $200 stock ($0.06) are recorded. For a holding of 1,000,000 units at $0.000001 each, a 900-unit move ($0.0009) is ignored because it is within the 1,000-unit cap; a 1,100-unit move ($0.0011) is recorded because it exceeds the cap. At $0.0001 per unit, the 900-unit move is worth $0.09 and is recorded despite being within the cap. The strict one-cent condition records a difference worth exactly $0.01.
 
-New nonzero holdings and complete disappearances continue to create transactions, including when their amount is tiny. A missing, zero, negative or invalid price never proves that a change is worth less than one cent. The review dialog reconstructs each wallet's holding in transaction order and groups recorded changes that meet both limits against the prior holding. It is read-only; reviewing never modifies transaction or sync data.
+New nonzero holdings and complete disappearances keep their separate transaction semantics. The small-holding save rule drops a new holding worth less than $0.001 without a transaction, and a vanished previous row worth less than $1 creates no sale. A missing, zero, negative or invalid price never proves that a change is worth less than one cent. The review dialog reconstructs each wallet's holding in transaction order and lists only older recorded changes that meet the new rule at each row's own price. It is read-only; reviewing never modifies transaction or sync data.
 
 Coin amounts for the same wallet and symbol are sorted before summation, so permuting the same inputs does not change their total. `fetchPortfolios` uses `Promise.all`, which retains source input order even when network responses finish in another order. A configuration order change or a source changing the order of its own coins can still permute inputs; stable summation prevents that from changing the amount. Exchange amount variation remains a separate possible cause and has not been verified with real exchange responses.

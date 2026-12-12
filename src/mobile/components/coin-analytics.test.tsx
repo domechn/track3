@@ -403,6 +403,31 @@ it("opens a read-only tiny transaction review on the phone", async () => {
   expect(within(dialog).queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
 });
 
+it("counts the two Main (2) screenshot rows and shows the legacy rule note on the phone", async () => {
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query.includes("pointer: coarse"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+  const sell = (id: number, at: string) => ({
+    id, uuid: "refresh", assetID: 2, assetType: "crypto" as const, symbol: "BTC", wallet: "Main (2)",
+    amount: 2.5e-8, price: id === 2 ? 47_300 : 48_900, txnType: "sell" as const,
+    txnCreatedAt: at, createdAt: at, updatedAt: at,
+  });
+  mocks.findNoiseTransactions.mockResolvedValue([{
+    symbol: "BTC", assetType: "crypto", wallet: "Main (2)", count: 2, totalAmount: 5e-8,
+    totalValueUSD: 0.002405, rows: [
+      sell(4, "2026-12-11T00:00:00.000Z"), sell(2, "2026-12-10T00:00:00.000Z"),
+    ],
+  }]);
+  renderCoinAnalysis();
+  fireEvent.click(await screen.findByTestId("coin-tiny-transactions-review"));
+  const dialog = await screen.findByTestId("coin-tiny-transactions-dialog");
+  await waitFor(() => expect(dialog.querySelector("[data-state=ready]")).toBeInTheDocument());
+  expect(within(dialog).getByText("2 tiny transactions found")).toBeInTheDocument();
+  expect(within(dialog).getByText("These older rows were created before the rule changed; they are listed for review only")).toBeInTheDocument();
+  expect(within(dialog).getByText(/holdings below \$1/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/holdings of \$1 or more/)).toBeInTheDocument();
+});
+
 it("shows the tiny transaction review in the iPad transactions header", async () => {
   vi.spyOn(window, "innerWidth", "get").mockReturnValue(1180);
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({

@@ -21,6 +21,27 @@ it("applies the 0.1% cap even when the value is below one cent", () => {
   expect(amountDifferenceIsNoise(1_000_000, 1_000_900, 0.0001)).toBe(false);
 });
 
+it("ignores sub-cent BTC moves in a holding worth less than one dollar", () => {
+  expect(amountsMatchForRefresh(3e-7, 3.1e-7, 47_300)).toBe(true);
+  expect(amountsMatchForRefresh(3e-7, 2.9e-7, 47_300)).toBe(true);
+  expect(amountsMatchForRefresh(3e-6, 3.1e-6, 47_300)).toBe(true);
+  expect(amountsMatchForRefresh(3e-6, 2.9e-6, 47_300)).toBe(true);
+});
+
+it("records a sub-dollar holding's move when it is worth at least one cent", () => {
+  expect(amountsMatchForRefresh(3e-6, 3.5e-6, 47_300)).toBe(false);
+  expect(amountsMatchForRefresh(3e-6, 2.5e-6, 47_300)).toBe(false);
+});
+
+it("keeps the relative cap for holdings worth at least one dollar", () => {
+  expect(amountsMatchForRefresh(0.05, 0.0500001, 47_300)).toBe(true);
+  expect(amountsMatchForRefresh(0.05, 0.0498, 47_300)).toBe(false);
+});
+
+it.each([undefined, 0])("does not ignore a tiny holding's move without a positive price: %s", (price) => {
+  expect(amountsMatchForRefresh(3e-7, 3.1e-7, price)).toBe(false);
+});
+
 it.each([undefined, 0, -1, NaN, Infinity])("records a change when the USD price is %s", (price) => {
   expect(amountDifferenceIsNoise(1, 1 + 1e-13, price)).toBe(false);
 });
