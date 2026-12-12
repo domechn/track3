@@ -47,6 +47,12 @@ vi.mock("@/middlelayers/data", () => ({
   downloadCoinLogos: vi.fn(),
 }));
 
+vi.mock("@/middlelayers/configuration", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/middlelayers/configuration")>(),
+  getStableCoins: vi.fn(async () => ["USDC", "USDT"]),
+  getConfiguration: vi.fn(async () => ({ others: [] })),
+}));
+
 vi.mock("@/middlelayers/charts", () => ({
   queryPNLTableValue: vi.fn(),
   queryLatestAssetsPercentage: vi.fn(),
@@ -106,6 +112,28 @@ beforeEach(() => {
 });
 
 describe("Overview mobile density", () => {
+  it("shows no small-holdings counter after the latest stored snapshot has no small rows", async () => {
+    vi.mocked(queryLatestAssetsPercentage).mockResolvedValue([
+      { coin: "BTC", assetType: "crypto", amount: 1, value: 1000, percentage: 100, chartColor: "#f59e0b" },
+    ]);
+    renderWithProviders(<LatestAssetsPercentage currency={usdCurrency} holdings
+      dateRange={{ start: new Date("2024-04-15"), end: new Date("2024-04-16") }} />);
+    await waitFor(() => expect(document.querySelectorAll(".t3-holdings-row")).toHaveLength(1));
+    expect(screen.queryByTestId("small-holdings-toggle")).not.toBeInTheDocument();
+  });
+
+  it("shows a stored 0.5 stablecoin normally and classifies a stored 0.05 stablecoin as small", async () => {
+    vi.mocked(queryLatestAssetsPercentage).mockResolvedValue([
+      { coin: "BTC", assetType: "crypto", amount: 1, value: 1000, percentage: 99.95, chartColor: "#f59e0b" },
+      { coin: "USDC", assetType: "crypto", amount: 0.5, value: 0.5, percentage: 0.04, chartColor: "#3b82f6" },
+      { coin: "USDT", assetType: "crypto", amount: 0.05, value: 0.05, percentage: 0.01, chartColor: "#3b82f6" },
+    ]);
+    renderWithProviders(<LatestAssetsPercentage currency={usdCurrency} holdings
+      dateRange={{ start: new Date("2024-04-15"), end: new Date("2024-04-16") }} />);
+    await waitFor(() => expect(screen.getByTestId("small-holdings-toggle")).toHaveTextContent("Show 1 small holdings"));
+    expect(document.querySelectorAll(".t3-holdings-row")).toHaveLength(2);
+  });
+
   it("keeps broker cash and hides saved dust in the holdings table until requested", async () => {
     vi.mocked(queryLatestAssetsPercentage).mockResolvedValue([
       { coin: "BTC", assetType: "crypto", amount: 1, value: 1000, percentage: 99.9, chartColor: "#f59e0b" },

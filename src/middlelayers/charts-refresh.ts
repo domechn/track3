@@ -477,25 +477,40 @@ export async function refreshAllData(
           readyQueryResult.config.others?.filter((entry) => !!entry.price).map((entry) =>
             `crypto:${normalizeWalletToMD5(OthersAnalyzer.wallet)}:${entry.symbol}`) ?? [],
         );
+        const stableSymbols = new Set(readyQueryResult.valueContext.upperCaseStableCoins);
+        const droppedIdentities = new Set<string>();
         const savedCoins = coins.filter((coin) => {
           const identity = getRefreshCoinIdentity(coin);
           const previous = previousByIdentity.get(identity);
           if (failedWalletIdentities.some((wallet) => isSameWallet(wallet, coin.wallet))) return true;
           if (missingQuoteAssets.has(identity)) return true;
-          const smallPrevious = previous && isInsignificantStoredHolding(previous, customPriceHoldings);
-          if (coin.amount === 0) return !!previous && previous.amount !== 0 && !smallPrevious ||
-            (getAssetType(coin) === "crypto" && coin.symbol === "BTC" &&
-              readyQueryResult.failedSources.length > 0);
+          if (customPriceHoldings.has(identity) ||
+            (getAssetType(coin) === "stock" && isBrokerCashSymbol(coin.symbol))) return true;
+          if (coin.amount === 0) {
+            const previousValue = previous
+              ? (Number.isFinite(previous.value) ? previous.value : previous.amount * previous.price)
+              : 0;
+            const keep = !!previous && (!Number.isFinite(coin.price) || coin.price <= 0) ||
+              !!previous && previous.amount !== 0 && (!Number.isFinite(previousValue) ||
+                previousValue >= 1 || !Number.isFinite(previous.price) || previous.price <= 0) ||
+              (getAssetType(coin) === "crypto" && coin.symbol === "BTC" &&
+                readyQueryResult.failedSources.length > 0);
+            if (!keep) droppedIdentities.add(identity);
+            return keep;
+          }
+          const smallPrevious = previous && isInsignificantStoredHolding(previous, customPriceHoldings, stableSymbols);
           const smallNow = isInsignificantHolding({
             symbol: coin.symbol,
             assetType: getAssetType(coin),
             wallet: coin.wallet,
             value: coin.usdValue,
             price: coin.price,
-            isStableCoin: readyQueryResult.valueContext.upperCaseStableCoins.includes(coin.symbol.toUpperCase()),
+            isStableCoin: stableSymbols.has(coin.symbol.toUpperCase()),
             customPrice: customPriceHoldings.has(identity),
           });
-          return !smallNow || !!previous && !smallPrevious;
+          const keep = !smallNow || !!previous && !smallPrevious && coin.usdValue >= 0.001;
+          if (!keep && !(previous && !smallPrevious)) droppedIdentities.add(identity);
+          return keep;
         });
         const transactions = generateTransactions(
           operation.operationUuid,
@@ -506,6 +521,8 @@ export async function refreshAllData(
           currentPrices,
           missingQuoteAssets,
           customPriceHoldings,
+          stableSymbols,
+          droppedIdentities,
         );
         const refreshAssets = generateRefreshAssets(savedCoins, transactions);
         let partial = sourceStatuses && partialFromSourceStatuses(
@@ -564,6 +581,7 @@ export async function refreshAllData(
 function isInsignificantStoredHolding(
   asset: AssetModel,
   customPriceHoldings: ReadonlySet<string>,
+  stableSymbols: ReadonlySet<string>,
 ): boolean {
   return isInsignificantHolding({
     symbol: asset.symbol,
@@ -571,6 +589,7 @@ function isInsignificantStoredHolding(
     wallet: asset.wallet,
     value: Number.isFinite(asset.value) ? asset.value : asset.amount * asset.price,
     price: asset.price,
+    isStableCoin: stableSymbols.has(asset.symbol.toUpperCase()),
     customPrice: customPriceHoldings.has(getStoredAssetIdentity(asset)),
   });
 }
@@ -584,6 +603,8 @@ export function generateTransactions(
   currentPrices: Record<string, number> = {},
   missingQuoteAssets: ReadonlySet<string> = new Set(),
   customPriceHoldings: ReadonlySet<string> = new Set(),
+  stableSymbols: ReadonlySet<string> = new Set(),
+  droppedIdentities: ReadonlySet<string> = new Set(),
 ): RefreshTransactionDraft[] {
   const beforeAssetMap = new Map<string, AssetModel>();
   const afterAssetMap = new Map<string, WalletCoinUSD>();
@@ -654,7 +675,10 @@ export function generateTransactions(
         return undefined;
       }
       if (a.amount === 0 && l.amount > 0) {
-        if (isInsignificantStoredHolding(l, customPriceHoldings)) return undefined;
+        const previousValue = Number.isFinite(l.value) ? l.value : l.amount * l.price;
+        if (a.price > 0 && Number.isFinite(a.price) && l.price > 0 &&
+          Number.isFinite(l.price) && Number.isFinite(previousValue) && previousValue < 1) return undefined;
+        if (isInsignificantStoredHolding(l, customPriceHoldings, stableSymbols)) return undefined;
         return makeVanishedDraft(l);
       }
       return makeDraft(
@@ -674,8 +698,13 @@ export function generateTransactions(
     .filter(
       (lastAsset) =>
         !afterAssetMap.has(getStoredAssetIdentity(lastAsset)) &&
+        !droppedIdentities.has(getStoredAssetIdentity(lastAsset)) &&
         !missingQuoteAssets.has(getStoredAssetIdentity(lastAsset)) &&
-        !isInsignificantStoredHolding(lastAsset, customPriceHoldings) &&
+        !isInsignificantStoredHolding(lastAsset, customPriceHoldings, stableSymbols) &&
+        !(Number.isFinite(currentPrices[getAssetIdentity(lastAsset)]) &&
+          currentPrices[getAssetIdentity(lastAsset)] > 0 &&
+          Number.isFinite(lastAsset.price) && lastAsset.price > 0 &&
+          (Number.isFinite(lastAsset.value) ? lastAsset.value : lastAsset.amount * lastAsset.price) < 1) &&
         !blacklisted.has(lastAsset.symbol.toUpperCase()),
     )
     .map((la) => {
