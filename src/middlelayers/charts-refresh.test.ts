@@ -137,8 +137,21 @@ describe("refresh amount noise", () => {
 
   it("keeps new and vanished holdings as transactions", () => {
     expect(diff(undefined, 0.00001)[0]).toMatchObject({ txnType: "buy", amount: 0.00001 });
-    expect(diff(0.00001, 0)[0]).toMatchObject({ txnType: "sell", amount: 0.00001 });
-    expect(diff(0.00001, undefined)[0]).toMatchObject({ txnType: "sell", amount: 0.00001 });
+    expect(diff(0.0001, 0)[0]).toMatchObject({ txnType: "sell", amount: 0.0001 });
+    expect(diff(0.0001, undefined)[0]).toMatchObject({ txnType: "sell", amount: 0.0001 });
+  });
+
+  it("does not turn a disappearing sub-dollar row into a sale or withdrawal", () => {
+    const dust = before(0.5, 1, "crypto", "USDC");
+    expect(generateTransactions("refresh", at, [dust], [], [], { "crypto:USDC": 1 })).toEqual([]);
+    expect(generateTransactions("refresh", at, [dust], [after(0, 1, "crypto", "USDC")],
+      [], { "crypto:USDC": 1 })).toEqual([]);
+  });
+
+  it("keeps a vanished row with an unknown saved price eligible for a transaction", () => {
+    const unknown = { ...before(0.5, 0, "crypto", "DUST"), value: 0 };
+    expect(generateTransactions("refresh", at, [unknown], [], [], { "crypto:DUST": 1 }))
+      .toEqual([expect.objectContaining({ symbol: "DUST", txnType: "sell" })]);
   });
 
   it("records no later transaction across all six three-source BTC orders or a matching tiny sale", () => {
@@ -375,7 +388,7 @@ describe("small holding save rule", () => {
     ]));
   });
 
-  it("keeps small stablecoin and custom price holdings through refresh", async () => {
+  it("drops new small stablecoins but keeps custom price holdings through refresh", async () => {
     const payloads = mockCommittedRefreshMarkers();
     vi.mocked(getConfiguration).mockResolvedValue({
       configs: { groupUSD: false },
@@ -393,9 +406,181 @@ describe("small holding save rule", () => {
       failedSources: [],
     });
     await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "USDC" }),
+    ]));
+    expect(payloads[0].assets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "CUSTOM", value: 0.5 }),
+    ]));
+  });
+
+  it("drops six stored dust stablecoins without sales and keeps PLUME", async () => {
+    const payloads = mockCommittedRefreshMarkers();
+    const amounts = [0, 0.001, 0.003, 0.005, 0.01, 0.0251];
+    const symbols = ["USD₮0", "LISUSD", "USDT", "VBUSDC", "USDT0", "USDG"];
+    const coins = symbols.map((symbol, index) => ({
+      assetType: "crypto" as const, wallet: "wallet-a", symbol, amount: amounts[index],
+      price: { base: "usd" as const, value: 1 },
+    }));
+    coins.push({ assetType: "crypto", wallet: "wallet-a", symbol: "PLUME",
+      amount: 291.7, price: { base: "usd", value: 2.48 / 291.7 } });
+    vi.mocked(queryStableCoins).mockResolvedValue(symbols);
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([coins.map((coin, index) => ({
+      id: index + 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+      assetType: "crypto", wallet: md5("wallet-a"), symbol: coin.symbol,
+      amount: coin.amount, price: coin.price.value, value: coin.amount * coin.price.value,
+    }))] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({ coins, failedSources: [] });
+    await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets).toEqual([
+      expect.objectContaining({ symbol: "PLUME", amount: 291.7, value: 2.48 }),
+    ]);
+    expect(payloads[0].txns).toEqual([]);
+  });
+
+  it("saves a 5 to 0.5 stablecoin drop once, then drops it without another sale", async () => {
+    const payloads = mockCommittedRefreshMarkers();
+    const previous = { id: 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+      assetType: "crypto" as const, wallet: md5("wallet-a"), symbol: "USDC",
+      amount: 5, price: 1, value: 5 };
+    vi.mocked(queryStableCoins).mockResolvedValue(["USDC"]);
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[previous]] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({
+      coins: [{ assetType: "crypto", wallet: "wallet-a", symbol: "USDC",
+        amount: 0.5, price: { base: "usd", value: 1 } }], failedSources: [],
+    });
+    await refreshAllData(() => undefined, {}, operation);
     expect(payloads[0].assets).toEqual(expect.arrayContaining([
       expect.objectContaining({ symbol: "USDC", value: 0.5 }),
-      expect.objectContaining({ symbol: "CUSTOM", value: 0.5 }),
+    ]));
+    expect(payloads[0].txns).toEqual([
+      expect.objectContaining({ symbol: "USDC", amount: 4.5, txnType: "sell" }),
+    ]);
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+      ...previous, uuid: operation.operationUuid, amount: 0.5, value: 0.5,
+    }]] as never);
+    await refreshAllData(() => undefined, {}, {
+      operationUuid: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      refreshCreatedAt: "2026-07-15T08:09:10.123Z",
+    });
+    expect(payloads[1].assets).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "USDC" }),
+    ]));
+    expect(payloads[1].txns).toEqual([]);
+  });
+
+  it("drops a prior sub-dollar holding reported at zero without a transaction", async () => {
+    const payloads = mockCommittedRefreshMarkers();
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+      id: 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+      assetType: "crypto", wallet: md5("wallet-a"), symbol: "USDC",
+      amount: 0.5, price: 1, value: 0.5,
+    }]] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({
+      coins: [{ assetType: "crypto", wallet: "wallet-a", symbol: "USDC",
+        amount: 0, price: { base: "usd", value: 1 } }], failedSources: [],
+    });
+    await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "USDC" }),
+    ]));
+    expect(payloads[0].txns).toEqual([]);
+  });
+
+  it.each([1, 0])("keeps a stored dust holding with saved price %s when its source fails", async (price) => {
+    const payloads = mockCommittedRefreshMarkers();
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+      id: 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+      assetType: "crypto", wallet: md5("wallet-a"), symbol: "USDC",
+      amount: 0.5, price, value: 0.5,
+    }]] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({
+      coins: [{ assetType: "crypto", wallet: "wallet-b", symbol: "BTC", amount: 1,
+        price: { base: "usd", value: 100 } }],
+      sourceResults: [
+        { sourceId: "one", label: "Failed", walletIdentities: ["wallet-a"], status: "stale", coins: [] },
+        { sourceId: "two", label: "Fresh", walletIdentities: ["wallet-b"], status: "ok", coins: [] },
+      ],
+      failedSources: [{ sourceId: "one", analyzerName: "Failed",
+        walletIdentities: ["wallet-a"], error: "network", category: "network" }],
+    } as never);
+    await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "USDC", value: 0.5 }),
+    ]));
+    expect(payloads[0].txns).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "USDC" }),
+    ]));
+  });
+
+  it("keeps stored dust when the current quote is zero", async () => {
+    const payloads = mockCommittedRefreshMarkers();
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+      id: 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+      assetType: "crypto", wallet: md5("wallet-a"), symbol: "DUST",
+      amount: 1, price: 0.5, value: 0.5,
+    }]] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({
+      coins: [{ assetType: "crypto", wallet: "wallet-a", symbol: "DUST",
+        amount: 1, price: { base: "usd", value: 0 } }], failedSources: [],
+    });
+    await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "DUST", amount: 1, value: 0.5 }),
+    ]));
+    expect(payloads[0].txns).toEqual([]);
+  });
+
+  it("uses amount times price when the previous stored value is unavailable", async () => {
+    const payloads = mockCommittedRefreshMarkers();
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+      id: 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+      assetType: "crypto", wallet: md5("wallet-a"), symbol: "DUST",
+      amount: 2, price: 0.2, value: Number.NaN,
+    }]] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({
+      coins: [{ assetType: "crypto", wallet: "wallet-a", symbol: "DUST",
+        amount: 2, price: { base: "usd", value: 0.2 } }], failedSources: [],
+    });
+    await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "DUST" }),
+    ]));
+    expect(payloads[0].txns).toEqual([]);
+  });
+
+  it.each([0, undefined, Number.NaN])(
+    "keeps an under-dollar holding with previous price %s", async (price) => {
+      const payloads = mockCommittedRefreshMarkers();
+      vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+        id: 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+        assetType: "crypto", wallet: md5("wallet-a"), symbol: "DUST",
+        amount: 1, price, value: 0,
+      }]] as never);
+      vi.mocked(fetchPortfolios).mockResolvedValue({
+        coins: [{ assetType: "crypto", wallet: "wallet-a", symbol: "DUST",
+          amount: 1, price: { base: "usd", value: 0.5 } }], failedSources: [],
+      });
+      await refreshAllData(() => undefined, {}, operation);
+      expect(payloads[0].assets).toEqual(expect.arrayContaining([
+        expect.objectContaining({ symbol: "DUST", value: 0.5 }),
+      ]));
+    });
+
+  it("keeps a coin rising from 0.5 to 3 USD", async () => {
+    const payloads = mockCommittedRefreshMarkers();
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+      id: 1, uuid: "old", createdAt: "2026-07-13T00:00:00.000Z",
+      assetType: "crypto", wallet: md5("wallet-a"), symbol: "DUST",
+      amount: 0.5, price: 1, value: 0.5,
+    }]] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({
+      coins: [{ assetType: "crypto", wallet: "wallet-a", symbol: "DUST",
+        amount: 3, price: { base: "usd", value: 1 } }], failedSources: [],
+    });
+    await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "DUST", value: 3 }),
     ]));
   });
 });

@@ -2,6 +2,8 @@
 
 Track3 calculates a **USD estimate** from locally stored transactions. The transaction table records changes between portfolio snapshots, not exchange fills. Its `price` is the snapshot price; it may differ from the execution price. If a holding vanishes and no current price is available, refresh uses the previous positive price and records a `withdraw`, which has unknown disposal treatment rather than an exact sale. The table has no fee, swap, airdrop, transaction hash, or transfer identifier columns. Review the report against exchange and wallet records before using it for tax filing.
 
+On refresh, a holding worth under $1 in both the previous and current snapshot is omitted from the new snapshot, including stablecoins. This does not create a sale or withdrawal, so any open cost-basis lot remains open. A holding that first falls below $1 is saved once to record the move. No migration or deletion changes older snapshots; only the latest snapshot onward drops these rows, and the existing **Show small holdings** filter hides dust in older snapshots by default.
+
 ## Accounting rules
 
 - Inventory is grouped by asset type and symbol across the user's wallets. FIFO uses the oldest lot, LIFO the newest, and HIFO the highest cost per unit. Weighted average pools acquisition cost across open lots; it still consumes the oldest dated quantities when determining holding term. Partial sales divide cost, proceeds, and sale fees proportionally.

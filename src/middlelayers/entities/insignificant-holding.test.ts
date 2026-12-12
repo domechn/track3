@@ -11,8 +11,14 @@ describe("isInsignificantHolding", () => {
     [{ symbol: "JPY", assetType: "stock", value: 0.5 }, false],
     [{ symbol: "CNY", assetType: "stock", value: 0.5 }, false],
     [{ symbol: "HKD", assetType: "stock", value: 0.5 }, false],
-    [{ symbol: "USDC", assetType: "crypto", value: 0.4, isStableCoin: true }, false],
+    [{ symbol: "USDC", assetType: "crypto", value: 0.4, isStableCoin: true }, true],
+    [{ symbol: "USDC", assetType: "crypto", value: 5, isStableCoin: true }, false],
     [{ symbol: "DUST", assetType: "crypto", value: 0.4, customPrice: true }, false],
+    [{ symbol: "USD", assetType: "crypto", value: 0.4, isBrokerCash: true }, false],
+    [{ symbol: "DUST", assetType: "crypto", value: Number.NaN }, false],
+    [{ symbol: "DUST", assetType: "crypto", value: Number.POSITIVE_INFINITY }, false],
+    [{ symbol: "DUST", assetType: "crypto", value: 0, price: 0 }, false],
+    [{ symbol: "DUST", assetType: "crypto", value: 0.5, price: undefined }, false],
   ] as const)("classifies %o as %s", (holding, expected) => {
     expect(isInsignificantHolding(holding)).toBe(expected);
   });
