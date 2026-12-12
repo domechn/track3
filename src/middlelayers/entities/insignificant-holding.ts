@@ -8,13 +8,15 @@ export function isInsignificantHolding(holding: {
   assetType: AssetType;
   wallet?: string;
   value: number;
+  price?: number;
   customPrice?: unknown;
   isStableCoin?: boolean;
   isBrokerCash?: boolean;
 }): boolean {
   return Number.isFinite(holding.value) &&
+    (!("price" in holding) ||
+      typeof holding.price === "number" && Number.isFinite(holding.price) && holding.price > 0) &&
     holding.value < INSIGNIFICANT_HOLDING_USD &&
-    !holding.isStableCoin &&
     !holding.customPrice &&
     !(holding.isBrokerCash ??
       (holding.assetType === "stock" && isBrokerCashSymbol(holding.symbol)));
