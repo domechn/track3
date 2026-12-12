@@ -98,20 +98,26 @@ it("shows broker USD cash and reveals a saved small coin in phone detail", async
     totalCount: 1, latest: null, rows: [row("cash")],
   });
   vi.mocked(queryHistoricalDetail).mockResolvedValue({
-    id: "cash", createdAt: row("cash").createdAt, total: 60000.4, transactions: [],
+    id: "cash", createdAt: row("cash").createdAt, total: 60000.5, transactions: [],
     assets: [
       { id: 1, uuid: "cash", createdAt: row("cash").createdAt, assetType: "stock",
         wallet: "6b09e3e969b8cf3b2f1a99bdc1ed510c",
         symbol: "USD", amount: 60000, price: 1, value: 60000 },
       { id: 2, uuid: "cash", createdAt: row("cash").createdAt, assetType: "crypto",
         wallet: "wallet", symbol: "DUST", amount: 2, price: 0.2, value: 0.4 },
+      { id: 3, uuid: "cash", createdAt: row("cash").createdAt, assetType: "crypto",
+        wallet: "wallet", symbol: "ZERO", amount: 1, price: 0, value: 0.05 },
+      { id: 4, uuid: "cash", createdAt: row("cash").createdAt, assetType: "crypto",
+        wallet: "wallet", symbol: "USDT", amount: 0.05, price: 1, value: 0.05 },
     ],
   });
   render(<DataChangedContext.Provider value={0}><HistoricalData {...props} /></DataChangedContext.Provider>);
   fireEvent.click(await screen.findByTestId("history-mobile-row"));
-  await waitFor(() => expect(screen.getByTestId("small-holdings-toggle")).toHaveTextContent("Show 1 small holdings"));
-  expect(screen.getByTestId("history-detail-row")).toHaveTextContent("USD");
+  await waitFor(() => expect(screen.getByTestId("small-holdings-toggle")).toHaveTextContent("Show 2 small holdings"));
+  expect(screen.getByText("USDT")).toBeInTheDocument();
   expect(screen.queryByText("DUST")).not.toBeInTheDocument();
+  expect(screen.queryByText("ZERO")).not.toBeInTheDocument();
   fireEvent.click(screen.getByTestId("small-holdings-toggle"));
   expect(screen.getByText("DUST")).toBeInTheDocument();
+  expect(screen.getByText("ZERO")).toBeInTheDocument();
 });

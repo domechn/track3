@@ -37,7 +37,8 @@ export function TinyTransactionsReview({ symbol, assetType, sourceName, compact 
         <DialogHeader>
           <DialogTitle>{t("coin.transactions.tinyDialogTitle")}</DialogTitle>
           <DialogDescription>{t("coin.transactions.tinyDialogRule")}</DialogDescription>
-          <p className="text-sm text-muted-foreground">{t("coin.transactions.tinyDialogLegacyNote")}</p>
+          {state === "ready" && count > 0 &&
+            <p className="text-sm text-muted-foreground">{t("coin.transactions.tinyDialogLegacyNote")}</p>}
         </DialogHeader>
         {state === "loading" ? <p role="status">{t("common.loading")}</p>
           : state === "failed" ? <p role="alert">{t("coin.transactions.tinyFailed")}</p>
