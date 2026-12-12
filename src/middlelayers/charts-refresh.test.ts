@@ -170,6 +170,24 @@ describe("refresh amount noise", () => {
     }
     expect(diff(1, 1 - 1e-7)).toHaveLength(0);
   });
+
+  it("ignores eight Main (2) refreshes while keeping Main (1)'s real buy and sell", () => {
+    let main2 = 2.1e-7;
+    for (const next of [2.1e-7, 2.1e-7, 2.1e-7, 2.1e-7, 2.1e-7, 2.1e-7, 1.85e-7, 1.6e-7]) {
+      expect(diff(main2, next, 47_300)).toEqual([]);
+      main2 = next;
+    }
+    const main1 = (amount: number, price: number) => ({
+      ...before(amount, price), wallet: md5("Main (1)"),
+    });
+    const nextMain1 = (amount: number, price: number) => ({
+      ...after(amount, price), wallet: "Main (1)",
+    });
+    expect(generateTransactions("refresh", at, [], [nextMain1(0.0008, 48_637.5)]))
+      .toEqual([expect.objectContaining({ txnType: "buy", amount: 0.0008, price: 48_637.5 })]);
+    expect(generateTransactions("refresh", at, [main1(0.0008, 48_637.5)], [nextMain1(0.0006, 43_750)]))
+      .toEqual([expect.objectContaining({ txnType: "sell", amount: expect.closeTo(0.0002), price: 43_750 })]);
+  });
 });
 
 let operation: RefreshOperation & { refreshCreatedAt: string };

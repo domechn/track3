@@ -138,3 +138,25 @@ it("opens a read-only review of tiny stored transactions", async () => {
   expect(within(dialog).getByText(/0\.0000000000001 BTC/)).toBeInTheDocument();
   expect(within(dialog).queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
 });
+
+it("counts the two Main (2) screenshot rows and explains that they are for review only", async () => {
+  const sell = (id: number, at: string) => ({
+    id, uuid: "refresh", assetID: 2, assetType: "crypto" as const, symbol: "BTC", wallet: "Main (2)",
+    amount: 2.5e-8, price: id === 2 ? 47_300 : 48_900, txnType: "sell" as const,
+    txnCreatedAt: at, createdAt: at, updatedAt: at,
+  });
+  vi.mocked(findNoiseTransactions).mockResolvedValue([{
+    symbol: "BTC", assetType: "crypto", wallet: "Main (2)", count: 2, totalAmount: 5e-8,
+    totalValueUSD: 0.002405, rows: [
+      sell(4, "2026-12-11T00:00:00.000Z"), sell(2, "2026-12-10T00:00:00.000Z"),
+    ],
+  }]);
+  render(view(transactions));
+  await userEvent.setup().click(screen.getByTestId("coin-tiny-transactions-review"));
+  const dialog = await screen.findByTestId("coin-tiny-transactions-dialog");
+  await waitFor(() => expect(dialog.querySelector("[data-state=ready]")).toBeInTheDocument());
+  expect(within(dialog).getByText("2 tiny transactions found")).toBeInTheDocument();
+  expect(within(dialog).getByText("These older rows were created before the rule changed; they are listed for review only")).toBeInTheDocument();
+  expect(within(dialog).getByText(/holdings below \$1/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/holdings of \$1 or more/)).toBeInTheDocument();
+});

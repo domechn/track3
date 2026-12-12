@@ -52,3 +52,17 @@ it("uses the prior holding for the value and 0.1% cap, without treating a new ti
   expect(groups).toHaveLength(1);
   expect(groups[0].rows.map((item) => item.id)).toEqual([2]);
 });
+
+it("lists only the legacy Main (2) screenshot rows at each row's own price", async () => {
+  vi.mocked(TRANSACTION_HANDLER.listTransactions).mockResolvedValue([
+    { ...row(0, "BTC", "Main (2)", 2.1e-7, 47_300), txnType: "buy", txnCreatedAt: "2026-12-09T00:00:00.000Z" },
+    { ...row(1, "BTC", "Main (1)", 0.0008, 48_637.5), txnType: "buy" },
+    { ...row(2, "BTC", "Main (2)", 2.5e-8, 47_300), txnCreatedAt: "2026-12-10T00:00:00.000Z" },
+    { ...row(3, "BTC", "Main (1)", 0.0002, 43_750), txnCreatedAt: "2026-12-10T12:00:00.000Z" },
+    { ...row(4, "BTC", "Main (2)", 2.5e-8, 48_900), txnCreatedAt: "2026-12-11T00:00:00.000Z" },
+  ]);
+  const groups = await findNoiseTransactions("BTC", "crypto");
+  expect(groups).toHaveLength(1);
+  expect(groups[0]).toMatchObject({ symbol: "BTC", wallet: "Main (2)", count: 2 });
+  expect(groups[0].rows.map(({ id }) => id)).toEqual([4, 2]);
+});

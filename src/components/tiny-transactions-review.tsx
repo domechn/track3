@@ -36,7 +36,8 @@ export function TinyTransactionsReview({ symbol, assetType, sourceName, compact 
         <div data-state={state} className="grid gap-4">
         <DialogHeader>
           <DialogTitle>{t("coin.transactions.tinyDialogTitle")}</DialogTitle>
-          <DialogDescription>{t("coin.transactions.tinyDialogDescription")}</DialogDescription>
+          <DialogDescription>{t("coin.transactions.tinyDialogRule")}</DialogDescription>
+          <p className="text-sm text-muted-foreground">{t("coin.transactions.tinyDialogLegacyNote")}</p>
         </DialogHeader>
         {state === "loading" ? <p role="status">{t("common.loading")}</p>
           : state === "failed" ? <p role="alert">{t("coin.transactions.tinyFailed")}</p>
