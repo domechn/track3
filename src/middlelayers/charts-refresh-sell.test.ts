@@ -145,6 +145,41 @@ beforeEach(() => {
   db.txns = [];
 });
 
+describe("small holding disappearance", () => {
+  it("ignores a token after a saved 5 to 0.5 fall but records a real 5 to zero sale", () => {
+    const previous = (amount: number): AssetModel => ({
+      id: 1, uuid: "old", createdAt: at(1), assetType: "crypto",
+      wallet: "wallet-a", symbol: "TOKEN", amount, price: 1, value: amount,
+    });
+    const zero: WalletCoinUSD = {
+      assetType: "crypto", wallet: "md5:wallet-a", symbol: "TOKEN",
+      amount: 0, price: 1, usdValue: 0,
+    };
+    expect(generateTransactions("refresh", at(2), [previous(0.5)], [], [],
+      { "crypto:TOKEN": 1 })).toEqual([]);
+    expect(generateTransactions("refresh", at(2), [previous(5)], [zero], [],
+      { "crypto:TOKEN": 1 })).toEqual([
+      expect.objectContaining({ symbol: "TOKEN", txnType: "sell", amount: 5 }),
+    ]);
+  });
+
+  it("omits the sale for a sub-dollar stablecoin whether reported as zero or absent", () => {
+    const previous: AssetModel = {
+      id: 1, uuid: "old", createdAt: at(1), assetType: "crypto",
+      wallet: "wallet-a", symbol: "USDC", amount: 0.5, price: 1, value: 0.5,
+    };
+    const zero: WalletCoinUSD = {
+      assetType: "crypto", wallet: "md5:wallet-a", symbol: "USDC",
+      amount: 0, price: 1, usdValue: 0,
+    };
+    const stable = new Set(["USDC"]);
+    expect(generateTransactions("refresh", at(2), [previous], [zero], [],
+      { "crypto:USDC": 1 }, new Set(), new Set(), stable)).toEqual([]);
+    expect(generateTransactions("refresh", at(2), [previous], [], [],
+      { "crypto:USDC": 1 }, new Set(), new Set(), stable)).toEqual([]);
+  });
+});
+
 describe("whole-position refresh pricing", () => {
   it("marks profit unknown after an unpriced disappearance", async () => {
     load([
