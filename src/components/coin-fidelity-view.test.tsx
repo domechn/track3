@@ -160,3 +160,13 @@ it("counts the two Main (2) screenshot rows and explains that they are for revie
   expect(within(dialog).getByText(/holdings below \$1/)).toBeInTheDocument();
   expect(within(dialog).getByText(/holdings of \$1 or more/)).toBeInTheDocument();
 });
+
+it("omits the legacy note when no tiny transactions are found", async () => {
+  vi.mocked(findNoiseTransactions).mockResolvedValue([]);
+  render(view(transactions));
+  await userEvent.setup().click(screen.getByTestId("coin-tiny-transactions-review"));
+  const dialog = await screen.findByTestId("coin-tiny-transactions-dialog");
+  await waitFor(() => expect(dialog.querySelector("[data-state=ready]")).toBeInTheDocument());
+  expect(within(dialog).getByText("No tiny transactions found.")).toBeInTheDocument();
+  expect(within(dialog).queryByText("These older rows were created before the rule changed; they are listed for review only")).not.toBeInTheDocument();
+});

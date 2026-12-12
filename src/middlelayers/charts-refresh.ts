@@ -484,7 +484,7 @@ export async function refreshAllData(
           const previous = previousByIdentity.get(identity);
           if (failedWalletIdentities.some((wallet) => isSameWallet(wallet, coin.wallet))) return true;
           if (missingQuoteAssets.has(identity)) return true;
-          if (customPriceHoldings.has(identity) ||
+          if (coin.symbol.toUpperCase() === "USDT" || customPriceHoldings.has(identity) ||
             (getAssetType(coin) === "stock" && isBrokerCashSymbol(coin.symbol))) return true;
           if (coin.amount === 0) {
             const previousValue = previous
@@ -499,7 +499,7 @@ export async function refreshAllData(
             return keep;
           }
           const smallPrevious = previous && isInsignificantStoredHolding(previous, customPriceHoldings, stableSymbols);
-          const smallNow = isInsignificantHolding({
+          const smallNow = Number.isFinite(coin.price) && coin.price > 0 && isInsignificantHolding({
             symbol: coin.symbol,
             assetType: getAssetType(coin),
             wallet: coin.wallet,
@@ -583,7 +583,7 @@ function isInsignificantStoredHolding(
   customPriceHoldings: ReadonlySet<string>,
   stableSymbols: ReadonlySet<string>,
 ): boolean {
-  return isInsignificantHolding({
+  return Number.isFinite(asset.price) && asset.price > 0 && isInsignificantHolding({
     symbol: asset.symbol,
     assetType: getAssetType(asset),
     wallet: asset.wallet,
@@ -676,7 +676,8 @@ export function generateTransactions(
       }
       if (a.amount === 0 && l.amount > 0) {
         const previousValue = Number.isFinite(l.value) ? l.value : l.amount * l.price;
-        if (a.price > 0 && Number.isFinite(a.price) && l.price > 0 &&
+        if (l.symbol.toUpperCase() !== "USDT" &&
+          a.price > 0 && Number.isFinite(a.price) && l.price > 0 &&
           Number.isFinite(l.price) && Number.isFinite(previousValue) && previousValue < 1) return undefined;
         if (isInsignificantStoredHolding(l, customPriceHoldings, stableSymbols)) return undefined;
         return makeVanishedDraft(l);
@@ -701,7 +702,8 @@ export function generateTransactions(
         !droppedIdentities.has(getStoredAssetIdentity(lastAsset)) &&
         !missingQuoteAssets.has(getStoredAssetIdentity(lastAsset)) &&
         !isInsignificantStoredHolding(lastAsset, customPriceHoldings, stableSymbols) &&
-        !(Number.isFinite(currentPrices[getAssetIdentity(lastAsset)]) &&
+        !(lastAsset.symbol.toUpperCase() !== "USDT" &&
+          Number.isFinite(currentPrices[getAssetIdentity(lastAsset)]) &&
           currentPrices[getAssetIdentity(lastAsset)] > 0 &&
           Number.isFinite(lastAsset.price) && lastAsset.price > 0 &&
           (Number.isFinite(lastAsset.value) ? lastAsset.value : lastAsset.amount * lastAsset.price) < 1) &&

@@ -27,32 +27,34 @@ vi.mock("@/components/source-name-order", () => ({
 const syncStatus = { mode: "off" };
 const ordinals = {};
 
-it("hides phone overview stablecoin dust without changing the total", async () => {
+it("hides USDC below 1 USD but keeps small USDT in phone overview", async () => {
   const at = "2026-10-31T09:41:00.000Z";
   vi.mocked(queryTotalValues).mockResolvedValue([
     { timestamp: Date.parse(at) - 86400000, totalValue: 900 },
-    { timestamp: Date.parse(at), totalValue: 1000.55 },
+    { timestamp: Date.parse(at), totalValue: 1001.05 },
   ] as never);
   vi.mocked(queryHistoricalData).mockResolvedValue([
-    { id: "latest", createdAt: at, total: 1000.55,
+    { id: "latest", createdAt: at, total: 1001.05,
       assets: [{ id: 1, uuid: "latest", createdAt: at, symbol: "BTC",
         assetType: "crypto", amount: 1, price: 1000, value: 1000 }], transactions: [] },
   ] as never);
   vi.mocked(queryLatestAssetsPercentage).mockResolvedValue([
     { coin: "BTC", assetType: "crypto", amount: 1, value: 1000, percentage: 99.9, chartColor: "red" },
     { coin: "USD", assetType: "stock", amount: 0.5, value: 0.5, percentage: 0.05, chartColor: "red" },
-    { coin: "USDC", assetType: "crypto", amount: 0.05, value: 0.05, percentage: 0.005, chartColor: "red" },
+    { coin: "USDC", assetType: "crypto", amount: 0.5, value: 0.5, percentage: 0.05, chartColor: "red" },
+    { coin: "USDT", assetType: "crypto", amount: 0.05, value: 0.05, percentage: 0.005, chartColor: "red" },
   ]);
-  vi.mocked(queryTotalValue).mockResolvedValue({ totalValue: 1000.55, excludedSources: [] } as never);
+  vi.mocked(queryTotalValue).mockResolvedValue({ totalValue: 1001.05, excludedSources: [] } as never);
   const dateRange = { start: new Date("2026-10-01T00:00:00Z"), end: new Date("2026-11-01T00:00:00Z") };
   render(<MemoryRouter><OverviewFidelity currency={{ currency: "USD", symbol: "$", rate: 1, alias: "usd" }}
     dateRange={dateRange} allTimeRange={dateRange} quoteColor="green-up-red-down" /></MemoryRouter>);
   await waitFor(() => expect(screen.getByTestId("small-holdings-toggle")).toHaveTextContent("Show 1 small holdings"));
-  expect(document.querySelectorAll(".fd-overview-holdings .fd-overview-row")).toHaveLength(2);
-  expect(document.querySelector(".fd-overview-holdings")).not.toHaveTextContent("USDC");
-  expect(document.querySelector(".fd-overview-value")).toHaveTextContent("$1,000.55");
-  fireEvent.click(screen.getByTestId("small-holdings-toggle"));
   expect(document.querySelectorAll(".fd-overview-holdings .fd-overview-row")).toHaveLength(3);
+  expect(document.querySelector(".fd-overview-holdings")).toHaveTextContent("USDT");
+  expect(document.querySelector(".fd-overview-holdings")).not.toHaveTextContent("USDC");
+  expect(document.querySelector(".fd-overview-value")).toHaveTextContent("$1,001.05");
+  fireEvent.click(screen.getByTestId("small-holdings-toggle"));
+  expect(document.querySelectorAll(".fd-overview-holdings .fd-overview-row")).toHaveLength(4);
   expect(document.querySelector(".fd-overview-holdings")).toHaveTextContent("USDC");
 });
 
