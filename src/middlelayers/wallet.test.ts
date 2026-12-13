@@ -71,6 +71,28 @@ describe("WalletAnalyzer.queryWalletAssetsChange", () => {
   });
 });
 
+it("keeps aliases from a configuration missing optional chains", async () => {
+  vi.mocked(getConfiguration).mockResolvedValue({
+    configs: { groupUSD: true }, exchanges: [], stockConfig: { brokers: [] },
+    btc: { addresses: [{ address: "bc1-wallet", alias: "Cold" }] }, others: [],
+  } as never);
+  const aliases = await new WalletAnalyzer(async () => []).listWalletAliases([md5("bc1-wallet")]);
+  expect(aliases[md5("bc1-wallet")]?.alias).toBe("Cold");
+});
+
+it("assigns a colour when a portfolio includes an asset without a wallet", async () => {
+  vi.mocked(getConfiguration).mockResolvedValue(undefined);
+  const rows = await new WalletAnalyzer(async () => [[makeAsset("", 10), makeAsset("wallet-a", 20)]])
+    .queryWalletAssetsPercentage();
+  expect(rows).toHaveLength(2);
+  expect(rows.every((row) => /^rgba\(\d+, \d+, \d+, 1\)$/.test(row.chartColor))).toBe(true);
+});
+
+it("returns no wallet percentages when there is no snapshot", async () => {
+  const rows = await new WalletAnalyzer(async () => []).queryWalletAssetsPercentage();
+  expect(rows).toEqual([]);
+});
+
 it("does not expose an exchange API key through the wallet alias lookup", async () => {
   vi.mocked(getConfiguration).mockResolvedValue({
     configs: { groupUSD: true },

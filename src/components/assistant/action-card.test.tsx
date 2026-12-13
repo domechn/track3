@@ -38,6 +38,14 @@ it("cannot approve an expired action", () => {
   expect(screen.getByRole("status")).toHaveTextContent("Expired");
 });
 
+it("renders an invalid-expiry action as expired without offering approval", () => {
+  const decide = vi.fn();
+  render(<ActionCard action={{ ...action, expiresAt: "not-a-date" }} onDecide={decide} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Expired");
+  expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  expect(decide).not.toHaveBeenCalled();
+});
+
 it("shows a dotted symbol in the preview as data", () => {
   render(<ActionCard action={{ ...action, preview: { before: "common.delete", after: "assistant.action.preview.current" } }} />);
   expect(screen.getByText("common.delete")).toBeVisible();

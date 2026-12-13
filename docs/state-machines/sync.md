@@ -116,6 +116,7 @@ stateDiagram-v2
 | event | from | to |
 |---|---|---|
 | `initialize()` ok | loading | locked (enabled) or disabled; the native biometric availability check has finished before `locked` is published |
+| `initialize()` superseded by configure or disable | loading | ignored; the newer runtime mode stays active |
 | `initialize()` throws | loading | unreadable |
 | `skip()` | locked | locked, `skipped: true` |
 | `unlock` / `unlockRecoveryFile` ok | locked | ready, new scheduler, `trigger("start")` |
@@ -231,6 +232,7 @@ stateDiagram-v2
   storing --> failed: failed (switch stays off)
   ready --> prompting: prompt
   prompting --> ready: unlocked
+  prompting --> ready: reset (a newer unlock or settings change superseded the prompt)
   prompting --> failed: failed
   ready --> failed: failed (the key could not be deleted)
   failed --> prompting: prompt (switch still on)
@@ -267,6 +269,7 @@ stateDiagram-v2
 | `failed` (any reason) | storing | failed, switch off, keychain item deleted |
 | `failed` (`disableBiometricUnlock()` could not delete the item) | ready, failed | failed, switch as before |
 | `reset` (any successful unlock or configure) | failed | ready or off, by the switch |
+| `reset` (a newer unlock or settings change supersedes the prompt) | prompting | ready, key kept |
 | `disabled` (`disableBiometricUnlock()` ok, `disable()`, `forgetRemote()`, `configure` with another bucket or a new header) | any but idle, unavailable | off, keychain item deleted |
 
 The keychain mode is not part of the machine. `sync_biometric_available` answers `{ available, mode }`; the runtime keeps the mode from `initialize()` and `biometricMode()` returns it (`strong` unless macOS answered `app-gated`). It only decides whether `SyncBiometricSetting` shows the login keychain note. `unreadable` is the app-gated failure after a passed prompt: macOS did not hand the key over, usually after an update.

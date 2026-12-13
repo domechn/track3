@@ -5,6 +5,7 @@ import {
   mkdir,
   readTextFile,
   remove,
+  rename,
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
 import { v4 as uuidv4 } from "uuid";
@@ -21,7 +22,7 @@ import { runWithEncryptionWriteGate } from "@/middlelayers/encryption-write-gate
 import type { TokenUsage } from "./budget";
 import type { ConversationSummary } from "./history";
 import { configuredSecretValues, redactForExport, redactSecrets } from "../security/redact";
-import type { ActionStatus, PendingAction } from "./actions/lifecycle";
+import { actionExpired, type ActionStatus, type PendingAction } from "./actions/lifecycle";
 import { callLlm } from "./orchestrator/llm";
 import { mergeSessions, type SyncSession } from "../sync/engine";
 
@@ -148,6 +149,10 @@ export async function createSession(): Promise<ChatSessionMeta> {
 export async function loadSession(
   id: string,
 ): Promise<ChatSession | null> {
+  return runWithEncryptionWriteGate(() => loadSessionUnlocked(id));
+}
+
+async function loadSessionUnlocked(id: string): Promise<ChatSession | null> {
   const rows = await selectFromDatabase<Record<string, unknown>>(
     SESSIONS_TABLE,
     { id },
@@ -158,27 +163,10 @@ export async function loadSession(
   }
   const meta = normalizeMeta(metaRow);
   const path = await fullPathFor(id);
-  if (!(await exists(path))) {
+  if (!(await exists(path)) && !(await exists(`${path}.tmp`))) {
     return null;
   }
-  const encrypted = await readTextFile(path);
-  const decrypted = await invoke<string>("decrypt", { data: encrypted });
-  let parsed: SessionPayload;
-  try {
-    parsed = JSON.parse(decrypted);
-  } catch (err) {
-    throw new Error(
-      `chat session payload is not valid JSON: ${(err as Error).message}`,
-    );
-  }
-  if (parsed.version !== FILE_VERSION) {
-    throw new Error(
-      `unsupported chat session version: ${String(parsed.version)}`,
-    );
-  }
-  if (!validMessages(parsed.messages)) {
-    throw new Error("chat session payload has invalid messages");
-  }
+  const parsed = await readSessionPayload(id);
   return {
     ...meta,
     messages: parsed.messages.map(normalizeMessage),
@@ -220,7 +208,7 @@ export function stableSyncMessage(
 export async function saveSyncedSession(session: ChatSession): Promise<void> {
   if (!validMessages(session.messages)) throw new Error("Invalid synced chat session");
   await runWithEncryptionWriteGate(async () => {
-    const current = await loadSession(session.id);
+    const current = await loadSessionUnlocked(session.id);
     const stable = (value: ChatSession): SyncSession => ({
       ...value, messages: value.messages.map((message, index) =>
         stableSyncMessage(value.id, value.createdAt, index, message)),
@@ -258,6 +246,12 @@ function validMessages(value: unknown): value is PersistedChatMessage[] {
             typeof (block as PendingAction).id === "string" &&
             typeof (block as PendingAction).name === "string" &&
             typeof (block as PendingAction).toolCallId === "string" &&
+            typeof (block as PendingAction).expiresAt === "string" &&
+            Number.isFinite(Date.parse((block as PendingAction).expiresAt)) &&
+            !!(block as PendingAction).args && typeof (block as PendingAction).args === "object" &&
+            !Array.isArray((block as PendingAction).args) &&
+            typeof (block as PendingAction).preview?.before === "string" &&
+            typeof (block as PendingAction).preview?.after === "string" &&
             ["pending", "executing", "approved", "rejected", "expired", "failed"].includes((block as PendingAction).status))
         ),
       ))
@@ -282,7 +276,7 @@ export async function claimSessionAction(id: string, actionId: string, status: A
       if (index < 0) continue;
       const action = message.blocks[index] as PendingAction;
       if (action.status !== "pending") return false;
-      if (status === "executing" && Date.now() >= Date.parse(action.expiresAt)) return false;
+      if (status === "executing" && actionExpired(action.expiresAt)) return false;
       await advanceSessionUpdatedAt(id);
       message.blocks[index] = { ...action, status };
       await writeSessionPayload(id, payload);
@@ -383,22 +377,33 @@ async function readSessionPayload(
   id: string,
 ): Promise<SessionPayload> {
   const path = await fullPathFor(id);
-  // Recovery: if there is an orphaned .tmp file from a previous crash,
-  // promote it to the main file so session data is not lost.
   const tmpPath = path + ".tmp";
-  try {
-    if (await exists(tmpPath)) {
-      const hasMain = await exists(path);
-      if (!hasMain) {
-        const tmpContent = await readTextFile(tmpPath);
-        await writeTextFile(path, tmpContent);
-      }
-      await remove(tmpPath).catch(() => {});
-    }
-  } catch {}
-  if (!(await exists(path))) {
+  if (!(await exists(path)) && !(await exists(tmpPath))) {
     return { version: FILE_VERSION, messages: [] };
   }
+  let mainError: unknown;
+  if (await exists(path)) {
+    try {
+      const parsed = await decodeSessionPayload(path);
+      if (await exists(tmpPath)) await remove(tmpPath).catch(() => {});
+      return parsed;
+    } catch (error) {
+      mainError = error;
+    }
+  }
+  if (await exists(tmpPath)) {
+    try {
+      const parsed = await decodeSessionPayload(tmpPath);
+      await rename(tmpPath, path);
+      return parsed;
+    } catch (error) {
+      if (!mainError) throw error;
+    }
+  }
+  throw mainError;
+}
+
+async function decodeSessionPayload(path: string): Promise<SessionPayload> {
   const encrypted = await readTextFile(path);
   const decrypted = await invoke<string>("decrypt", { data: encrypted });
   try {
@@ -406,9 +411,9 @@ async function readSessionPayload(
     if (parsed && parsed.version === FILE_VERSION && validMessages(parsed.messages)) {
       return { ...parsed, messages: parsed.messages.map(normalizeMessage) } as SessionPayload;
     }
-    throw new Error(`unsupported chat session payload for ${id}`);
-  } catch (err) {
-    throw new Error(`cannot append to chat session ${id}: ${(err as Error).message}`);
+    throw new Error("chat session payload has invalid messages or version");
+  } catch (error) {
+    throw new Error(`chat session payload is invalid: ${(error as Error).message}`);
   }
 }
 
@@ -420,11 +425,8 @@ async function writeSessionPayload(
   const path = `${dir}/${id}.json.ent`;
   const tmpPath = `${path}.tmp`;
   const encrypted = await invoke<string>("encrypt", { data: JSON.stringify(payload) });
-  // Write to temp first, then overwrite — this keeps the window for data loss
-  // on crash or concurrent write as narrow as possible.
   await writeTextFile(tmpPath, encrypted);
-  await writeTextFile(path, encrypted);
-  await remove(tmpPath).catch(() => {});
+  await rename(tmpPath, path);
 }
 
 export async function appendMessages(

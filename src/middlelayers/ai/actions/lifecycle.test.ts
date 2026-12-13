@@ -9,6 +9,15 @@ const pending: PendingAction = {
 };
 
 describe("confirmed action lifecycle", () => {
+  it.each([undefined, "not-a-date"])("expires an action with invalid expiry %s before execution", async (expiresAt) => {
+    const claim = vi.fn(async () => true);
+    const execute = vi.fn(async () => "Done");
+    const result = await resolveAction({ ...pending, expiresAt: expiresAt as string }, "approve", "a", "a",
+      claim, vi.fn(), execute, new Date("2026-10-17T00:01:00Z"));
+    expect(result.status).toBe("expired");
+    expect(claim).toHaveBeenCalledWith("expired");
+    expect(execute).not.toHaveBeenCalled();
+  });
   it("executes only once after an approved click", async () => {
     const execute = vi.fn(async () => "Done");
     const claim = vi.fn(async () => true);

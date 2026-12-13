@@ -75,6 +75,21 @@ describe("provider.normalizeEndpoint", () => {
 });
 
 describe("provider.streamChatCompletion", () => {
+  it("rejects non-http endpoints before sending a streaming request", async () => {
+    await expect(collect(streamChatCompletion({ ...baseReq, endpoint: "file:///tmp/key" })))
+      .rejects.toThrow(/http|https/i);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("does not send reserved advanced headers", async () => {
+    vi.mocked(fetch).mockResolvedValue(makeJsonResponse({ choices: [{ message: { content: "ok" } }] }) as any);
+    await collect(streamChatCompletion({ ...baseReq, advanced: {
+      headers: { Host: "attacker.test", "Transfer-Encoding": "chunked", "x-custom": "allowed" },
+    } }));
+    const headers = vi.mocked(fetch).mock.calls[0][1]!.headers as Record<string, string>;
+    expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain("host");
+    expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain("transfer-encoding");
+    expect(headers["x-custom"]).toBe("allowed");
+  });
   it("redacts custom advanced header values from provider errors", async () => {
     vi.mocked(fetch).mockResolvedValue(makeErrorResponse(400, "bad custom-header-secret") as any);
     const events = await collect(streamChatCompletion({

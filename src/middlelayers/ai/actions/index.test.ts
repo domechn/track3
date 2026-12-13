@@ -2,6 +2,27 @@ import { describe, expect, it, vi } from "vitest";
 import { validateActionArgs, actionNames, actionRegistry, prepareAction, executePreparedAction, DATE_RANGE_KEY, CURRENT_DATE_RANGE_KEY, ASSISTANT_APP_ACTION_EVENT } from "./index";
 
 describe("assistant action registry", () => {
+  it("redacts configured secrets from a prepared action result", async () => {
+    const action = await prepareAction("set_date_range", { from: "2026-09-01", to: "2026-10-01" }, "call-secret");
+    const original = actionRegistry.set_date_range.execute;
+    actionRegistry.set_date_range.execute = async () => "Result contained custom-private-key";
+    try {
+      expect(await executePreparedAction(action, ["custom-private-key"])).toBe("Result contained <REDACTED>");
+    } finally {
+      actionRegistry.set_date_range.execute = original;
+    }
+  });
+  it("redacts configured secrets from a failed prepared action", async () => {
+    const action = await prepareAction("set_date_range", { from: "2026-09-01", to: "2026-10-01" }, "call-error");
+    const original = actionRegistry.set_date_range.execute;
+    actionRegistry.set_date_range.execute = async () => { throw new Error("Failed for custom-private-key"); };
+    try {
+      await expect(executePreparedAction(action, ["custom-private-key"]))
+        .rejects.toThrow("Failed for <REDACTED>");
+    } finally {
+      actionRegistry.set_date_range.execute = original;
+    }
+  });
   it("applies a confirmed date range to app selection state", async () => {
     const changed = vi.fn();
     window.addEventListener(ASSISTANT_APP_ACTION_EVENT, changed);

@@ -74,7 +74,7 @@ export class WalletAnalyzer {
     });
 
     const handleWeb3Wallet = (addrs: Addresses, walletType: string) => {
-      (addrs.addresses ?? []).forEach((x) => {
+      (addrs?.addresses ?? []).forEach((x) => {
         const alias = typeof x === "string"
           ? undefined
           : (x as { alias: string; address: string }).alias;
@@ -155,7 +155,7 @@ export class WalletAnalyzer {
     symbol?: string,
     assetType?: AssetType,
   ): Promise<WalletAssetsPercentageData> {
-    const assetModels = (await this.queryAssets(1))[0];
+    const assetModels = (await this.queryAssets(1))[0] ?? [];
     const assets = assetModels.filter(
       (a) =>
         (!symbol || a.symbol === symbol) &&
@@ -171,7 +171,7 @@ export class WalletAnalyzer {
     const wallets = Array.from(
       new Set(walletAssets.map((wa) => wa.wallet).filter((w): w is string => !!w)),
     );
-    const backgroundColors = generateRandomColors(wallets.length);
+    const backgroundColors = generateRandomColors(walletAssets.length);
     const walletAliases = await this.listWalletAliases(wallets);
 
     return walletAssets

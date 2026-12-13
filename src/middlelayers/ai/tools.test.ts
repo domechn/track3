@@ -32,6 +32,13 @@ beforeEach(() => {
 });
 
 describe("tools registry", () => {
+  it("does not pass prototype property names as undeclared tool arguments", async () => {
+    registerSkill({ ...noopSkill, async run(args) { return { data: args }; } });
+    const result = await runSkill("noop", { toString: "injected" }, {
+      baseCurrency: { currency: "USD", rate: 1, alias: "USD", symbol: "$" },
+    });
+    expect(result).toEqual({ ok: true, result: { data: {} } });
+  });
   it("registers and retrieves skills", () => {
     registerSkill(noopSkill);
     expect(getSkill("noop")).toBe(noopSkill);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/i18n";
-import type { ActionStatus, PendingAction } from "@/middlelayers/ai/actions/lifecycle";
+import { actionExpired, type ActionStatus, type PendingAction } from "@/middlelayers/ai/actions/lifecycle";
 import { Link } from "react-router-dom";
 import { queryLastAssetsBySymbol } from "@/middlelayers/charts-assets";
 import type { CurrencyRateDetail } from "@/middlelayers/types";
@@ -82,7 +82,7 @@ export default function ActionCard({
   currency?: CurrencyRateDetail;
 }) {
   const { t } = useTranslation();
-  const [expired, setExpired] = useState(() => Date.now() >= Date.parse(action.expiresAt));
+  const [expired, setExpired] = useState(() => actionExpired(action.expiresAt));
   const [currentPrice, setCurrentPrice] = useState<number>();
   useEffect(() => {
     if (action.name !== "create_alert" || action.args.kind !== "asset_price_target" || typeof action.args.symbol !== "string") return;
@@ -94,8 +94,8 @@ export default function ActionCard({
   }, [action.name, action.args]);
   useEffect(() => {
     const remaining = Date.parse(action.expiresAt) - Date.now();
-    setExpired(remaining <= 0);
-    if (remaining <= 0) return;
+    setExpired(actionExpired(action.expiresAt));
+    if (!Number.isFinite(remaining) || remaining <= 0) return;
     const timer = window.setTimeout(() => setExpired(true), remaining);
     return () => window.clearTimeout(timer);
   }, [action.expiresAt]);

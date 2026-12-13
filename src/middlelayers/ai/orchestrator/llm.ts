@@ -4,6 +4,7 @@
 
 import { fetch } from "@tauri-apps/plugin-http";
 import { getCurrentUA } from "@/middlelayers/datafetch/utils/http";
+import { RESERVED_HEADERS } from "@/middlelayers/configuration";
 import { estimateMessages, estimateTokens, parseUsage } from "../budget";
 import { redactSecrets } from "../../security/redact";
 import type { LlmCallParams, LlmCallResult } from "./types";
@@ -42,7 +43,7 @@ export async function callLlm(
     headers.authorization = `Bearer ${params.apiKey}`;
   }
   for (const [key, value] of Object.entries(params.advanced?.headers ?? {})) {
-    if (typeof value === "string" && !["cookie", "host", "content-length", "connection"].includes(key.toLowerCase())) {
+    if (typeof value === "string" && !RESERVED_HEADERS.has(key.toLowerCase())) {
       headers[key] = value;
     }
   }

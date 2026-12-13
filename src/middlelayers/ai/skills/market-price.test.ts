@@ -36,6 +36,16 @@ beforeEach(() => {
 });
 
 describe("market_price skill", () => {
+  it("looks up a held stock in auto mode when the all-symbol index includes it", async () => {
+    vi.mocked(ASSET_HANDLER.listAllSymbols).mockResolvedValue(["AAPL"]);
+    vi.mocked(ASSET_HANDLER.listAssetsAfterCreatedAt).mockResolvedValue([
+      { id: 1, uuid: "u", createdAt: "2026-01-01T00:00:00.000Z", assetType: "stock", symbol: "AAPL", amount: 1, value: 200, price: 200 },
+    ] as never);
+    vi.mocked(invoke).mockResolvedValue({});
+    vi.mocked(fetchStockPrices).mockResolvedValue({ AAPL: 200 });
+    const result = await skill.run({ symbols: ["AAPL"], type: "auto" }, { baseCurrency });
+    expect((result.data as any).prices.AAPL).toMatchObject({ priceUsd: 200, type: "stock" });
+  });
   it("rejects when no symbols are provided", async () => {
     const result = await skill.run({ symbols: [] }, { baseCurrency });
     expect((result.data as any).prices).toEqual({});

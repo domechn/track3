@@ -118,6 +118,31 @@ it("saves an equal-weight preset and a buys-only cash option", async () => {
   expect(JSON.parse(sessionStorage.getItem(REBALANCE_OPTIONS_KEY) ?? "{}")).toEqual({ mode: "buys", injectedCash: 1000 });
   expect(localStorage.getItem(REBALANCE_OPTIONS_KEY)).toBeNull();
 });
+it("does not commit a rebalance preset if holdings changed after its preview", async () => {
+  vi.mocked(loadRebalanceHoldings).mockResolvedValueOnce({ holdings: [
+    { assetType: "crypto", symbol: "BTC", amount: 1, value: 80, price: 80 },
+    { assetType: "crypto", symbol: "ETH", amount: 1, value: 20, price: 20 },
+  ], stablecoinSymbols: [] }).mockResolvedValue({ holdings: [
+    { assetType: "crypto", symbol: "BTC", amount: 1, value: 100, price: 100 },
+  ], stablecoinSymbols: [] });
+  const action = await prepareAction("apply_rebalance_preset", { preset: "current_holdings" }, "call-stale");
+  await expect(executePreparedAction(action)).rejects.toThrow(/changed/i);
+  expect(saveRebalanceProfile).not.toHaveBeenCalled();
+});
+it("does not commit rebalance weights if holdings change during confirmation", async () => {
+  const originalHoldings = { holdings: [
+    { assetType: "crypto" as const, symbol: "BTC", amount: 1, value: 80, price: 80 },
+    { assetType: "crypto" as const, symbol: "ETH", amount: 1, value: 20, price: 20 },
+  ], stablecoinSymbols: [] };
+  vi.mocked(loadRebalanceHoldings).mockResolvedValueOnce(originalHoldings)
+    .mockResolvedValueOnce(originalHoldings)
+    .mockResolvedValue({ holdings: [
+      { assetType: "crypto", symbol: "BTC", amount: 1, value: 100, price: 100 },
+    ], stablecoinSymbols: [] });
+  const action = await prepareAction("apply_rebalance_preset", { preset: "current_holdings" }, "call-race");
+  await expect(executePreparedAction(action)).rejects.toThrow(/changed/i);
+  expect(saveRebalanceProfile).not.toHaveBeenCalled();
+});
 it("deletes rebalance targets only after confirmation", async () => {
   const action = await prepareAction("delete_rebalance_targets", {}, "call-delete");
   expect(deleteRebalanceProfile).not.toHaveBeenCalled();

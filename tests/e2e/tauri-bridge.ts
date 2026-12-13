@@ -725,6 +725,13 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
       files.set(args.toPath, text);
       return null;
     }
+    if (cmd === "plugin:fs|rename") {
+      const text = files.get(args.oldPath);
+      if (text === undefined) throw new Error(`file missing: ${args.oldPath}`);
+      files.set(args.newPath, text);
+      files.delete(args.oldPath);
+      return null;
+    }
     if (cmd === "plugin:fs|stat") {
       const text = files.get(args.path);
       if (text === undefined) throw new Error(`file missing: ${args.path}`);

@@ -79,6 +79,7 @@ export class SyncRuntime {
   private biometricState: BiometricState = biometricIdle;
   private biometricKeychainMode: BiometricMode = "strong";
   private biometricPromptClaimed = false;
+  private generation = 0;
 
   constructor(private readonly deps: Dependencies = production) {}
 
@@ -149,17 +150,20 @@ export class SyncRuntime {
   }
 
   async initialize(): Promise<void> {
+    const generation = this.generation;
     try {
       const { retry, ...settings } = await this.deps.load();
+      if (generation !== this.generation) return;
+      const keychain = await this.deps.biometric?.status().catch(() => undefined);
+      if (generation !== this.generation) return;
       this.settings = settings;
       this.retry = retry;
-      const keychain = await this.deps.biometric?.status().catch(() => undefined);
       this.biometricKeychainMode = keychain?.mode ?? "strong";
       this.biometricState = biometricTransition(this.biometricState,
         { type: "checked", available: keychain?.available ?? false, enabled: settings.enabled && !!settings.biometricUnlock });
       this.publish(this.settings.enabled ? "locked" : "disabled");
     } catch {
-      this.publish("unreadable");
+      if (generation === this.generation) this.publish("unreadable");
     }
   }
 
@@ -178,14 +182,17 @@ export class SyncRuntime {
     const secret = passphrase || this.passphrase;
     const recoveredKey = !secret ? this.rootKey?.slice() : undefined;
     if (!recoveredKey && (!secret || secret.length < 16)) return "passphrase";
+    const generation = ++this.generation;
     const store = this.deps.store(settings);
     let key: Uint8Array | undefined;
     let stopped = false;
     let created = false;
     try {
       const result = await testSyncConnection(store, secret || "", recoveredKey);
+      if (generation !== this.generation) return "configuration";
       if (result !== "ok") return result;
       let header = await readSyncHeader(store);
+      if (generation !== this.generation) return "configuration";
       if (!header) {
         if (recoveredKey) return "header";
         if (!secret) return "passphrase";
@@ -215,6 +222,7 @@ export class SyncRuntime {
         this.stall("timeout");
         return "timeout";
       }
+      if (generation !== this.generation) return "configuration";
       stopped = !!this.scheduler;
       // New settings or passphrase start with a clean retry state.
       this.retry = undefined;
@@ -224,9 +232,12 @@ export class SyncRuntime {
       const hadKey = !!this.settings.biometricUnlock;
       if (hadKey && !moved && !created) next.biometricUnlock = true;
       await this.writeSettings(next);
+      if (generation !== this.generation) return "configuration";
       if (moved) await this.deps.resetState?.();
+      if (generation !== this.generation) return "configuration";
       this.settings = next;
       if (hadKey && !next.biometricUnlock) await this.dropBiometric(true);
+      if (generation !== this.generation) return "configuration";
       this.activate(store, secret || "", header, key, !!recoveredKey);
       return "ok";
     } catch (error) {
@@ -242,20 +253,26 @@ export class SyncRuntime {
 
   async unlock(passphrase: string): Promise<SyncConnectionResult> {
     if (!this.settings.enabled) return "configuration";
+    const generation = ++this.generation;
+    const current = () => this.settings.enabled && this.generation === generation;
     let key: Uint8Array | undefined;
     try {
       const store = this.deps.store(this.settings);
       const header = await readSyncHeader(store);
+      if (!current()) return "configuration";
       if (!header) return "header";
       try {
         key = await unlockSyncHeader(header, passphrase);
+        if (!current()) return "configuration";
       } catch {
-        return "passphrase";
+        return current() ? "passphrase" : "configuration";
       }
       if (this.scheduler && !await this.scheduler.stop()) {
+        if (!current()) return "configuration";
         this.stall("timeout");
         return "timeout";
       }
+      if (!current()) return "configuration";
       this.activate(store, passphrase, header, key);
       return "ok";
     } catch (error) {
@@ -284,20 +301,26 @@ export class SyncRuntime {
 
   async unlockRecoveryFile(file: string, passphrase: string): Promise<SyncConnectionResult> {
     if (!this.settings.enabled) return "configuration";
+    const generation = ++this.generation;
+    const current = () => this.settings.enabled && this.generation === generation;
     let key: Uint8Array | undefined;
     try {
       const store = this.deps.store(this.settings);
       const header = await readSyncHeader(store);
+      if (!current()) return "configuration";
       if (!header) return "header";
       try {
         key = await openRecoveryFile(file, passphrase, header);
+        if (!current()) return "configuration";
       } catch {
-        return "passphrase";
+        return current() ? "passphrase" : "configuration";
       }
       if (this.scheduler && !await this.scheduler.stop()) {
+        if (!current()) return "configuration";
         this.stall("timeout");
         return "timeout";
       }
+      if (!current()) return "configuration";
       this.activate(store, "", header, key, true);
       return "ok";
     } catch (error) {
@@ -369,33 +392,47 @@ export class SyncRuntime {
     const before = this.biometricState;
     if (!keychain || this.snapshot.mode !== "locked" || !this.settings.enabled ||
         !(before.phase === "ready" || (before.phase === "failed" && before.enabled))) return before;
+    const generation = this.generation;
     this.biometric({ type: "prompt" });
-    const fail = (failure: BiometricFailure) => this.biometric({ type: "failed", reason: failure });
+    const current = () => generation === this.generation && this.snapshot.mode === "locked" && this.settings.enabled;
+    const abandon = () => {
+      if (this.biometricState.phase === "prompting") this.biometric({ type: "reset" });
+      return this.biometricState;
+    };
+    const fail = (failure: BiometricFailure) => current()
+      ? this.biometric({ type: "failed", reason: failure }) : abandon();
     let stored: Uint8Array | undefined;
     let key: Uint8Array | undefined;
     try {
       try {
         stored = await keychain.load(locale);
+        if (!current()) return abandon();
       } catch (error) {
+        if (!current()) return abandon();
         const { reason, code, step } = parseBiometricError(error);
         if (reason === "missing") await this.clearBiometricFlag();
+        if (!current()) return abandon();
         return this.biometric({ type: "failed", reason, code, step });
       }
       const store = this.deps.store(this.settings);
       let header: SyncHeader | null;
       try {
         header = await readSyncHeader(store);
+        if (!current()) return abandon();
         // A missing or unreadable header does not prove the key wrong, so the key stays on the device.
         if (!header) return fail("connection");
         key = await unlockSyncHeaderWithKey(header, stored);
+        if (!current()) return abandon();
       } catch (error) {
+        if (!current()) return abandon();
         if (classifySyncError(error) !== "passphrase") return fail("connection");
         await keychain.delete().catch(() => {});
+        if (!current()) return abandon();
         await this.clearBiometricFlag();
+        if (!current()) return abandon();
         return fail("mismatch");
       }
-      // The passphrase was typed while the system prompt was open.
-      if (this.snapshot.mode === "locked") this.activate(store, "", header, key, true);
+      this.activate(store, "", header, key, true);
       return this.biometric({ type: "unlocked" });
     } finally {
       stored?.fill(0);
@@ -422,6 +459,7 @@ export class SyncRuntime {
   }
 
   private activate(store: S3Store, passphrase: string, header?: SyncHeader, key?: Uint8Array, recovered = false): void {
+    this.generation++;
     this.biometric({ type: "reset" });
     this.skipped = false;
     this.lastDevices = [];
@@ -513,6 +551,7 @@ export class SyncRuntime {
   }
 
   async disable(clearSettings = false): Promise<boolean> {
+    this.generation++;
     const next = clearSettings
       ? { ...defaultSyncSettings, categories: { ...defaultSyncSettings.categories }, deviceNames: {} }
       : { ...this.settings, enabled: false };
@@ -580,6 +619,7 @@ export class SyncRuntime {
   }
 
   stop(): void {
+    this.generation++;
     const scheduler = this.scheduler;
     const handle = this.handle;
     if (scheduler) void scheduler.stop().then(async () => {
