@@ -1,7 +1,7 @@
 //! macOS keychain item for the sync root key (docs/sync-biometric-unlock.md).
 //!
-//! This file compiles only for macOS. It has not been built or run on the Linux development host or on
-//! a real Mac; treat it as unverified until the manual checks in the document pass.
+//! This file compiles only for macOS. Native prompt behavior needs the signed-Mac manual checks
+//! in the document; the Linux development host cannot run them.
 //!
 //! There are two modes, and the keychain decides which one a build gets (`mode`):
 //!
@@ -24,12 +24,14 @@
 
 use crate::sync_biometric::{
     app_gated_read_result, cleanup_delete_result, keychain_result, probe_mode, prompt_result,
-    store_delete_result, strong_op_fallback, supported, BiometricError, BiometricStep,
-    KeychainMode, ERR_SEC_DECODE, ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_MISSING_ENTITLEMENT,
-    ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM, LA_BIOMETRY_NOT_AVAILABLE, ROOT_KEY_LENGTH,
+    store_delete_result, strong_op_fallback, supported, wait_for_prompt, BiometricError,
+    BiometricStep, KeychainMode, ERR_SEC_DECODE, ERR_SEC_ITEM_NOT_FOUND,
+    ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_NOT_AVAILABLE, ERR_SEC_PARAM, LA_BIOMETRY_NOT_AVAILABLE,
+    ROOT_KEY_LENGTH, TASK_FAILED,
 };
 use std::ffi::{c_char, c_void, CStr};
-use std::sync::mpsc;
+use std::sync::{mpsc, OnceLock};
+use std::time::Duration;
 use std::{mem, ptr};
 
 type Ref = *const c_void;
@@ -49,6 +51,8 @@ const BIOMETRIC_POLICY: isize = 1;
 const OWNER_POLICY: isize = 2;
 // errSecInteractionNotAllowed: the keychain is locked and the query may not show a dialog.
 const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
+const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
+static LOCAL_AUTHENTICATION: OnceLock<usize> = OnceLock::new();
 // Block ABI: the descriptor carries a type signature.
 const BLOCK_HAS_SIGNATURE: i32 = 1 << 30;
 // The Objective-C type encoding of `void (^)(BOOL, NSError *)`. BOOL is `bool` on arm64 and `signed char` on x86_64.
@@ -207,10 +211,16 @@ unsafe fn selector(name: &std::ffi::CStr) -> Ref {
 
 /// `[LAContext new]`, or null when LocalAuthentication cannot be loaded. The caller releases it.
 unsafe fn new_context() -> Ref {
-    libc::dlopen(
-        c"/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication".as_ptr(),
-        libc::RTLD_LAZY,
-    );
+    let handle = *LOCAL_AUTHENTICATION.get_or_init(|| unsafe {
+        libc::dlopen(
+            c"/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication"
+                .as_ptr(),
+            libc::RTLD_LAZY,
+        ) as usize
+    });
+    if handle == 0 {
+        return ptr::null();
+    }
     let class = objc_getClass(c"LAContext".as_ptr());
     if class.is_null() {
         return ptr::null();
@@ -329,8 +339,8 @@ unsafe extern "C" fn prompt_reply(block: *const ReplyBlock, success: u8, error: 
 }
 
 /// Track3's own prompt for the app-gated mode: Touch ID, or the login password as the system's fallback.
-/// Blocks until the user answers. Returns 0 only when the system confirmed the user, else an LAError code.
-unsafe fn confirm_user(reason: &str) -> i32 {
+/// Waits at most 120 seconds. Returns 0 only when the system confirmed the user.
+unsafe fn confirm_user(reason: &str) -> Result<i32, BiometricError> {
     let pool = objc_autoreleasePoolPush();
     let context = new_context();
     let text = string(reason);
@@ -355,13 +365,21 @@ unsafe fn confirm_user(reason: &str) -> i32 {
             &block,
         );
         // The reply owns the boxed sender, so nothing on this stack is used by the LocalAuthentication thread.
-        status = receiver.recv().unwrap_or(LA_BIOMETRY_NOT_AVAILABLE);
+        let result = wait_for_prompt(&receiver, PROMPT_TIMEOUT);
+        if result.is_err() {
+            let invalidate: unsafe extern "C" fn(Ref, Ref) =
+                mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            invalidate(context, selector(c"invalidate"));
+        }
+        release(context);
+        objc_autoreleasePoolPop(pool);
+        return result;
     }
     if !context.is_null() {
         release(context);
     }
     objc_autoreleasePoolPop(pool);
-    status
+    Ok(status)
 }
 
 /// Copies the item's 32 bytes into `output`. The caller has put its authentication keys into the query.
@@ -491,7 +509,8 @@ pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> Result<(), BiometricError>
     unsafe {
         let mode = mode().map_err(|code| {
             keychain_result(code)
-                .unwrap_err()
+                .err()
+                .unwrap_or(BiometricError::Failed(code))
                 .at(BiometricStep::Store, code)
         })?;
         let result = store_in_mode(mode, key);
@@ -501,7 +520,12 @@ pub fn sync_key_store(key: &[u8; ROOT_KEY_LENGTH]) -> Result<(), BiometricError>
             }
             other => other,
         };
-        result.map_err(|(step, code)| keychain_result(code).unwrap_err().at(step, code))
+        result.map_err(|(step, code)| {
+            keychain_result(code)
+                .err()
+                .unwrap_or(BiometricError::Failed(code))
+                .at(step, code)
+        })
     }
 }
 
@@ -534,7 +558,7 @@ unsafe fn load_app_gated(
     reason: &str,
     output: &mut [u8; ROOT_KEY_LENGTH],
 ) -> Result<(), BiometricError> {
-    let raw = confirm_user(reason);
+    let raw = confirm_user(reason).map_err(|error| error.at(BiometricStep::Prompt, TASK_FAILED))?;
     prompt_result(raw).map_err(|error| error.at(BiometricStep::Prompt, raw))?;
     let Some(query) = Query::item(KeychainMode::AppGated) else {
         return Err(BiometricError::Unreadable.at(BiometricStep::Load, ERR_SEC_PARAM));
@@ -553,7 +577,8 @@ pub fn sync_key_load(
     unsafe {
         match mode().map_err(|code| {
             keychain_result(code)
-                .unwrap_err()
+                .err()
+                .unwrap_or(BiometricError::Failed(code))
                 .at(BiometricStep::Load, code)
         })? {
             KeychainMode::AppGated => load_app_gated(reason, output),

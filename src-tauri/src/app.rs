@@ -21,7 +21,9 @@ use crate::{
     },
     migration::run_migrations,
     refresh_persistence::persist_refresh as persist_refresh_atomically,
-    startup_security::{acquire_app_instance_lock, LEGACY_ENCRYPTION_KEY},
+    startup_security::{
+        acquire_app_instance_lock, validate_saved_backup_folder, LEGACY_ENCRYPTION_KEY,
+    },
     sync_biometric::{
         availability, keychain_result, prompt_reason, supported, wipe_string, BiometricError,
         BiometricStatus, BiometricStep, KeychainMode, RootKey,
@@ -78,15 +80,29 @@ fn encryption_key_status() -> Result<bool, String> {
 }
 
 #[tauri::command]
-fn encrypt_export_with_passphrase(data: String, passphrase: String) -> Result<String, String> {
-    ENT.encrypt_export_with_passphrase(data, &passphrase)
-        .map_err(|_| "failed to encrypt export".to_string())
+async fn encrypt_export_with_passphrase(
+    data: String,
+    passphrase: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ENT.encrypt_export_with_passphrase(data, &passphrase)
+            .map_err(|_| "failed to encrypt export".to_string())
+    })
+    .await
+    .map_err(|_| "failed to encrypt export".to_string())?
 }
 
 #[tauri::command]
-fn decrypt_export_with_passphrase(data: String, passphrase: String) -> Result<String, String> {
-    ENT.decrypt_export_with_passphrase(&data, &passphrase)
-        .map_err(|_| "incorrect passphrase or invalid export".to_string())
+async fn decrypt_export_with_passphrase(
+    data: String,
+    passphrase: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ENT.decrypt_export_with_passphrase(&data, &passphrase)
+            .map_err(|_| "incorrect passphrase or invalid export".to_string())
+    })
+    .await
+    .map_err(|_| "incorrect passphrase or invalid export".to_string())?
 }
 
 #[tauri::command]
@@ -272,22 +288,24 @@ async fn query_coins_prices(symbols: Vec<String>) -> Result<HashMap<String, f64>
 }
 
 #[tauri::command]
-fn encrypt(data: String) -> Result<String, String> {
-    let res = ENT.encrypt(data);
-    match res {
-        Ok(encrypted) => Ok(encrypted),
-        Err(e) => Err(format!("encrypt error: {:?}", e)),
-    }
+async fn encrypt(data: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ENT.encrypt(data)
+            .map_err(|error| format!("encrypt error: {error:?}"))
+    })
+    .await
+    .map_err(|error| format!("encrypt error: {error}"))?
 }
 
 #[tauri::command]
-fn decrypt(data: String) -> Result<String, String> {
-    // Sessions written before a user-specific key existed stay readable.
-    let res = ENT.decrypt_with_fallback(data, LEGACY_ENCRYPTION_KEY);
-    match res {
-        Ok(encrypted) => Ok(encrypted),
-        Err(e) => Err(format!("decrypt error: {:?}", e)),
-    }
+async fn decrypt(data: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Sessions written before a user-specific key existed stay readable.
+        ENT.decrypt_with_fallback(data, LEGACY_ENCRYPTION_KEY)
+            .map_err(|error| format!("decrypt error: {error:?}"))
+    })
+    .await
+    .map_err(|error| format!("decrypt error: {error}"))?
 }
 
 #[tauri::command]
@@ -572,12 +590,25 @@ async fn grant_saved_backup_folder(
         .map_err(|error| error.to_string())?;
     database.close().await.map_err(|error| error.to_string())?;
     if let Some(folder) = folder {
-        let path = Path::new(&folder);
+        let home = handle
+            .path()
+            .home_dir()
+            .map_err(|error| error.to_string())?;
+        let path = match validate_saved_backup_folder(&folder, &home) {
+            Ok(path) => path,
+            Err(error) => {
+                log::warn!("Rejected saved backup folder: {error}");
+                return Ok(());
+            }
+        };
+        let path = path.as_path();
         if path.is_dir() {
             handle
                 .fs_scope()
                 .allow_directory(path, true)
                 .map_err(|error| error.to_string())?;
+        } else {
+            log::warn!("Rejected saved backup folder: no longer a directory");
         }
     }
     Ok(())
@@ -772,8 +803,6 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_sql::Builder::new().build())
         .plugin(tauri_plugin_fs::init());
-    #[cfg(not(mobile))]
-    let builder = builder.plugin(tauri_plugin_shell::init());
     let builder = builder.plugin(tauri_plugin_dialog::init());
     let builder = builder
         .plugin(tauri_plugin_opener::init())
