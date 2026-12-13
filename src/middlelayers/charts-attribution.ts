@@ -148,7 +148,12 @@ export function attributeSnapshots(
   for (const entry of entries.values()) {
     const key = coinKey(entry);
     const group = actual.get(key);
-    actual.set(key, { value: (group?.value ?? 0) + entry.priceEffect, wallets: [...(group?.wallets ?? []), entry] });
+    if (group) {
+      group.value += entry.priceEffect;
+      group.wallets.push(entry);
+    } else {
+      actual.set(key, { value: entry.priceEffect, wallets: [entry] });
+    }
   }
   for (const key of new Set([...expected.keys(), ...actual.keys()])) {
     const desired = expected.get(key) ?? 0;

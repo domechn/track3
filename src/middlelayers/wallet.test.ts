@@ -71,6 +71,24 @@ describe("WalletAnalyzer.queryWalletAssetsChange", () => {
   });
 });
 
+it("handles missing chain configuration while resolving wallet aliases", async () => {
+  vi.mocked(getConfiguration).mockResolvedValue({ exchanges: [], stockConfig: { brokers: [] }, others: [] } as never);
+  await expect(new WalletAnalyzer(async () => []).listWalletAliases([md5("others")]))
+    .resolves.toMatchObject({ [md5("others")]: { alias: "Others" } });
+});
+
+it("returns no wallet percentages for an empty snapshot", async () => {
+  await expect(new WalletAnalyzer(async () => []).queryWalletAssetsPercentage()).resolves.toEqual([]);
+});
+
+it("assigns a color to rows with an empty wallet when another wallet is present", async () => {
+  vi.mocked(getConfiguration).mockResolvedValue(undefined);
+  const rows = await new WalletAnalyzer(async () => [[makeAsset("", 10), makeAsset("named", 20)]])
+    .queryWalletAssetsPercentage();
+  expect(rows).toHaveLength(2);
+  expect(rows.every((row) => /^rgba\(\d+, \d+, \d+, 1\)$/.test(row.chartColor))).toBe(true);
+});
+
 it("does not expose an exchange API key through the wallet alias lookup", async () => {
   vi.mocked(getConfiguration).mockResolvedValue({
     configs: { groupUSD: true },

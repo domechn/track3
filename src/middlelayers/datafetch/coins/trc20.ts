@@ -27,7 +27,7 @@ export class TRC20ProUserAnalyzer implements Analyzer {
 
   // only pro user
   async verifyConfigs(): Promise<boolean> {
-    const regex = /^(T|TLa|TM)[1-9A-HJ-NP-Za-km-z]{33}$/;
+    const regex = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
 
     const valid = getAddressList(this.config.trc20).every((address) => regex.test(address));
     return valid;

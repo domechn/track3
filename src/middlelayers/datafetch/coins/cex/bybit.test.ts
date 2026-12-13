@@ -18,6 +18,15 @@ afterEach(() => {
 });
 
 describe("BybitExchange", () => {
+  it("falls back to wallet balance when unified equity is empty", async () => {
+    vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) =>
+      url.includes("/account/wallet-balance")
+        ? { retCode: 0, result: { list: [{ coin: [{ coin: "BTC", equity: "", walletBalance: "2" }] }] } } as never
+        : url.includes("/query-account-coins-balance")
+          ? { retCode: 0, result: { accountType: "FUND", balance: [] } } as never
+          : { retCode: 0, result: { list: [] } } as never);
+    await expect(new BybitExchange("key", "secret").fetchTotalBalance()).resolves.toEqual({ BTC: 2 });
+  });
   it("signs the sorted ticker query and maps only positive USDT prices", async () => {
     vi.mocked(sendHttpRequest).mockResolvedValue({
       retCode: 0,

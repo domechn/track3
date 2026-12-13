@@ -43,6 +43,14 @@ describe("TRC20ProUserAnalyzer", () => {
     ).resolves.toBe(false);
   });
 
+  it("rejects 35 and 36 character Tron addresses", async () => {
+    for (const address of [`TLa${"A".repeat(33)}`, `TM${"A".repeat(33)}`]) {
+      await expect(new TRC20ProUserAnalyzer(
+        { trc20: { addresses: [address] } }, "license",
+      ).verifyConfigs()).resolves.toBe(false);
+    }
+  });
+
   it("returns an empty portfolio without making a request", async () => {
     const analyzer = new TRC20ProUserAnalyzer(
       { trc20: { addresses: [] } },

@@ -100,6 +100,9 @@ export default function InsightsCard({ currency, assistantView = false, onPickPr
 
   const visible = card?.insights.filter((insight) =>
     !card.dismissedIds.includes(insight.id) && !card.repeatedIds?.includes(insight.id)) ?? [];
+  const earlierCompleteNotice = card?.earlierCompleteSnapshotAt && t("insights.earlierCompleteSnapshot")
+    .replace("{date}", new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US",
+      { dateStyle: "medium", timeStyle: "short" }).format(new Date(card.earlierCompleteSnapshotAt)));
   const summaryRepeatsInsight = visible.some((insight) =>
     card?.summary?.includes(formatInsight(insight, t, locale, currency)) ||
     card?.summary?.includes(formatInsight(insight, t, locale)));
@@ -206,6 +209,7 @@ export default function InsightsCard({ currency, assistantView = false, onPickPr
         </Button>
       </CardHeader>
       <CardContent>
+        {earlierCompleteNotice && <p className="text-sm text-muted-foreground">{earlierCompleteNotice}</p>}
         {rows.map((row) => <div key={row.id} className="t3-assistant-insight-row">
           <div><b>{row.title}</b><small>{row.description}</small></div>
           <Button size="sm" variant="outline" onClick={() => ask(row.prompt)}>{row.action}</Button>
@@ -237,6 +241,7 @@ export default function InsightsCard({ currency, assistantView = false, onPickPr
           {t("insights.regenerate")}
         </Button>
       </header>
+      {earlierCompleteNotice && <p className="text-sm text-muted-foreground">{earlierCompleteNotice}</p>}
       <div className="t3-insights-summary-lines">
         {currentSummary.split("\n").filter(Boolean).map((line, index) => {
           const separator = line.indexOf(" — ");
@@ -266,6 +271,7 @@ export default function InsightsCard({ currency, assistantView = false, onPickPr
         </Button>
       </CardHeader>
       <CardContent className="space-y-2 px-[var(--card-pad)] pb-[var(--card-pad)]">
+        {earlierCompleteNotice && <p className="text-sm text-muted-foreground">{earlierCompleteNotice}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{t("insights.error")}</p>}
         {summaryError && <p role="alert" className="text-sm text-destructive">{t("insights.summaryError")}</p>}
         {loading && !card && <p aria-live="polite" className="text-sm text-muted-foreground">{t("insights.loading")}</p>}

@@ -71,6 +71,13 @@ describe("large time-series queries", () => {
     expect(sqlSelect).toHaveBeenCalledTimes(2);
     expect(readCount.rows).toBeLessThanOrEqual(86);
   });
+  it("uses a positive crypto BTC quote rather than a same-symbol stock or zero price", async () => {
+    addRows(`INSERT INTO assets_v2 (uuid, createdAt, wallet, asset_type, symbol, amount, value, price)
+      VALUES ('snapshot-000000', '2022-01-01T00:00:00.000Z', 'broker', 'stock', 'BTC', 1, 35, 35),
+             ('snapshot-000000', '2022-01-01T00:00:00.000Z', 'wallet', 'crypto', 'BTC', 0, 0, 0),
+             ('snapshot-000000', '2022-01-01T00:00:00.000Z', 'wallet', 'crypto', 'BTC', 1, 60000, 60000)`);
+    expect((await queryAssetChange(range)).data[0].btcPrice).toBe(60000);
+  });
   it("leaves a gap instead of plotting a partial snapshot's carried total", async () => {
     addRows(`INSERT INTO snapshot_partial (uuid) VALUES ('snapshot-000021')`);
     const change = await queryAssetChange(range);

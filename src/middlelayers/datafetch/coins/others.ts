@@ -111,7 +111,7 @@ export class OthersAnalyzer implements Analyzer {
   getWalletIdentities(): string[] {
     return Array.from(
       new Set(
-        this.config.others
+        (this.config.others ?? [])
           .map((o) => (o.attachTo ? this.resolveAttachTo(o.attachTo) : null))
           .filter((a): a is NonNullable<typeof a> => a !== null)
           .map((a) => a.wallet),

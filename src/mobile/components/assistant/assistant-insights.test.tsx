@@ -36,3 +36,13 @@ it("keeps insight dismissal available in the phone welcome card", async () => {
   await waitFor(() => expect(dismissInsight).toHaveBeenCalledWith("new:BTC"));
   expect(screen.queryByText("BTC is a new holding.")).not.toBeInTheDocument();
 });
+
+it("dates assistant insights drawn from an earlier complete snapshot", async () => {
+  vi.mocked(loadInsightCard).mockResolvedValue({
+    snapshotUuid: "snapshot", dismissedIds: [],
+    earlierCompleteSnapshotAt: "2024-02-01T12:00:00.000Z",
+    insights: [{ id: "new:BTC", messageKey: "insights.newAsset", severity: "info", data: { symbol: "BTC" } }],
+  });
+  render(<AssistantInsights />);
+  expect(await screen.findByText(/last complete snapshot.*Feb 1, 2024/)).toBeVisible();
+});

@@ -3,6 +3,12 @@ import { hourlyHistory } from "@/test/history-fixtures";
 import { downsampleIndices } from "./chart-downsample";
 
 describe("chart downsampling", () => {
+  it("keeps the newest endpoint when one slot remains after extrema", () => {
+    const indices = downsampleIndices([[0, 20, 50, 80, 30, 60, 40, 100]], 3);
+    expect(indices).toHaveLength(3);
+    expect(indices[0]).toBe(0);
+    expect(indices.at(-1)).toBe(7);
+  });
   it("bounds plotted points and keeps endpoints and extremes", () => {
     const values = Array.from({ length: 2000 }, (_, index) => index % 10);
     values[947] = -1000;

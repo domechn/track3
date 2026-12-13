@@ -32,6 +32,13 @@ beforeEach(() => {
 });
 
 describe("InsightsCard", () => {
+  it("dates insights drawn from an earlier complete snapshot", async () => {
+    vi.mocked(loadInsightCard).mockResolvedValue({
+      ...card, earlierCompleteSnapshotAt: "2024-02-01T12:00:00.000Z",
+    });
+    render(<InsightsCard />);
+    expect(await screen.findByText(/last complete snapshot.*Feb 1, 2024/)).toBeVisible();
+  });
   it("shows an honest Overview empty state without loading AI configuration", async () => {
     vi.mocked(loadInsightCard).mockResolvedValue(undefined);
     vi.mocked(loadAIConfig).mockRejectedValue(new Error("no AI configuration"));

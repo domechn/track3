@@ -71,6 +71,9 @@ export default function AssistantInsights({ currency, onAsk }: {
   };
   const visible = card?.insights.filter((insight) =>
     !card.dismissedIds.includes(insight.id) && !card.repeatedIds?.includes(insight.id)) ?? [];
+  const earlierCompleteNotice = card?.earlierCompleteSnapshotAt && t("insights.earlierCompleteSnapshot")
+    .replace("{date}", new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US",
+      { dateStyle: "medium", timeStyle: "short" }).format(new Date(card.earlierCompleteSnapshotAt)));
   const money = (value: number, decimals = 2) => new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US", {
     style: "currency", currency: currency?.currency ?? "USD", minimumFractionDigits: decimals, maximumFractionDigits: decimals,
   }).format(value * (currency?.rate ?? 1));
@@ -151,6 +154,7 @@ export default function AssistantInsights({ currency, onAsk }: {
         </button>
       </div>
     </header>
+    {earlierCompleteNotice && <p>{earlierCompleteNotice}</p>}
     {loading && <p>{t("insights.loading")}</p>}
     {error && <p role="alert">{t("insights.error")}</p>}
     {!loading && !error && visible.length === 0 && <p>{t("insights.empty")}</p>}

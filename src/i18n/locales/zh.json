@@ -1192,6 +1192,7 @@
   "settings.assistant.insightSummary": "使用 AI 总结洞察",
   "settings.assistant.insightSummaryHint": "可选。每次刷新后将汇总的洞察数据发送给已配置的模型。",
   "insights.title": "投资组合洞察",
+  "insights.earlierCompleteSnapshot": "\u6700\u65b0\u5237\u65b0\u4e0d\u5b8c\u6574\uff0c\u6d1e\u5bdf\u6570\u636e\u6765\u81ea {date} \u7684\u6700\u8fd1\u4e00\u6b21\u5b8c\u6574\u5feb\u7167\u3002",
   "insights.severity.info": "信息",
   "insights.severity.warning": "警告",
   "insights.severity.critical": "严重",

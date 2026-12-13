@@ -18,7 +18,11 @@ export type InsightAsset = {
   amount: number;
   price: number;
 };
-export type InsightSnapshot = { uuid: string; at: string; assets: InsightAsset[]; partialSnapshot?: boolean };
+export type InsightSnapshot = {
+  uuid: string; at: string; assets: InsightAsset[];
+  partialSnapshot?: boolean;
+  newerPartialSnapshot?: boolean;
+};
 export type InsightInput = {
   snapshots: InsightSnapshot[];
   stablecoinSymbols?: string[];
