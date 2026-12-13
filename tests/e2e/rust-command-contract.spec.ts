@@ -3,7 +3,6 @@ import { installTauriBridge } from "./tauri-bridge";
 
 test("encryption key rotation keeps the desktop form pending until the command resolves", async ({ page }) => {
   await installTauriBridge(page);
-  page.on("dialog", (dialog) => void dialog.accept());
   await page.goto("/#/settings/data?section=security");
   await expect(page.getByRole("heading", { name: "Encryption Key" })).toBeVisible();
 
@@ -21,8 +20,10 @@ test("encryption key rotation keeps the desktop form pending until the command r
   await page.getByPlaceholder("New encryption key (min 8 chars)").fill("new-key-123");
   await page.getByPlaceholder("Confirm new encryption key").fill("new-key-123");
   await page.getByRole("button", { name: "Update Encryption Key" }).click();
+  await page.getByRole("alertdialog", { name: "Update Encryption Key" })
+    .getByRole("button", { name: "Update Encryption Key" }).click();
 
-  await expect(page.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Saving...", includeHidden: true })).toBeDisabled();
   expect(await page.evaluate(() => (window as any).__rotationArgs)).toEqual({ newKey: "new-key-123" });
   await page.evaluate(() => (window as any).__finishRotation());
   await expect(page.getByRole("button", { name: "Update Encryption Key" })).toBeEnabled();

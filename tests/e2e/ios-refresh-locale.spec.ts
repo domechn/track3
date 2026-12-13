@@ -18,18 +18,17 @@ for (const [locale, label] of [["en", "Refresh"], ["zh", "刷新"]] as const) {
       await page.goto("/#/overview");
       const refresh = page.locator("#app-top-bar .t3-refresh-button");
       await expect(refresh).toHaveAttribute("aria-label", label);
-      await expect(refresh.locator("..")).toBeVisible();
       // The compact fidelity top bar hides this control; reveal that same control to check its touch target.
-      const box = await refresh.evaluate((button) => {
-        const topBar = button.closest("#app-top-bar");
-        if (!topBar) throw new Error("Missing top bar");
-        topBar.classList.remove("fidelity-overview-topbar");
-        const { width, height } = button.getBoundingClientRect();
-        topBar.classList.add("fidelity-overview-topbar");
-        return { width, height };
-      });
+      await page.locator("#app-top-bar").evaluate((topBar) => topBar.classList.remove("fidelity-overview-topbar"));
+      await expect(refresh).toBeVisible();
+      const box = (await refresh.boundingBox())!;
+      console.log(`${locale} refresh box: ${box.width}x${box.height}`);
       expect(box.width).toBe(44);
       expect(box.height).toBe(44);
+      await expect(refresh.locator("p")).toHaveCSS("display", "none");
+      const icon = (await refresh.locator("svg").boundingBox())!;
+      expect(Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2)).toBeLessThanOrEqual(1);
+      expect(Math.abs(icon.y + icon.height / 2 - box.y - box.height / 2)).toBeLessThanOrEqual(1);
     } finally {
       await context.close();
     }
