@@ -2426,15 +2426,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tauri-apps/plugin-shell@npm:~2.5.0":
-  version: 2.5.0
-  resolution: "@tauri-apps/plugin-shell@npm:2.5.0"
-  dependencies:
-    "@tauri-apps/api": "npm:^2.12.0"
-  checksum: 10c0/b5396a44aa6b095d22f84ab18346ca26d66d92d33bcc7ce5de9e522bb8c7c0fab2f69d430e3f606f002097a5a8dd51ae162ea6dc51e155eb30d8748bd0f53b37
-  languageName: node
-  linkType: hard
-
 "@tauri-apps/plugin-sql@npm:~2.6.0":
   version: 2.6.0
   resolution: "@tauri-apps/plugin-sql@npm:2.6.0"
@@ -6241,7 +6232,6 @@ __metadata:
     "@tauri-apps/plugin-notification": "npm:~2.7.0"
     "@tauri-apps/plugin-opener": "npm:^2.7.2"
     "@tauri-apps/plugin-process": "npm:~2.4.0"
-    "@tauri-apps/plugin-shell": "npm:~2.5.0"
     "@tauri-apps/plugin-sql": "npm:~2.6.0"
     "@tauri-apps/plugin-updater": "npm:~2.14.0"
     "@testing-library/dom": "npm:^10.4.1"

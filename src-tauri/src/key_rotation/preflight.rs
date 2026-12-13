@@ -39,20 +39,29 @@ pub(super) async fn prepare(
     let rows = database::load_encrypted_rows(database_path).await?;
     let mut configurations = Vec::with_capacity(rows.len());
     for (id, old_ciphertext) in rows {
-        let plaintext = ent
-            .decrypt_with_key(old_ciphertext.clone(), &old_key)
-            .map_err(|_| format!("configuration preflight decryption failed for row {id}"))?;
-        let new_ciphertext = ent
-            .encrypt_with_key(plaintext.clone(), &new_key)
-            .map_err(|_| format!("configuration preflight encryption failed for row {id}"))?;
-        let verified = ent
-            .decrypt_with_key(new_ciphertext.clone(), &new_key)
-            .map_err(|_| format!("configuration preflight verification failed for row {id}"))?;
-        if verified != plaintext {
-            return Err(format!(
-                "configuration preflight verification failed for row {id}"
-            ));
-        }
+        let worker_ciphertext = old_ciphertext.clone();
+        let worker_old_key = old_key.clone();
+        let worker_new_key = new_key.clone();
+        let new_ciphertext = tokio::task::spawn_blocking(move || {
+            let ent = Ent::new();
+            let plaintext = ent
+                .decrypt_with_key(worker_ciphertext, &worker_old_key)
+                .map_err(|_| format!("configuration preflight decryption failed for row {id}"))?;
+            let new_ciphertext = ent
+                .encrypt_with_key(plaintext.clone(), &worker_new_key)
+                .map_err(|_| format!("configuration preflight encryption failed for row {id}"))?;
+            let verified = ent
+                .decrypt_with_key(new_ciphertext.clone(), &worker_new_key)
+                .map_err(|_| format!("configuration preflight verification failed for row {id}"))?;
+            if verified != plaintext {
+                return Err(format!(
+                    "configuration preflight verification failed for row {id}"
+                ));
+            }
+            Ok(new_ciphertext)
+        })
+        .await
+        .map_err(|error| format!("configuration preflight task failed for row {id}: {error}"))??;
         configurations.push(ConfigurationRotation {
             id,
             old_ciphertext,
@@ -116,24 +125,38 @@ pub(super) async fn prepare(
     for (file_name, path) in session_paths {
         let old_ciphertext = read_optional_string(&path)?
             .ok_or_else(|| format!("session preflight file disappeared: {file_name}"))?;
-        // Sessions written before a user-specific key existed are still
-        // under the built-in legacy key; rotation is how they finally move
-        // to a user key, so read them with the same fallback as `decrypt`.
-        let plaintext = ent
-            .decrypt_with_key(old_ciphertext.clone(), &old_key)
-            .or_else(|_| ent.decrypt_with_key(old_ciphertext.clone(), LEGACY_ENCRYPTION_KEY))
-            .map_err(|_| format!("session preflight decryption failed for {file_name}"))?;
-        let new_ciphertext = ent
-            .encrypt_with_key(plaintext.clone(), &new_key)
-            .map_err(|_| format!("session preflight encryption failed for {file_name}"))?;
-        let verified = ent
-            .decrypt_with_key(new_ciphertext.clone(), &new_key)
-            .map_err(|_| format!("session preflight verification failed for {file_name}"))?;
-        if verified != plaintext {
-            return Err(format!(
-                "session preflight verification failed for {file_name}"
-            ));
-        }
+        let worker_ciphertext = old_ciphertext.clone();
+        let worker_file_name = file_name.clone();
+        let worker_old_key = old_key.clone();
+        let worker_new_key = new_key.clone();
+        let new_ciphertext = tokio::task::spawn_blocking(move || {
+            let ent = Ent::new();
+            // Older sessions may still use the built-in legacy key.
+            let plaintext = ent
+                .decrypt_with_key(worker_ciphertext.clone(), &worker_old_key)
+                .or_else(|_| ent.decrypt_with_key(worker_ciphertext, LEGACY_ENCRYPTION_KEY))
+                .map_err(|_| {
+                    format!("session preflight decryption failed for {worker_file_name}")
+                })?;
+            let new_ciphertext = ent
+                .encrypt_with_key(plaintext.clone(), &worker_new_key)
+                .map_err(|_| {
+                    format!("session preflight encryption failed for {worker_file_name}")
+                })?;
+            let verified = ent
+                .decrypt_with_key(new_ciphertext.clone(), &worker_new_key)
+                .map_err(|_| {
+                    format!("session preflight verification failed for {worker_file_name}")
+                })?;
+            if verified != plaintext {
+                return Err(format!(
+                    "session preflight verification failed for {worker_file_name}"
+                ));
+            }
+            Ok(new_ciphertext)
+        })
+        .await
+        .map_err(|error| format!("session preflight task failed for {file_name}: {error}"))??;
         sessions.push(SessionRotation {
             file_name,
             old_ciphertext,
@@ -154,7 +177,7 @@ pub(super) async fn prepare(
 pub(super) async fn verify_new_ciphertext(
     database_path: &Path,
     app_data_dir: &Path,
-    ent: &Ent,
+    _ent: &Ent,
     journal: &RotationJournal,
 ) -> Result<(), String> {
     let mut connection = database::open(database_path).await?;
@@ -167,9 +190,15 @@ pub(super) async fn verify_new_ciphertext(
                     configuration.id
                 )
             })?;
-        if current != configuration.new_ciphertext
-            || ent.decrypt_with_key(current, &journal.new_key).is_err()
-        {
+        let valid = if current == configuration.new_ciphertext {
+            let key = journal.new_key.clone();
+            tokio::task::spawn_blocking(move || Ent::new().decrypt_with_key(current, &key).is_ok())
+                .await
+                .map_err(|error| format!("configuration verification task failed: {error}"))?
+        } else {
+            false
+        };
+        if !valid {
             return Err(format!(
                 "configuration verification failed for row {}",
                 configuration.id
@@ -185,9 +214,15 @@ pub(super) async fn verify_new_ciphertext(
         let path = session_path(app_data_dir, &session.file_name)?;
         let current = read_optional_string(&path)?
             .ok_or_else(|| "session verification file disappeared".to_string())?;
-        if current != session.new_ciphertext
-            || ent.decrypt_with_key(current, &journal.new_key).is_err()
-        {
+        let valid = if current == session.new_ciphertext {
+            let key = journal.new_key.clone();
+            tokio::task::spawn_blocking(move || Ent::new().decrypt_with_key(current, &key).is_ok())
+                .await
+                .map_err(|error| format!("session verification task failed: {error}"))?
+        } else {
+            false
+        };
+        if !valid {
             return Err(format!(
                 "session verification failed for {}",
                 session.file_name

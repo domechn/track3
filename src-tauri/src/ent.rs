@@ -16,7 +16,7 @@ use std::{
         Mutex,
     },
 };
-use uuid::Uuid;
+use zeroize::Zeroizing;
 
 pub const RECOVERY_REQUIRED_MESSAGE: &str =
     "Encryption key recovery is required. Restart Track3 before making further changes.";
@@ -70,7 +70,7 @@ impl SaltedVersion {
 pub struct Ent {
     salt: String,
     ent_prefix: String,
-    key: Mutex<Option<String>>,
+    key: Mutex<Option<Zeroizing<String>>>,
     // Set while a key rotation journal is pending; see docs/state-machines/key-rotation.md.
     writes_blocked: AtomicBool,
 }
@@ -106,7 +106,7 @@ impl Ent {
         if lock.is_some() {
             return Err("encryption key already initialized".to_string());
         }
-        *lock = Some(key);
+        *lock = Some(Zeroizing::new(key));
         Ok(())
     }
 
@@ -115,13 +115,15 @@ impl Ent {
     /// has been set yet.
     pub fn change_key(&self, new_key: String) -> Result<String, String> {
         let mut lock = self.key.lock().map_err(|_| "lock error".to_string())?;
-        lock.replace(new_key)
+        lock.replace(Zeroizing::new(new_key))
+            .map(|old| old.to_string())
             .ok_or("encryption key not set".to_string())
     }
 
     pub(crate) fn current_key(&self) -> Result<String, String> {
         let lock = self.key.lock().map_err(|_| "mutex poisoned".to_string())?;
-        lock.clone()
+        lock.as_ref()
+            .map(|key| key.to_string())
             .ok_or_else(|| "encryption key not set at startup".to_string())
     }
 
@@ -135,9 +137,12 @@ impl Ent {
         hasher.finalize().into()
     }
 
-    fn get_nonce_bytes(&self) -> [u8; NONCE_LEN] {
-        let bytes = Uuid::new_v4().into_bytes();
-        bytes[..NONCE_LEN].try_into().unwrap()
+    fn get_nonce_bytes(&self) -> Result<[u8; NONCE_LEN], Box<dyn std::error::Error>> {
+        let mut bytes = [0u8; NONCE_LEN];
+        SystemRandom::new()
+            .fill(&mut bytes)
+            .map_err(|_| "nonce generation failed")?;
+        Ok(bytes)
     }
 
     pub fn encrypt(&self, data: String) -> Result<String, Box<dyn std::error::Error>> {
@@ -167,7 +172,7 @@ impl Ent {
     ) -> Result<String, Box<dyn std::error::Error>> {
         let key = Self::key_hash(key);
         let cipher = Aes256GcmSiv::new_from_slice(&key)?;
-        let nonce = self.get_nonce_bytes();
+        let nonce = self.get_nonce_bytes()?;
         let encrypted = cipher
             .encrypt(Nonce::from_slice(&nonce), data.as_bytes())
             .map_err(|_| "encrypt error")?;
@@ -205,7 +210,7 @@ impl Ent {
             .map_err(|_| "salt generation failed")?;
         let key = version.key(passphrase, &salt)?;
         let cipher = Aes256GcmSiv::new_from_slice(&key)?;
-        let nonce = self.get_nonce_bytes();
+        let nonce = self.get_nonce_bytes()?;
         let ciphertext = cipher
             .encrypt(Nonce::from_slice(&nonce), data.as_bytes())
             .map_err(|_| "encrypt error")?;
@@ -450,6 +455,27 @@ mod tests {
         assert!(ent
             .encrypt_export_with_passphrase("secret".into(), "short")
             .is_err());
+    }
+
+    #[test]
+    fn v2_nonce_keeps_the_twelve_byte_payload_prefix() {
+        let ent = make_ent();
+        let ciphertext = ent.encrypt_v2_with_key("nonce".into(), TEST_KEY).unwrap();
+        let payload = STANDARD
+            .decode(ciphertext.strip_prefix("!ent:v2:").unwrap())
+            .unwrap();
+        assert_eq!(payload.len(), 12 + "nonce".len() + 16);
+        assert_eq!(ent.decrypt(ciphertext).unwrap(), "nonce");
+    }
+
+    #[test]
+    fn nonce_bytes_do_not_keep_uuid_version_and_variant_bits() {
+        let ent = make_ent();
+        let samples = (0..32)
+            .map(|_| ent.get_nonce_bytes().unwrap())
+            .collect::<Vec<_>>();
+        assert!(samples.iter().any(|nonce| nonce[6] >> 4 != 4));
+        assert!(samples.iter().any(|nonce| nonce[8] >> 6 != 2));
     }
 
     #[test]

@@ -121,6 +121,20 @@ impl BiometricError {
     }
 }
 
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn wait_for_prompt(
+    receiver: &std::sync::mpsc::Receiver<i32>,
+    timeout: std::time::Duration,
+) -> Result<i32, BiometricError> {
+    match receiver.recv_timeout(timeout) {
+        Ok(status) => Ok(status),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(BiometricError::Failed(TASK_FAILED)),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(BiometricError::Failed(TASK_FAILED))
+        }
+    }
+}
+
 impl serde::Serialize for BiometricError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.code())
@@ -354,6 +368,15 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&BiometricError::UserCancelled).unwrap(),
             "\"user_cancelled\""
+        );
+    }
+
+    #[test]
+    fn unanswered_native_prompt_returns_a_typed_timeout() {
+        let (_sender, receiver) = std::sync::mpsc::channel();
+        assert_eq!(
+            super::wait_for_prompt(&receiver, std::time::Duration::from_millis(1)),
+            Err(BiometricError::Failed(super::TASK_FAILED))
         );
     }
 

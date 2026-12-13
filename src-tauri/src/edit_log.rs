@@ -92,10 +92,20 @@ pub async fn record(
     Ok(())
 }
 
-pub async fn update_transaction_price(path: &Path, id: i64, price: f64) -> Result<(), String> {
-    if !price.is_finite() {
-        return Err("Invalid transaction price".to_string());
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TransactionPriceError {
+    Invalid,
+}
+
+pub(crate) fn validate_transaction_price(price: f64) -> Result<(), TransactionPriceError> {
+    if !price.is_finite() || price < 0.0 {
+        return Err(TransactionPriceError::Invalid);
     }
+    Ok(())
+}
+
+pub async fn update_transaction_price(path: &Path, id: i64, price: f64) -> Result<(), String> {
+    validate_transaction_price(price).map_err(|_| "Invalid transaction price".to_string())?;
     update_transaction(path, id, "price", price.to_string()).await
 }
 
@@ -114,7 +124,7 @@ async fn update_transaction(
 ) -> Result<(), String> {
     let mut db = connect(path).await?;
     let mut tx = db
-        .begin()
+        .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(|_| "Failed to begin transaction edit".to_string())?;
     let before: TransactionBefore = sqlx::query_as(
@@ -208,7 +218,7 @@ pub async fn split_transaction(path: &Path, id: i64, parts: &[SplitPart]) -> Res
     }
     let mut db = connect(path).await?;
     let mut tx = db
-        .begin()
+        .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(|_| "Failed to begin transaction split".to_string())?;
     let original: TransactionRow = sqlx::query_as(
@@ -286,7 +296,7 @@ pub async fn split_transaction(path: &Path, id: i64, parts: &[SplitPart]) -> Res
 pub async fn delete_local_asset(path: &Path, id: i64) -> Result<serde_json::Value, String> {
     let mut db = connect(path).await?;
     let mut tx = db
-        .begin()
+        .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(|_| "Failed to begin asset delete".to_string())?;
     let asset: AssetRow = sqlx::query_as(
