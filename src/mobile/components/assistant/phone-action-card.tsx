@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { BellIcon, CheckIcon, ChevronRightIcon } from "@radix-ui/react-icons";
 import { Link } from "react-router-dom";
 import { queryLastAssetsBySymbol } from "@/middlelayers/charts-assets";
-import type { PendingAction } from "@/middlelayers/ai/actions/lifecycle";
+import { actionExpired, type PendingAction } from "@/middlelayers/ai/actions/lifecycle";
 import type { CurrencyRateDetail } from "@/middlelayers/types";
 import { useTranslation } from "@/mobile/i18n";
 import ActionCard, { actionFieldKeys, actionHeader, displayStatus } from "@/components/assistant/action-card";
@@ -19,11 +19,11 @@ export default function PhoneActionCard({ action, onDecide, canDecide = true }: 
 }) {
   const { t } = useTranslation();
   const [currentAsset, setCurrentAsset] = useState<{ symbol: string; assetType?: string; price: number }>();
-  const [expired, setExpired] = useState(() => Date.now() >= Date.parse(action.expiresAt));
+  const [expired, setExpired] = useState(() => actionExpired(action.expiresAt));
   useEffect(() => {
     const remaining = Date.parse(action.expiresAt) - Date.now();
-    setExpired(remaining <= 0);
-    if (remaining <= 0) return;
+    setExpired(actionExpired(action.expiresAt));
+    if (!Number.isFinite(remaining) || remaining <= 0) return;
     const timer = window.setTimeout(() => setExpired(true), remaining);
     return () => window.clearTimeout(timer);
   }, [action.expiresAt]);

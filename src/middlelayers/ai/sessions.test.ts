@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     invoke: vi.fn(),
     mkdir: vi.fn(),
     writeTextFile: vi.fn(),
+    rename: vi.fn(),
      readTextFile: vi.fn(),
      remove: vi.fn(),
      exists: vi.fn(),
@@ -82,6 +83,7 @@ vi.mock("@tauri-apps/plugin-http", () => ({
 vi.mock("@tauri-apps/plugin-fs", () => ({
   mkdir: mocks.mkdir,
   writeTextFile: mocks.writeTextFile,
+  rename: mocks.rename,
   readTextFile: mocks.readTextFile,
    remove: mocks.remove,
    exists: mocks.exists,
@@ -117,6 +119,7 @@ beforeEach(() => {
   mocks.invoke.mockReset();
   mocks.mkdir.mockReset();
   mocks.writeTextFile.mockReset();
+  mocks.rename.mockReset();
   mocks.readTextFile.mockReset();
    mocks.remove.mockReset();
   mocks.exists.mockReset();
@@ -145,6 +148,12 @@ beforeEach(() => {
   mocks.writeTextFile.mockImplementation(async (path: string, data: string) => {
     fsFileMap.set(path, data);
   });
+  mocks.rename.mockImplementation(async (from: string, to: string) => {
+    const data = fsFileMap.get(from);
+    if (data === undefined) throw new Error(`ENOENT: ${from}`);
+    fsFileMap.set(to, data);
+    fsFileMap.delete(from);
+  });
   mocks.readTextFile.mockImplementation(async (path: string) => {
     const v = fsFileMap.get(path);
     if (v === undefined) {
@@ -165,6 +174,64 @@ afterEach(() => {
 });
 
 describe("chat sessions middlelayer", () => {
+  it("promotes a valid temporary payload when the main file is truncated on load", async () => {
+    const sessions = await import("./sessions");
+    await sessions.createSession();
+    const path = "/appdata/ai/sessions/uuid-1.json.ent";
+    fsFileMap.set(path, "enc:{");
+    fsFileMap.set(`${path}.tmp`, 'enc:{"version":1,"messages":[{"role":"user","content":"Recovered"}]}');
+    const loaded = await sessions.loadSession("uuid-1");
+    expect(loaded?.messages).toEqual([{ role: "user", content: "Recovered" }]);
+    expect(fsFileMap.has(`${path}.tmp`)).toBe(false);
+  });
+  it("keeps the last good main payload if committing its replacement fails", async () => {
+    const sessions = await import("./sessions");
+    await sessions.createSession();
+    await sessions.appendMessages("uuid-1", [{ role: "user", content: "Saved" }]);
+    const path = "/appdata/ai/sessions/uuid-1.json.ent";
+    const before = fsFileMap.get(path);
+    mocks.rename.mockRejectedValueOnce(new Error("commit failed"));
+    await expect(sessions.appendMessages("uuid-1", [{ role: "user", content: "New" }]))
+      .rejects.toThrow("commit failed");
+    expect(fsFileMap.get(path)).toBe(before);
+  });
+  it("does not remove a writer's temporary file during a concurrent load", async () => {
+    const sessions = await import("./sessions");
+    await sessions.createSession();
+    await sessions.appendMessages("uuid-1", [{ role: "user", content: "Saved" }]);
+    let written!: () => void;
+    const temporaryWritten = new Promise<void>((resolve) => { written = resolve; });
+    let release!: () => void;
+    const continueWrite = new Promise<void>((resolve) => { release = resolve; });
+    mocks.writeTextFile.mockImplementationOnce(async (path: string, data: string) => {
+      fsFileMap.set(path, data);
+      written();
+      await continueWrite;
+    });
+    const saving = sessions.appendMessages("uuid-1", [{ role: "user", content: "New" }]);
+    await temporaryWritten;
+    const loading = sessions.loadSession("uuid-1");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    release();
+    await saving;
+    expect((await loading)?.messages.map((message) => message.role === "user" ? message.content : "assistant"))
+      .toEqual(["Saved", "New"]);
+    expect((await sessions.loadSession("uuid-1"))?.messages).toHaveLength(2);
+  });
+  it.each(["expiresAt", "args", "preview"])("rejects a persisted action with invalid %s", async (field) => {
+    const sessions = await import("./sessions");
+    await sessions.createSession();
+    const action = {
+      kind: "pending_action", id: "action", toolCallId: "call", name: "blacklist_add",
+      args: { symbol: "BTC" }, preview: { before: "", after: "BTC" }, risk: "low",
+      status: "pending", createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 300000).toISOString(),
+      [field]: field === "expiresAt" ? "not-a-date" : null,
+    };
+    fsFileMap.set("/appdata/ai/sessions/uuid-1.json.ent",
+      `enc:${JSON.stringify({ version: 1, messages: [{ role: "assistant", blocks: [action] }] })}`);
+    await expect(sessions.loadSession("uuid-1")).rejects.toThrow("invalid messages");
+  });
   it("claims a pending action once and preserves its audit result on reload", async () => {
     const sessions = await import("./sessions");
     await sessions.createSession();
@@ -680,6 +747,13 @@ describe("chat sessions middlelayer", () => {
       }
       fsFileMap.set(path, data);
     });
+    mocks.rename.mockImplementation(async (from: string, to: string) => {
+      const data = fsFileMap.get(from)!;
+      const content = JSON.parse(data.replace(/^enc:(old|new):/, "")).messages[0].content;
+      events.push(`rename:${content}:main`);
+      fsFileMap.set(to, data);
+      fsFileMap.delete(from);
+    });
 
     const first = sessions.appendMessages("uuid-1", [
       { role: "user", content: "first" },
@@ -705,11 +779,11 @@ describe("chat sessions middlelayer", () => {
     expect(events).toEqual([
       "encrypt:first:old",
       "write:first:temp",
-      "write:first:main",
+      "rename:first:main",
       "rotation",
       "encrypt:late:new",
       "write:late:temp",
-      "write:late:main",
+      "rename:late:main",
     ]);
   });
 

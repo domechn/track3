@@ -1724,6 +1724,21 @@ describe("SyncEngine", () => {
     expect(repos[0].sessions.has("chat")).toBe(false);
     expect(repos[1].sessions.has("chat")).toBe(false);
   });
+  it("does not resurrect a deleted chat from a malformed updatedAt", async () => {
+    const { repos, engines } = await devices(2);
+    repos[0].sessions.set("chat", {
+      id: "chat", title: "Chat", createdAt: "2026-01-01", updatedAt: "not-a-date",
+      pinned: 0, messageCount: 0, preview: "", messages: [],
+    });
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    repos[1].sessions.delete("chat");
+    await engines[1].syncOnce();
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    expect(repos[0].sessions.has("chat")).toBe(false);
+    expect(repos[1].sessions.has("chat")).toBe(false);
+  });
 
   it("syncs snapshot and session payloads larger than one MiB", async () => {
     const { repos, engines } = await devices(2);
@@ -1983,6 +1998,37 @@ describe("SyncEngine", () => {
     await engines[1].syncOnce();
     expect(repos[1].snapshots.get("one")?.transactions[0].price).toBe(9);
   });
+  it("restores merged row and transaction events after a stale device undoes deletion", async () => {
+    const { repos, engines } = await devices(3);
+    const base = snapshot("one");
+    base.assets.push({ ...base.assets[0], id: 2, symbol: "ETH" });
+    base.prices.push({ ...base.prices[0], id: 2, assetID: 2, symbol: "ETH" });
+    base.transactions.push({ ...base.transactions[0], id: 2, assetID: 2, symbol: "ETH" });
+    repos[0].snapshots.set("one", structuredClone(base));
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    await engines[2].syncOnce();
+    repos[0].snapshots.get("one")!.transactions[0].price = 9;
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    repos[1].snapshots.get("one")!.assets = repos[1].snapshots.get("one")!.assets.filter((row) => row.symbol !== "ETH");
+    repos[1].snapshots.get("one")!.prices = repos[1].snapshots.get("one")!.prices.filter((row) => row.symbol !== "ETH");
+    repos[1].snapshots.get("one")!.transactions = repos[1].snapshots.get("one")!.transactions.filter((row) => row.symbol !== "ETH");
+    await engines[1].syncOnce();
+    await engines[0].syncOnce();
+    repos[2].snapshots.delete("one");
+    await engines[2].recordDeletion("one");
+    await engines[2].syncOnce();
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    repos[2].snapshots.set("one", structuredClone(base));
+    await engines[2].recordUndo("one");
+    await engines[2].syncOnce();
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    expect(repos[0].snapshots.get("one")?.assets.map((row) => row.symbol)).toEqual(["BTC"]);
+    expect(repos[0].snapshots.get("one")?.transactions[0].price).toBe(9);
+  });
 
   it("keeps an undo recorded while a round is loading state", async () => {
     const { repos, engines } = await devices(1);
@@ -2139,6 +2185,25 @@ describe("SyncEngine", () => {
     repos[0].snapshots.set("one", snapshot("one"));
     expect((await engines[0].dryRun()).pushed).toBe(1);
     expect(repos[0].state).toEqual({});
+  });
+  it("records a deletion without persisting an in-flight dry run state", async () => {
+    const { repos, engines } = await devices(2);
+    let entered!: () => void;
+    const paused = new Promise<void>((resolve) => { entered = resolve; });
+    let release!: () => void;
+    const resume = new Promise<void>((resolve) => { release = resolve; });
+    repos[0].listSnapshotIds = async () => { entered(); await resume; return []; };
+    const dryRun = engines[0].dryRun();
+    await paused;
+    await engines[0].recordDeletion("one");
+    expect(repos[0].state.tombstones?.one?.deleted).toBe(true);
+    expect(repos[0].state.headerSalt).toBeUndefined();
+    expect(repos[0].state.headerId).toBeUndefined();
+    release();
+    await dryRun;
+    await engines[0].syncOnce();
+    await engines[1].syncOnce();
+    expect(repos[1].state.tombstones?.one?.deleted).toBe(true);
   });
 
   it("does not count an already local snapshot as pulled in a dry run", async () => {

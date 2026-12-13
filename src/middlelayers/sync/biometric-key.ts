@@ -65,7 +65,8 @@ export function biometricTransition(state: BiometricState, event: BiometricEvent
         ...(event.step === undefined ? {} : { step: event.step }),
       };
     case "reset":
-      return state.phase === "failed" ? { phase: state.enabled ? "ready" : "off" } : state;
+      return state.phase === "prompting" ? { phase: "ready" } :
+        state.phase === "failed" ? { phase: state.enabled ? "ready" : "off" } : state;
     case "disabled":
       return { phase: "off" };
   }

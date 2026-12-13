@@ -173,7 +173,6 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
   }
   if (configuredBackupFixture) {
     db.run("INSERT INTO configuration (id, data) VALUES (3, '/e2e/cloud')");
-    db.run("UPDATE configuration SET data = 'device-a' WHERE id = 998");
   }
   if (seedLockedSync) {
     db.run("INSERT INTO configuration (id, data) VALUES (991, ?)", [
@@ -384,6 +383,8 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     const content = JSON.stringify({ historicalData });
     const bytes = new TextEncoder().encode(content).length;
     const sha256 = createHash("sha256").update(content).digest("hex");
+    if (configuredBackupFixture) db.run("INSERT INTO configuration (id, data) VALUES (9, ?)",
+      [JSON.stringify({ "device-a": { "2024-02": sha256 } })]);
     const part = { bytes, file: `2024-02.${sha256.slice(0, 8)}.json`, month: "2024-02", records: 1, sha256 };
     const payload = { client: "device-a", clientVersion: "0.9.0", exportAt: "2024-03-01T00:00:00.000Z", formatVersion: 2, parts: [part] };
     const metaHash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
@@ -723,6 +724,13 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
       const text = files.get(args.fromPath);
       if (text === undefined) throw new Error(`file missing: ${args.fromPath}`);
       files.set(args.toPath, text);
+      return null;
+    }
+    if (cmd === "plugin:fs|rename") {
+      const text = files.get(args.oldPath);
+      if (text === undefined) throw new Error(`file missing: ${args.oldPath}`);
+      files.set(args.newPath, text);
+      files.delete(args.oldPath);
       return null;
     }
     if (cmd === "plugin:fs|stat") {

@@ -115,6 +115,7 @@ export async function getPrices(
   if (autoSymbols.length === 0) return {};
   const knownCrypto = await knownCryptoSymbols();
   const knownStock = await knownStockSymbols();
+  for (const symbol of knownStock) knownCrypto.delete(symbol);
 
   const cryptoSyms = autoSymbols.filter((s) => knownCrypto.has(s));
   const stockSyms = autoSymbols.filter((s) => knownStock.has(s) && !knownCrypto.has(s));

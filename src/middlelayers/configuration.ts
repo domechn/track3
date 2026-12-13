@@ -203,7 +203,7 @@ export async function saveInsightCardData(data: string): Promise<void> {
   await saveConfigurationById(insightCardId, data, true);
 }
 
-const RESERVED_HEADERS = new Set([
+export const RESERVED_HEADERS = new Set([
   "authorization",
   "host",
   "cookie",

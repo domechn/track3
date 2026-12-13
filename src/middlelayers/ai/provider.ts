@@ -1,5 +1,6 @@
 import { fetch } from "@tauri-apps/plugin-http";
 import { getCurrentUA } from "../datafetch/utils/http";
+import { RESERVED_HEADERS } from "../configuration";
 import { parseUsage } from "./budget";
 import { configuredSecretValues, redactSecrets } from "../security/redact";
 import type {
@@ -20,6 +21,15 @@ function buildUrl(endpoint: string, path: string): string {
   if (!base) {
     throw new Error("AI endpoint is empty");
   }
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new Error("AI endpoint is not a valid URL");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("AI endpoint must use http or https");
+  }
   // If the endpoint already includes the suffix, use it as-is.
   if (base.endsWith(path)) {
     return base;
@@ -37,7 +47,7 @@ function buildHeaders(apiKey: string, advanced?: StreamRequest["advanced"]): Rec
   }
   if (advanced?.headers) {
     for (const [k, v] of Object.entries(advanced.headers)) {
-      if (typeof v === "string") {
+      if (typeof v === "string" && !RESERVED_HEADERS.has(k.toLowerCase())) {
         headers[k] = v;
       }
     }

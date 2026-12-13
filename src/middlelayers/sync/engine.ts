@@ -475,7 +475,7 @@ export class SyncEngine {
       }
       state.headerSalt = header.kdf.salt;
       state.headerId = headerId;
-      this.activeState = state;
+      if (!options.dryRun) this.activeState = state;
       return state;
     });
     this.tombstoneQueue = stateReady.then(() => undefined, () => undefined);
@@ -1290,11 +1290,12 @@ export class SyncEngine {
         const changed = local && (state.sessionHashes[id]
           ? await digest(encoder.encode(canonical(local))) !== state.sessionHashes[id]
           : !!remoteSessions.get(id) && canonical(local) !== canonical(remoteSessions.get(id)));
-        if (local && (Date.parse(local.updatedAt) > clock.ms || changed)) {
+        const updatedAt = local ? Date.parse(local.updatedAt) : NaN;
+        if (local && Number.isFinite(updatedAt) && (updatedAt > clock.ms || changed)) {
           report.conflicts.push(`session:${id}`);
           try {
             if (!options.dryRun) {
-              const retained = { ...local, updatedAt: new Date(Math.max(clock.ms, Date.parse(local.updatedAt)) + 1).toISOString() };
+              const retained = { ...local, updatedAt: new Date(Math.max(clock.ms, updatedAt) + 1).toISOString() };
               await this.repo.writeSession(retained);
               localSessions.set(id, retained);
             }
@@ -1326,7 +1327,7 @@ export class SyncEngine {
     }
     for (const [id, remote] of remoteSessions) {
       const deletion = state.sessionDeletions[id] ?? remoteSessionDeletions.get(id);
-      if (deletion && Date.parse(remote.updatedAt) <= deletion.ms) continue;
+      if (deletion && !(Date.parse(remote.updatedAt) > deletion.ms)) continue;
       if (deletion && !options.dryRun) {
         delete state.sessionDeletions[id];
         delete state.pendingSessionDeletions[id];

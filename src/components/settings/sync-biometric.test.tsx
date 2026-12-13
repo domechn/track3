@@ -153,6 +153,13 @@ describe("SyncBiometricSetting", () => {
 });
 
 describe("SyncBiometricUnlock", () => {
+  it("shows the unlocked state after a biometric prompt is superseded", () => {
+    runtime.current.state = { phase: "prompting" };
+    const { container } = render(<SyncBiometricUnlock t={t} />);
+    set({ phase: "ready" });
+    expect(container.querySelector(".sync-biometric")).toHaveAttribute("data-state", "ready");
+    expect(container.querySelector(".sync-biometric")).not.toHaveAttribute("data-reason");
+  });
   it("renders nothing and never prompts while the switch is off or unavailable", () => {
     for (const state of [{ phase: "idle" }, { phase: "unavailable" }, { phase: "off" }, { phase: "storing" }] as BiometricState[]) {
       runtime.current.state = state;

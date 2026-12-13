@@ -92,7 +92,7 @@ export class WalletAnalyzer {
     };
 
     SUPPORT_CONS.forEach((c) => {
-      handleWeb3Wallet(config[c as keyof typeof config] as Addresses, c.toUpperCase());
+      handleWeb3Wallet(config[c as keyof typeof config] as Addresses | undefined, c.toUpperCase());
     });
 
     const others = "others";
