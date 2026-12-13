@@ -80,9 +80,27 @@ it("keeps aliases from a configuration missing optional chains", async () => {
   expect(aliases[md5("bc1-wallet")]?.alias).toBe("Cold");
 });
 
+it("handles missing chain configuration while resolving wallet aliases", async () => {
+  vi.mocked(getConfiguration).mockResolvedValue({ exchanges: [], stockConfig: { brokers: [] }, others: [] } as never);
+  await expect(new WalletAnalyzer(async () => []).listWalletAliases([md5("others")]))
+    .resolves.toMatchObject({ [md5("others")]: { alias: "Others" } });
+});
+
+it("returns no wallet percentages for an empty snapshot", async () => {
+  await expect(new WalletAnalyzer(async () => []).queryWalletAssetsPercentage()).resolves.toEqual([]);
+});
+
 it("assigns a colour when a portfolio includes an asset without a wallet", async () => {
   vi.mocked(getConfiguration).mockResolvedValue(undefined);
   const rows = await new WalletAnalyzer(async () => [[makeAsset("", 10), makeAsset("wallet-a", 20)]])
+    .queryWalletAssetsPercentage();
+  expect(rows).toHaveLength(2);
+  expect(rows.every((row) => /^rgba\(\d+, \d+, \d+, 1\)$/.test(row.chartColor))).toBe(true);
+});
+
+it("assigns a color to rows with an empty wallet when another wallet is present", async () => {
+  vi.mocked(getConfiguration).mockResolvedValue(undefined);
+  const rows = await new WalletAnalyzer(async () => [[makeAsset("", 10), makeAsset("named", 20)]])
     .queryWalletAssetsPercentage();
   expect(rows).toHaveLength(2);
   expect(rows.every((row) => /^rgba\(\d+, \d+, \d+, 1\)$/.test(row.chartColor))).toBe(true);

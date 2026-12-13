@@ -209,5 +209,10 @@ fn open_read_no_follow(path: &Path) -> Result<File, std::io::Error> {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NOFOLLOW);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(crate::startup_security::windows_key_open_flags());
+    }
     options.open(path)
 }

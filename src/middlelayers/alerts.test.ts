@@ -14,6 +14,7 @@ import {
 import { executeWrite, executeWriteWork, getDatabase } from "./database";
 import { calculateTotalProfit } from "./charts-profit";
 import { getBlacklistCoins, getStableCoins } from "./configuration";
+import { setRebalanceOptions, clearRebalanceOptions } from "./ui-state/page-prefs";
 
 vi.mock("./database", () => ({
   executeWrite: vi.fn(),
@@ -125,6 +126,37 @@ describe("alert evaluation", () => {
 });
 
 describe("alert storage", () => {
+  it("uses the rebalance cash option for allocation measurements", async () => {
+    setRebalanceOptions({ mode: "full", injectedCash: 0, minimumTradeValue: 0, ignoreBelowValue: 0, stablecoinsAsCash: false });
+    try {
+      vi.mocked(getStableCoins).mockResolvedValue(["USDC"]);
+      vi.mocked(getDatabase).mockResolvedValue({ select: async (sql: string) =>
+        sql.includes("FROM assets_v2") ? [{ assetType: "crypto", symbol: "USDC", wallet: "a",
+          uuid: "u", value: 100, amount: 100, price: 1, at: now.toISOString() }] : [] } as never);
+      const data = await loadAlertEvaluationData(undefined, [], now);
+      expect(data.snapshots[0].stablecoinSymbols).toEqual([]);
+    } finally {
+      clearRebalanceOptions();
+    }
+  });
+
+  it("does not update disabled rules while measuring enabled rules", async () => {
+    const row = (id: number, enabled: number) => ({
+      id, kind: "total_value_target", comparator: "gte", threshold: 2000,
+      enabled, cooldown_seconds: 0, last_triggered_at: null, last_value: null,
+      armed: 1, window: null, asset_type: null, symbol: null,
+    });
+    const db = {
+      select: async (sql: string) => sql.includes("FROM alert_rules") ? [row(1, 1), row(2, 0)]
+        : sql.includes("FROM assets_v2") ? [{ assetType: "crypto", symbol: "BTC", wallet: "a",
+          uuid: "u", value: 100, amount: 1, price: 100, at: now.toISOString() }] : [],
+      execute: vi.fn().mockResolvedValue({ rowsAffected: 1 }),
+    };
+    vi.mocked(getDatabase).mockResolvedValue(db as never);
+    vi.mocked(executeWriteWork).mockImplementation(async (work) => work(db as never));
+    await processAlerts(undefined, [], now);
+    expect(db.execute.mock.calls.filter(([, args]) => (args as unknown[]).includes(2))).toEqual([]);
+  });
   it("excludes blacklisted holdings from allocation measurements", async () => {
     vi.mocked(getBlacklistCoins).mockResolvedValue(["btc"]);
     vi.mocked(getDatabase).mockResolvedValue({

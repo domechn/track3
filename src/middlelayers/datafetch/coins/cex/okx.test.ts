@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendHttpRequest } from "../../utils/http";
 import { OkxExchange } from "./okx";
+import { getMemoryCacheInstance } from "../../utils/cache";
+import { takeOptionalSourceFailures } from "../../utils/source-failure";
+import bluebird from "bluebird";
 
 vi.mock("../../utils/http", () => ({
   sendHttpRequest: vi.fn(),
@@ -19,6 +22,62 @@ afterEach(() => {
 });
 
 describe("OkxExchange", () => {
+  it("stops dual investment pagination when the cursor repeats", async () => {
+    vi.spyOn(bluebird, "delay").mockResolvedValue(undefined);
+    vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) => {
+      if (url.includes("/account/balance")) return { data: [] } as never;
+      if (url.includes("/finance/sfp/dcd/order-history")) {
+        const calls = vi.mocked(sendHttpRequest).mock.calls.filter(([, path]) => path.includes("/finance/sfp/dcd/order-history")).length;
+        if (calls > 2) throw new Error("unbounded pagination");
+        return { data: Array.from({ length: 100 }, () =>
+          ({ ordId: "same", state: "live", notionalSz: "1", notionalCcy: "BTC" })) } as never;
+      }
+      return { data: [] } as never;
+    });
+    const exchange = new OkxExchange("key", "secret", "pass");
+    await exchange.fetchTotalBalance();
+    expect(vi.mocked(sendHttpRequest).mock.calls.filter(([, url]) => url.includes("/finance/sfp/dcd/order-history"))).toHaveLength(2);
+    expect(takeOptionalSourceFailures(exchange)?.endpoints).toContain("Dual investment");
+  });
+
+  it("stops dual investment pagination at 100 pages", async () => {
+    vi.spyOn(bluebird, "delay").mockResolvedValue(undefined);
+    let page = 0;
+    vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) => {
+      if (url.includes("/account/balance")) return { data: [] } as never;
+      if (url.includes("/finance/sfp/dcd/order-history")) {
+        if (++page > 100) throw new Error("unbounded pagination");
+        return { data: Array.from({ length: 100 }, () => ({
+          ordId: String(page), state: "live", notionalSz: "1", notionalCcy: "BTC",
+        })) } as never;
+      }
+      return { data: [] } as never;
+    });
+    const exchange = new OkxExchange("key", "secret", "pass");
+    await exchange.fetchTotalBalance();
+    expect(page).toBe(100);
+    expect(takeOptionalSourceFailures(exchange)?.endpoints).toContain("Dual investment");
+  });
+
+  it("expires staking offer limits before a later portfolio refresh", async () => {
+    getMemoryCacheInstance().clearCache();
+    let offerLimit = "2";
+    vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) => {
+      if (url.includes("/account/balance")) return { data: [] } as never;
+      if (url.includes("/finance/staking-defi/orders-active")) return { data: [
+        { productId: "p", state: "2", ccy: "BTC", investData: [{ amt: "10" }] },
+      ] } as never;
+      if (url.includes("/finance/staking-defi/offers")) return { data: [
+        { productId: "p", fastRedemptionDailyLimit: offerLimit },
+      ] } as never;
+      return { data: [] } as never;
+    });
+    const exchange = new OkxExchange("key", "secret", "pass");
+    expect(await exchange.fetchTotalBalance()).toEqual({ BTC: 8 });
+    offerLimit = "4";
+    await vi.advanceTimersByTimeAsync(601000);
+    expect(await exchange.fetchTotalBalance()).toEqual({ BTC: 6 });
+  });
   it("rejects an HTTP 200 response carrying a nonzero OKX error code", async () => {
     vi.mocked(sendHttpRequest).mockResolvedValue({ code: "50001", msg: "API error", data: [] });
     await expect(new OkxExchange("key", "secret", "pass").fetchTotalBalance()).rejects.toThrow("OKX API error");

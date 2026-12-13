@@ -23,7 +23,7 @@ export function downsampleIndices(series: number[][], maxPoints: number): number
 
   const selected = new Set(required);
   const primary = series[0];
-  const buckets = Math.max(1, Math.floor((budget - required.size) / 2));
+  const buckets = Math.floor((budget - required.size) / 2);
   for (let bucket = 0; bucket < buckets; bucket++) {
     const start = 1 + Math.floor((bucket * (length - 2)) / buckets);
     const end = 1 + Math.floor(((bucket + 1) * (length - 2)) / buckets);

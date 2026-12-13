@@ -97,6 +97,7 @@ export async function seedSettingsB(page: Page, area: SettingsBPage, state: stri
       await write("/e2e/cloud/track3-backup/device-a/metadata.json", metadata);
       await write(`/e2e/cloud/track3-backup/device-a/data/${filename}`, content);
     }, { content, metadata, filename: part.file });
+    await settingsBSql(page, "UPDATE configuration SET data = json_set(data, '$.\"device-a\".\"2026-09\"', ?) WHERE id = 9", [sha256]);
   }
   if (area === "pro") await page.addInitScript(({ state }) => {
     const original = (window as any).__e2eInvoke;

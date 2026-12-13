@@ -274,6 +274,7 @@ export async function queryAssetChange(
        EXISTS (SELECT 1 FROM snapshot_partial WHERE uuid = a.uuid) AS partial,
        (SELECT btc.price FROM assets_v2 btc
         WHERE btc.uuid = a.uuid AND btc.symbol = 'BTC'
+          AND btc.asset_type = 'crypto' AND btc.price > 0
         ORDER BY btc.id LIMIT 1) AS btcPrice
      FROM assets_v2 a WHERE a.createdAt >= ? AND a.createdAt <= ?
      GROUP BY a.uuid ORDER BY createdAt ASC, a.uuid ASC`,

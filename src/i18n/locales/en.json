@@ -1192,6 +1192,7 @@
   "settings.assistant.insightSummary": "Summarize insights with AI",
   "settings.assistant.insightSummaryHint": "Optional. Sends aggregate insight facts to your configured model after each refresh.",
   "insights.title": "Insights",
+  "insights.earlierCompleteSnapshot": "Insights use the last complete snapshot from {date} because the latest refresh is partial.",
   "insights.severity.info": "Information",
   "insights.severity.warning": "Warning",
   "insights.severity.critical": "Critical",

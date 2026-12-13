@@ -279,7 +279,7 @@ export function mergePortfoliosWithBaseline(
         symbol: lastKnown.symbol,
         assetType: getAssetType(lastKnown),
         price: currentCoinsWithFallback.find(
-          (coin) => coin.symbol === lastKnown.symbol,
+          (coin) => coin.symbol === lastKnown.symbol && getAssetType(coin) === getAssetType(lastKnown),
         )?.price ?? {
           base: "usd",
           value: baselineAssets.find((asset) =>

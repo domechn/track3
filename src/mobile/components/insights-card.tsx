@@ -58,6 +58,9 @@ function GenericInsightsCard({ currency, overview, fidelity }: { currency?: Curr
 
   const visible = card?.insights.filter((insight) =>
     !card.dismissedIds.includes(insight.id) && !card.repeatedIds?.includes(insight.id)) ?? [];
+  const earlierCompleteNotice = card?.earlierCompleteSnapshotAt && t("insights.earlierCompleteSnapshot")
+    .replace("{date}", new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US",
+      { dateStyle: "medium", timeStyle: "short" }).format(new Date(card.earlierCompleteSnapshotAt)));
   const displayInsight = (insight: StoredInsightCard["insights"][number]) =>
     formatInsight(insight, (key) => (mobile || overview) && insight.messageKey === "insights.newAsset" && key === "insights.newAsset"
       ? t("insights.newAssetSymbol") : t(key), locale,
@@ -98,6 +101,7 @@ function GenericInsightsCard({ currency, overview, fidelity }: { currency?: Curr
       </CardHeader>
       </>}
       <CardContent className="space-y-2 px-4 pb-4 sm:px-6">
+        {earlierCompleteNotice && <p className="text-sm text-muted-foreground">{earlierCompleteNotice}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{t("insights.error")}</p>}
         {summaryError && <p role="alert" className="text-sm text-destructive">{t("insights.summaryError")}</p>}
         {loading && !card && <p aria-live="polite" className="text-sm text-muted-foreground">{t("insights.loading")}</p>}

@@ -200,6 +200,7 @@ export class GateExchange implements Exchanger {
 				if (orders.length === 0 || orders.length < limit || page * limit >= total) {
 					break
 				}
+				if (page >= 100) throw new Error("Gate fixed-term pagination limit reached")
 				page += 1
 			}
 
@@ -258,7 +259,12 @@ export class GateExchange implements Exchanger {
 			const resp = await this.fetch<PortfolioAccountResp>("GET", path, "")
 			const balances: { [k: string]: number } = {}
 			Object.entries(resp.balances).forEach(([symbol, value]) => {
-				addToBalanceMap(balances, symbol, toNumber(value.available))
+				addToBalanceMap(balances, symbol, netAssetFromBalanceFields({
+					available: value.available,
+					locked: value.freeze,
+					borrowed: value.borrowed,
+					interest: value.interest,
+				}))
 			})
 			return balances
 

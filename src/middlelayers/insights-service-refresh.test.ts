@@ -1,7 +1,7 @@
 import initSqlJs from "sql.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDatabase } from "./database";
-import { getStableCoins, loadAIConfig, loadInsightCardData, saveInsightCardData } from "./configuration";
+import { getBlacklistCoins, getStableCoins, loadAIConfig, loadInsightCardData, saveInsightCardData } from "./configuration";
 import { listAlertHistory, listAlertRules } from "./alerts";
 import { getRebalanceProfile } from "./rebalance";
 import { dismissInsight, loadInsightCard, refreshInsights } from "./insights-service";
@@ -9,7 +9,7 @@ import { dismissInsight, loadInsightCard, refreshInsights } from "./insights-ser
 vi.mock("./database", () => ({ getDatabase: vi.fn() }));
 vi.mock("./configuration", async (importOriginal) => ({
   ...await importOriginal<typeof import("./configuration")>(),
-  getStableCoins: vi.fn(), loadAIConfig: vi.fn(), loadInsightCardData: vi.fn(), saveInsightCardData: vi.fn(),
+  getBlacklistCoins: vi.fn(), getStableCoins: vi.fn(), loadAIConfig: vi.fn(), loadInsightCardData: vi.fn(), saveInsightCardData: vi.fn(),
 }));
 vi.mock("./alerts", async (importOriginal) => ({
   ...await importOriginal<typeof import("./alerts")>(), listAlertRules: vi.fn(), listAlertHistory: vi.fn(),
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.mocked(loadInsightCardData).mockImplementation(async () => stored);
   vi.mocked(saveInsightCardData).mockImplementation(async (data) => { stored = data; });
   vi.mocked(getStableCoins).mockResolvedValue([]);
+  vi.mocked(getBlacklistCoins).mockResolvedValue([]);
   vi.mocked(listAlertRules).mockResolvedValue([]);
   vi.mocked(listAlertHistory).mockResolvedValue([]);
   vi.mocked(getRebalanceProfile).mockResolvedValue(undefined);
@@ -67,6 +68,10 @@ describe("refreshInsights", () => {
     add("third", "2024-02-01T14:00:00.000Z", 700.4);
     await refreshInsights(stale);
     expect((await loadInsightCard())?.repeatedIds).toContain("stale");
+    add("partial", "2024-02-01T15:00:00.000Z", 710);
+    db.run("INSERT INTO snapshot_partial (uuid) VALUES ('partial')");
+    await refreshInsights(stale);
+    expect((await loadInsightCard())?.earlierCompleteSnapshotAt).toBe("2024-02-01T14:00:00.000Z");
     insert.free();
     db.close();
   });

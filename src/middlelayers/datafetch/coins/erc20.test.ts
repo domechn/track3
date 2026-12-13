@@ -35,6 +35,20 @@ afterEach(() => {
 });
 
 describe("ERC20 analyzers", () => {
+  it("keeps free RPC results separate from Pro API responses for the same address", async () => {
+    vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) => {
+      if (url.includes("assetsBalances")) return { data: [{ wallet: ADDRESS_A, assets: [] }] } as never;
+      return [{ id: 0, result: "0xde0b6b3a7640000" }] as never;
+    });
+    const config = { erc20: { addresses: [ADDRESS_A] } };
+    const free = new ERC20NormalAnalyzer(config).loadPortfolio();
+    await vi.runAllTimersAsync();
+    expect(await free).toHaveLength(2);
+    const pro = new ERC20ProAnalyzer(config, "license").loadPortfolio();
+    const result = expect(pro).resolves.toEqual([]);
+    await vi.runAllTimersAsync();
+    await result;
+  });
   it("validates EVM addresses and ignores inactive entries", async () => {
     const valid = new ERC20NormalAnalyzer({
       erc20: {

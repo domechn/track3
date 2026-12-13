@@ -213,7 +213,7 @@ export class OkxExchange implements Exchanger {
 			resp.data.map((v) => [v.productId, parseFloat(v.fastRedemptionDailyLimit) || 0]),
 		)
 
-		cache.setCache(cacheKey, limits)
+		cache.setCache(cacheKey, limits, 600)
 		return limits
 	}
 
@@ -271,8 +271,10 @@ export class OkxExchange implements Exchanger {
 		const orders: DualInvestmentOrderHistoryResp["data"] = []
 		const limit = 100
 		let endId: string | undefined
+		let page = 0
 
 		while (true) {
+			if (page++ >= 100) throw new Error("OKX dual investment pagination limit reached")
 			const queryParam = this.buildQueryParam({
 				state,
 				limit: limit.toString(),
@@ -280,15 +282,16 @@ export class OkxExchange implements Exchanger {
 			})
 			const resp = await this.fetchDualInvestmentOrderHistory(queryParam)
 
+			const nextId = resp.data.at(-1)?.ordId
+			if (resp.data.length === limit && (!nextId || nextId === endId)) {
+				throw new Error("OKX dual investment cursor did not advance")
+			}
 			orders.push(...resp.data)
 			if (resp.data.length < limit) {
 				break
 			}
 
-			endId = resp.data.at(-1)?.ordId
-			if (!endId) {
-				break
-			}
+			endId = nextId
 		}
 
 		return orders

@@ -2,10 +2,41 @@ import initSqlJs from "sql.js";
 import { describe, expect, it, vi } from "vitest";
 import { getDatabase } from "./database";
 import { loadInsightSnapshots } from "./insights-service";
+import { getBlacklistCoins } from "./configuration";
 
 vi.mock("./database", () => ({ getDatabase: vi.fn() }));
+vi.mock("./configuration", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./configuration")>(),
+  getBlacklistCoins: vi.fn().mockResolvedValue([]),
+}));
 
 describe("loadInsightSnapshots", () => {
+  it("compares only complete snapshots and excludes blacklisted assets", async () => {
+    const SQL = await initSqlJs();
+    const db = new SQL.Database();
+    db.run("CREATE TABLE assets_v2 (id INTEGER PRIMARY KEY, uuid TEXT, createdAt TEXT, asset_type TEXT, symbol TEXT, value REAL, amount REAL, price REAL)");
+    db.run("CREATE TABLE snapshot_partial (uuid TEXT PRIMARY KEY)");
+    db.run(`INSERT INTO assets_v2 (uuid, createdAt, asset_type, symbol, value, amount, price) VALUES
+      ('old', '2024-01-30T12:00:00.000Z', 'crypto', 'BTC', 100, 1, 100),
+      ('complete', '2024-01-31T12:00:00.000Z', 'crypto', 'BTC', 110, 1, 110),
+      ('complete', '2024-01-31T12:00:00.000Z', 'crypto', 'SPAM', 1000, 1, 1000),
+      ('partial', '2024-02-01T12:00:00.000Z', 'crypto', 'BTC', 5, 1, 5)`);
+    db.run("INSERT INTO snapshot_partial (uuid) VALUES ('partial')");
+    vi.mocked(getBlacklistCoins).mockResolvedValue(["spam"]);
+    vi.mocked(getDatabase).mockResolvedValue({ select: async (sql: string, values: unknown[] = []) => {
+      const stmt = db.prepare(sql);
+      stmt.bind(values as (string | number)[]);
+      const rows: object[] = [];
+      while (stmt.step()) rows.push(stmt.getAsObject());
+      stmt.free();
+      return rows;
+    } } as never);
+    const snapshots = await loadInsightSnapshots();
+    expect(snapshots[0].uuid).toBe("complete");
+    expect(snapshots.map((snapshot) => snapshot.uuid)).not.toContain("partial");
+    expect(snapshots.flatMap((snapshot) => snapshot.assets.map((asset) => asset.symbol))).not.toContain("SPAM");
+    db.close();
+  });
   it("retains the snapshot closest to 24 hours when a later same-day refresh exists", async () => {
     const SQL = await initSqlJs();
     const db = new SQL.Database();
@@ -70,7 +101,7 @@ describe("loadInsightSnapshots", () => {
     }
   });
 
-  it("marks a partial latest snapshot for insight decisions", async () => {
+  it("omits a partial latest snapshot when no complete baseline exists", async () => {
     const SQL = await initSqlJs();
     const db = new SQL.Database();
     db.run("CREATE TABLE assets_v2 (id INTEGER PRIMARY KEY, uuid TEXT, createdAt TEXT, asset_type TEXT, symbol TEXT, value REAL, amount REAL, price REAL)");
@@ -87,7 +118,7 @@ describe("loadInsightSnapshots", () => {
         return rows;
       },
     } as never);
-    expect((await loadInsightSnapshots())[0].partialSnapshot).toBe(true);
+    expect(await loadInsightSnapshots()).toEqual([]);
     db.close();
   });
 });

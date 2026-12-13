@@ -73,7 +73,7 @@ export class WalletAnalyzer {
       });
     });
 
-    const handleWeb3Wallet = (addrs: Addresses, walletType: string) => {
+    const handleWeb3Wallet = (addrs: Addresses | undefined, walletType: string) => {
       (addrs?.addresses ?? []).forEach((x) => {
         const alias = typeof x === "string"
           ? undefined
@@ -92,7 +92,7 @@ export class WalletAnalyzer {
     };
 
     SUPPORT_CONS.forEach((c) => {
-      handleWeb3Wallet(config[c as keyof typeof config] as Addresses, c.toUpperCase());
+      handleWeb3Wallet(config[c as keyof typeof config] as Addresses | undefined, c.toUpperCase());
     });
 
     const others = "others";
@@ -175,15 +175,18 @@ export class WalletAnalyzer {
     const walletAliases = await this.listWalletAliases(wallets);
 
     return walletAssets
-      .map((wa, idx) => ({
-        wallet: walletAliases[wa.wallet]?.wallet ?? wa.wallet,
-        walletType: walletAliases[wa.wallet]?.type,
-        walletAlias: walletAliases[wa.wallet]?.alias,
-        chartColor: `rgba(${backgroundColors[idx].R}, ${backgroundColors[idx].G}, ${backgroundColors[idx].B}, 1)`,
-        percentage: (wa.total / total) * 100,
-        value: wa.total,
-        amount: wa.amount,
-      }))
+      .map((wa, idx) => {
+        const color = backgroundColors[idx % backgroundColors.length];
+        return {
+          wallet: walletAliases[wa.wallet]?.wallet ?? wa.wallet,
+          walletType: walletAliases[wa.wallet]?.type,
+          walletAlias: walletAliases[wa.wallet]?.alias,
+          chartColor: `rgba(${color.R}, ${color.G}, ${color.B}, 1)`,
+          percentage: (wa.total / total) * 100,
+          value: wa.total,
+          amount: wa.amount,
+        };
+      })
       .sort((a, b) => b.percentage - a.percentage);
   }
 

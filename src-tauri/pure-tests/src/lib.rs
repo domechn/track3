@@ -29,15 +29,89 @@ pub mod types;
 mod partial_tests;
 
 #[cfg(test)]
+mod backup_folder_tests {
+    use super::startup_security::validate_saved_backup_folder;
+    use std::fs;
+
+    #[test]
+    fn saved_backup_folder_grants_only_existing_subdirectories_outside_home_root() {
+        let home = std::env::temp_dir().join(format!("track3-home-{}", uuid::Uuid::new_v4()));
+        let folder = home.join("backups");
+        let file = home.join("ordinary-file");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&file, "data").unwrap();
+
+        assert_eq!(
+            validate_saved_backup_folder(folder.to_str().unwrap(), &home).unwrap(),
+            folder.canonicalize().unwrap()
+        );
+        assert_eq!(
+            validate_saved_backup_folder(
+                home.join("backups")
+                    .join("..")
+                    .join("backups")
+                    .to_str()
+                    .unwrap(),
+                &home
+            )
+            .unwrap(),
+            folder.canonicalize().unwrap()
+        );
+        for candidate in [
+            "",
+            ".",
+            home.to_str().unwrap(),
+            file.to_str().unwrap(),
+            home.join("missing").to_str().unwrap(),
+        ] {
+            assert!(
+                validate_saved_backup_folder(candidate, &home).is_err(),
+                "{candidate}"
+            );
+        }
+        #[cfg(unix)]
+        assert!(validate_saved_backup_folder("/", &home).is_err());
+        #[cfg(windows)]
+        assert!(validate_saved_backup_folder(r"C:\", &home).is_err());
+        #[cfg(unix)]
+        {
+            let link = home.join("home-link");
+            std::os::unix::fs::symlink(&home, &link).unwrap();
+            assert!(validate_saved_backup_folder(link.to_str().unwrap(), &home).is_err());
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+}
+
+#[cfg(test)]
 mod edit_log_tests {
     use super::edit_log::{
         delete_local_asset, restore_local_asset, split_transaction, update_transaction_price,
-        update_transaction_type, SplitPart,
+        update_transaction_type, validate_transaction_price, SplitPart, TransactionPriceError,
     };
     use super::sync_persistence::{
         delete_local_snapshot, replace_sync_snapshot, restore_local_snapshot,
     };
     use sqlx::{Connection, Executor, SqliteConnection};
+
+    #[test]
+    fn transaction_price_rejects_negative_and_non_finite_values_before_opening_database() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let absent =
+            std::env::temp_dir().join(format!("track3-absent-{}.db", uuid::Uuid::new_v4()));
+        runtime.block_on(async {
+            for price in [-0.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                assert_eq!(
+                    validate_transaction_price(price),
+                    Err(TransactionPriceError::Invalid)
+                );
+                assert_eq!(
+                    update_transaction_price(&absent, 1, price).await,
+                    Err("Invalid transaction price".to_string())
+                );
+            }
+        });
+    }
 
     #[test]
     fn local_transaction_edits_record_values_and_rollback_with_the_log() {

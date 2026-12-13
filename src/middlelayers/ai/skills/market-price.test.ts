@@ -95,6 +95,15 @@ describe("market_price skill", () => {
     expect(data.prices.BTC.type).toBe("crypto");
     expect(data.prices.AAPL.type).toBe("stock");
   });
+  it("asks the stock source for a held stock also returned by the all-symbol lookup", async () => {
+    vi.mocked(ASSET_HANDLER.listAllSymbols).mockResolvedValue(["AAPL"]);
+    vi.mocked(ASSET_HANDLER.listAssetsAfterCreatedAt).mockResolvedValue([
+      { assetType: "stock", symbol: "AAPL" },
+    ] as never);
+    vi.mocked(fetchStockPrices).mockResolvedValue({ AAPL: 200 });
+    const result = await skill.run({ symbols: ["AAPL"], type: "auto" }, { baseCurrency });
+    expect((result.data as any).prices.AAPL).toMatchObject({ priceUsd: 200, type: "stock" });
+  });
 
   it("does not return an unrelated stock quote for held broker cash in auto mode", async () => {
     vi.mocked(ASSET_HANDLER.listAllSymbols).mockResolvedValue(["NOK"]);

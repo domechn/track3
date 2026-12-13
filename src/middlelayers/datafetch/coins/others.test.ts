@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OthersAnalyzer } from "./others";
 import { GlobalConfig } from "../types";
+import type { AssetModel } from "@/middlelayers/types";
+import { mergePortfoliosWithBaseline } from "@/middlelayers/portfolio-baseline";
+import { generateTransactions } from "@/middlelayers/charts-refresh";
+import md5 from "md5";
 
 function makeConfig(overrides: Partial<GlobalConfig> = {}): GlobalConfig {
   return {
@@ -24,6 +28,30 @@ beforeEach(() => {
 });
 
 describe("OthersAnalyzer", () => {
+  it("keeps an existing OKX attachment wallet through refresh without a sale or purchase", async () => {
+    const analyzer = new OthersAnalyzer(makeConfig({
+      exchanges: [{ name: "okx", initParams: { apiKey: "ak", secret: "sk", password: "pw" }, active: true }],
+      others: [{ symbol: "BTC", amount: 1, attachTo: { kind: "cex", type: "okx", identity: "ak" } }],
+    }));
+    const before: AssetModel = {
+      id: 1, uuid: "before", createdAt: "2024-01-01T00:00:00.000Z",
+      assetType: "crypto", symbol: "BTC", wallet: md5("okx-ak"), amount: 1, value: 100, price: 100,
+    };
+    const merged = mergePortfoliosWithBaseline({
+      coins: await analyzer.loadPortfolio(), failedSources: [],
+    }, [before]);
+    const after = merged.coins.map((coin) => ({
+      symbol: coin.symbol, assetType: "crypto" as const, wallet: coin.wallet,
+      amount: coin.amount, price: 100, usdValue: coin.amount * 100,
+    }));
+    expect(generateTransactions("after", "2024-01-02T00:00:00.000Z", [before], after, [],
+      { "crypto:BTC": 100 })).toEqual([]);
+  });
+
+  it("handles a missing others list when collecting wallet identities", () => {
+    const analyzer = new OthersAnalyzer(makeConfig({ others: undefined }));
+    expect(analyzer.getWalletIdentities()).toEqual([]);
+  });
   it("passes valid custom rules only for unattached rows", async () => {
     const manual = { kind: "manual" as const, usd: 0.42, setAt: "2026-11-01T10:00:00.000Z" };
     const analyzer = new OthersAnalyzer(makeConfig({
