@@ -64,6 +64,12 @@ vi.mock("@tauri-apps/plugin-fs", async (importOriginal) => ({
   exists: async (path: string) => storage.files.has(path),
   readTextFile: async (path: string) => storage.files.get(path),
   writeTextFile: async (path: string, text: string) => { storage.files.set(path, text); },
+  rename: async (from: string, to: string) => {
+    const content = storage.files.get(from);
+    if (content === undefined) throw new Error(`Missing temporary file: ${from}`);
+    storage.files.set(to, content);
+    storage.files.delete(from);
+  },
   remove: async (path: string) => { storage.files.delete(path); },
 }));
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({

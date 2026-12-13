@@ -18,6 +18,9 @@ beforeEach(() => {
 });
 
 describe("asset_snapshot skill", () => {
+  it("returns a clear error for an invalid requested date", async () => {
+    await expect(skill.run({ date: "not-a-date" }, { baseCurrency })).rejects.toThrow("Invalid snapshot date");
+  });
   it("labels a carried snapshot total as partial", async () => {
     vi.mocked(ASSET_HANDLER.listTotalValueRecords).mockResolvedValue([
       { uuid: "s", createdAt: "2026-07-20T00:00:00.000Z", totalValue: 1000 },

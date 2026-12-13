@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSyncHeader } from "./crypto";
-import { openRecoveryFile } from "./recovery-file";
+import { createRecoveryFile, openRecoveryFile } from "./recovery-file";
 import { FakeS3, readSyncHeader, writeSyncHeader } from "./object-store";
 import { SyncRuntime } from "./runtime";
 import { SYNC_STOP_GRACE_MS } from "./scheduler";
@@ -14,6 +14,57 @@ const configured: SyncSettings = {
 afterEach(() => vi.useRealTimers());
 
 describe("SyncRuntime", () => {
+  it("keeps a successful configure active when startup initialization finishes late", async () => {
+    let finishLoad!: (settings: SyncSettings) => void;
+    const loading = new Promise<SyncSettings>((resolve) => { finishLoad = resolve; });
+    const store = new FakeS3();
+    const runtime = new SyncRuntime({
+      load: () => loading, save: async () => {}, store: () => store,
+      engine: () => ({ engine: { syncOnce: async () => ({
+        pulled: 0, pushed: 0, tombstonesApplied: 0, configChanges: 0, conflicts: [], errors: [],
+      }) }, unregister: () => {} }),
+    });
+    const initialize = runtime.initialize();
+    expect(await runtime.configure(configured, "correct horse battery staple")).toBe("ok");
+    finishLoad(configured);
+    await initialize;
+    expect(runtime.status().mode).toBe("ready");
+    expect(runtime.getSettings().enabled).toBe(true);
+    runtime.stop();
+  });
+  it.each(["passphrase", "recovery"] as const)("does not activate a %s unlock after sync is disabled", async (kind) => {
+    const store = new FakeS3();
+    const passphrase = "sync passphrase long enough";
+    const { header, key } = await createSyncHeader(passphrase);
+    await writeSyncHeader(store, header);
+    const file = kind === "recovery"
+      ? await createRecoveryFile(header, key, passphrase, "file passphrase long enough") : "";
+    key.fill(0);
+    const get = store.getObject.bind(store);
+    let entered!: () => void;
+    const waiting = new Promise<void>((resolve) => { entered = resolve; });
+    let release!: () => void;
+    const resume = new Promise<void>((resolve) => { release = resolve; });
+    store.getObject = (async (name: string, signal?: AbortSignal, etag?: string) => {
+      if (name === "sync-header") { entered(); await resume; }
+      return etag === undefined ? get(name, signal) : get(name, signal, etag);
+    }) as FakeS3["getObject"];
+    const runtime = new SyncRuntime({
+      load: async () => ({ ...configured, enabled: true }), save: async () => {}, store: () => store,
+      engine: () => ({ engine: { syncOnce: async () => ({
+        pulled: 0, pushed: 0, tombstonesApplied: 0, configChanges: 0, conflicts: [], errors: [],
+      }) }, unregister: () => {} }),
+    });
+    await runtime.initialize();
+    const unlock = kind === "passphrase" ? runtime.unlock(passphrase)
+      : runtime.unlockRecoveryFile(file, "file passphrase long enough");
+    await waiting;
+    await runtime.disable();
+    release();
+    expect(await unlock).toBe("configuration");
+    expect(runtime.status().mode).toBe("disabled");
+    runtime.stop();
+  });
   it("exports only while unlocked after checking the sync passphrase, then unlocks from the file", async () => {
     const store = new FakeS3();
     const first = new SyncRuntime({

@@ -17,6 +17,18 @@ beforeEach(() => {
 });
 
 describe("orchestrator LLM requests", () => {
+  it("rejects a non-http endpoint without sending a request", async () => {
+    expect(await callLlm({ ...params, endpoint: "file:///tmp/secret" }))
+      .toMatchObject({ ok: false, error: "Endpoint must use http or https scheme" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("does not send reserved advanced headers to a nonstreaming endpoint", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 }) as any);
+    await callLlm({ ...params, advanced: { headers: { "Transfer-Encoding": "chunked", "x-custom": "allowed" } } });
+    const headers = vi.mocked(fetch).mock.calls[0][1]!.headers as Record<string, string>;
+    expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain("transfer-encoding");
+    expect(headers["x-custom"]).toBe("allowed");
+  });
   it("does not return the configured key in a model error", async () => {
     vi.mocked(fetch).mockResolvedValue(new Response("bad key custom-private-key", { status: 403 }) as any);
     const result = await callLlm({ ...params, apiKey: "custom-private-key" });
@@ -44,7 +56,8 @@ describe("orchestrator LLM requests", () => {
       advanced: { headers: { authorization: "Custom access-value", "x-model-access": "access-value" }, temperature: 0.4,
         top_p: 0.8, extraBody: { response_format: { type: "text" }, model: "forged" } } });
     const request = vi.mocked(fetch).mock.calls[0][1]!;
-    expect(request.headers).toMatchObject({ authorization: "Custom access-value", "x-model-access": "access-value" });
+    expect(request.headers).not.toHaveProperty("authorization");
+    expect(request.headers).toMatchObject({ "x-model-access": "access-value" });
     expect(JSON.parse(String(request.body))).toMatchObject({
       model: "test", temperature: 0.1, top_p: 0.8, response_format: { type: "text" },
     });

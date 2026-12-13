@@ -13,6 +13,11 @@ export type PendingAction = {
   result?: string;
 };
 
+export function actionExpired(expiresAt: string, now = Date.now()): boolean {
+  const deadline = Date.parse(expiresAt);
+  return !Number.isFinite(deadline) || now >= deadline;
+}
+
 export async function resolveAction(
   action: PendingAction,
   decision: "approve" | "reject",
@@ -25,7 +30,7 @@ export async function resolveAction(
 ): Promise<PendingAction> {
   const currentSessionId = () => typeof activeSessionId === "function" ? activeSessionId() : activeSessionId;
   if (action.status !== "pending" || actionSessionId !== currentSessionId()) return action;
-  const expired = now.getTime() >= Date.parse(action.expiresAt);
+  const expired = actionExpired(action.expiresAt, now.getTime());
   const status: ActionStatus = expired ? "expired" : decision === "reject" ? "rejected" : "executing";
   if (!await claim(status)) return action;
   if (status !== "executing") return { ...action, status };

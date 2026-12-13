@@ -320,6 +320,17 @@ describe("SyncRuntime biometric unlock", () => {
     expect(engineKeys).toEqual([undefined]);
     runtime.stop();
   });
+  it("keeps the keychain key and ready state when passphrase unlock supersedes a stale biometric mismatch", async () => {
+    const { runtime, keychain, engineKeys } = await relaunch(await enabled());
+    keychain.item = new Uint8Array(32);
+    keychain.onLoad = async () => { expect(await runtime.unlock(passphrase)).toBe("ok"); };
+    expect(await runtime.tryBiometricUnlock("en")).toEqual({ phase: "ready" });
+    expect(runtime.status().mode).toBe("ready");
+    expect(keychain.item).toBeDefined();
+    expect(keychain.calls).not.toContain("delete");
+    expect(engineKeys).toEqual([undefined]);
+    runtime.stop();
+  });
 
   it("deletes the key on disable, on forget remote data and when the bucket changes", async () => {
     const disabled = await enabled();

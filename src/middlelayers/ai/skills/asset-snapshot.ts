@@ -32,6 +32,7 @@ const skill: Skill = {
       typeof args.date === "string" && args.date
         ? new Date(args.date)
         : undefined;
+    if (date && !Number.isFinite(date.getTime())) throw new Error("Invalid snapshot date");
     const snapshot = await getLatestSnapshot(date);
     if (!snapshot) {
       trace("SKILL: asset_snapshot -> no data");

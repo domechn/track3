@@ -56,7 +56,7 @@ export async function runSkill(
   const properties = (skill.parameters.properties ?? {}) as Record<string, unknown>;
   const normalizedArgs = Object.fromEntries(
     Object.entries(args)
-      .filter(([key, value]) => key in properties && value != null)
+      .filter(([key, value]) => Object.hasOwn(properties, key) && value != null)
       .map(([key, value]) => [
         key,
         (properties[key] as { type?: string }).type === "number" && typeof value === "string"
@@ -76,15 +76,15 @@ export async function runSkill(
 
 function validateArgs(args: unknown, schema: Record<string, unknown>): string | undefined {
   if (!args || typeof args !== "object" || Array.isArray(args)) return "expected an object";
-  if ("__raw" in args) return "invalid JSON";
+  if (Object.hasOwn(args, "__raw")) return "invalid JSON";
   const json = JSON.stringify(args);
   if (json.length > 16_384) return "arguments are too large";
   const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
   for (const key of (schema.required ?? []) as string[]) {
-    if (!(key in args) || (args as Record<string, unknown>)[key] == null) return `${key} is required`;
+    if (!Object.hasOwn(args, key) || (args as Record<string, unknown>)[key] == null) return `${key} is required`;
   }
   for (const [key, value] of Object.entries(args)) {
-    const rule = properties[key];
+    const rule = Object.hasOwn(properties, key) ? properties[key] : undefined;
     if (!rule || value == null) continue;
     const type = rule.type;
     if (type === "string" && typeof value !== "string") return `${key} must be a string`;

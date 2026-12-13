@@ -905,7 +905,7 @@ export function useChat(options: UseChatOptions): UseChatResult {
       const updated = await resolveAction(action, decision, actionSessionId, () => syncedSessionIdRef.current ?? "",
         (status) => claimSessionAction(actionSessionId, id, status),
         (status, result) => finishSessionAction(actionSessionId, id, status as "approved" | "failed", result, secrets),
-        () => executePreparedAction(action),
+        () => executePreparedAction(action, secrets),
       );
       if (updated === action || syncedSessionIdRef.current !== actionSessionId) return;
       const next = messagesRef.current.map((message): ChatMessage => message.role === "user" ? message : ({

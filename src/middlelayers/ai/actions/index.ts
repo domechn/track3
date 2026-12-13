@@ -435,12 +435,24 @@ export async function executeAction(name: string, raw: unknown): Promise<string>
       await saveQuoteColor(args.value as "green-up-red-down" | "red-up-green-down"); notifyApp(); return "assistant.action.result.done";
   }
 }
-export async function executePreparedAction(action: PendingAction): Promise<string> {
-  const fresh = await prepareAction(action.name, action.args, action.toolCallId);
-  if (fresh.preview.before !== action.preview.before) {
-    throw new Error("App state changed since the action preview");
+export async function executePreparedAction(action: PendingAction, secrets: readonly string[] = []): Promise<string> {
+  try {
+    const fresh = await prepareAction(action.name, action.args, action.toolCallId, secrets);
+    if (fresh.preview.before !== action.preview.before ||
+        action.name === "apply_rebalance_preset" && fresh.preview.after !== action.preview.after) {
+      throw new Error("App state changed since the action preview");
+    }
+    if (action.name === "apply_rebalance_preset") {
+      const draft = await rebalancePreset(action.args.preset as "equal_weight" | "current_holdings");
+      if (JSON.stringify(draft) !== action.preview.after) throw new Error("App state changed since the action preview");
+      await saveRebalanceProfile(draft);
+      notifyApp();
+      return "assistant.action.result.done";
+    }
+    return redactSecrets(await actionRegistry[action.name as ActionName].execute(action.args), secrets);
+  } catch (error) {
+    throw new Error(redactSecrets((error as Error).message ?? String(error), secrets));
   }
-  return actionRegistry[action.name as ActionName].execute(action.args);
 }
 const risks: Record<ActionName, PendingAction["risk"]> = {
   blacklist_add: "low", blacklist_remove: "low", set_date_range: "low",
