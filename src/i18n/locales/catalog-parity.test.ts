@@ -1,11 +1,54 @@
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import ts from "typescript";
 
 import en from "./en.json";
 import zh from "./zh.json";
+import mobileEn from "../../mobile/en.json";
+import mobileZh from "../../mobile/zh.json";
+
+function sourceFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const file = join(directory, entry.name);
+    if (entry.isDirectory()) return sourceFiles(file);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [file] : [];
+  });
+}
+
+function literalKeys(file: string): string[] {
+  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  const keys: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t" &&
+      ts.isStringLiteral(node.arguments[0])) keys.push(node.arguments[0].text);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return keys;
+}
 
 describe("locale catalog parity", () => {
   it("keeps English and Simplified Chinese keys in lock-step", () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
+    expect(Object.keys(mobileZh).sort()).toEqual(Object.keys(mobileEn).sort());
+  });
+
+  it("resolves every literal UI translation in its platform catalogs", () => {
+    const catalogs = {
+      desktop: [en, zh],
+      mobile: [mobileEn, mobileZh],
+    } as const;
+    const missing: string[] = [];
+    for (const file of sourceFiles("src")) {
+      const platform = file.startsWith("src/mobile/") ? "mobile" : "desktop";
+      for (const key of literalKeys(file)) {
+        for (const [index, catalog] of catalogs[platform].entries()) {
+          if (!(key in catalog)) missing.push(`${file}: ${key} (${index ? "zh" : "en"})`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 
   it("defines the encryption-key whitespace validation in both locales", () => {

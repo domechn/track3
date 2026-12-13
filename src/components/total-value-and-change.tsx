@@ -224,6 +224,7 @@ const App = ({
     timestamps: [],
     data: [],
   });
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [btcAsBase, setBtcAsBase] = useState(false);
   const [excludedProvider, setExcludedProvider] = useState("");
@@ -282,6 +283,7 @@ const App = ({
 
   useEffect(() => {
     const gen = ++loadGenRef.current;
+    setLoadFailed(false);
     void loadData(dateRange, gen)
       .then(() => {
         if (gen !== loadGenRef.current) {
@@ -289,11 +291,15 @@ const App = ({
         }
         resizeChartWithDelay(chartName);
       })
+      .catch(() => {
+        if (gen === loadGenRef.current) setLoadFailed(true);
+      })
       .finally(() => {
         if (gen === loadGenRef.current) {
           reportLoaded();
         }
       });
+    return () => { loadGenRef.current += 1; };
   }, [rangeKey, dataChangedVersion]);
 
   useEffect(() => resizeChart(chartName), [needResize]);
@@ -486,6 +492,8 @@ const App = ({
       ctx.restore();
     },
   }), []);
+  const chartPlugins = useMemo(() => metrics
+    ? [overviewBestDayMarker, overviewCrosshair] : [], [!!metrics, overviewBestDayMarker]);
 
   function changePercentageColorClass(
     ts: TotalValueShower,
@@ -670,6 +678,7 @@ const App = ({
 
   return (
     <div className={metrics ? "h-full t3-total-overview" : "h-full"}>
+      {loadFailed && <p role="alert" className="text-sm text-destructive">{t("totalValue.loadFailed")}</p>}
       <Card
         className="flex h-full flex-col t3-hero-card"
         onMouseEnter={() => setShowValue(true)}
@@ -787,7 +796,7 @@ const App = ({
               .replace("{value}", totalValueShower.formatTotalValue())
               .replace("{change}", changedValueOrPercentage)
               .replace("{date}", firstDate)}
-              options={options as any} data={lineDataMemo} plugins={metrics ? [overviewBestDayMarker, overviewCrosshair] : []} />
+              options={options as any} data={lineDataMemo} plugins={chartPlugins} />
           </div>
           {!!assetChangeData.gaps?.length && <p className="mt-1 border-t border-dotted border-muted-foreground/50 pt-1 text-xs text-muted-foreground">
             {t("totalValue.partialGap")}

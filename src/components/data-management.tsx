@@ -105,9 +105,15 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
   const [encKeySaving, setEncKeySaving] = useState(false);
   const [keyRotated, setKeyRotated] = useState(false);
   const [customKey, setCustomKey] = useState<boolean>();
+  const [keyRotateOpen, setKeyRotateOpen] = useState(false);
+  const [keyResetOpen, setKeyResetOpen] = useState(false);
   useEffect(() => {
     if (!showSecurity) return;
-    void invoke<boolean>("encryption_key_status").then(setCustomKey).catch(() => undefined);
+    let active = true;
+    void invoke<boolean>("encryption_key_status").then((status) => {
+      if (active) setCustomKey(status);
+    }).catch(() => undefined);
+    return () => { active = false; };
   }, [showSecurity]);
   const [secretInventory, setSecretInventory] = useState<{ exchanges: string[]; brokers: string[]; assistant?: string; sync?: string }>();
   useEffect(() => {
@@ -150,7 +156,10 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
       });
       return false;
     }
-    if (confirmStorage && !(await window.confirm(t("data.encryption.key.storageWarning")))) return false;
+    if (confirmStorage) {
+      setKeyRotateOpen(true);
+      return false;
+    }
     setEncKeySaving(true);
     try {
       await runEncryptionKeyRotation(() =>
@@ -175,13 +184,17 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
     }
   }
 
-  async function handleResetEncryptionKey() {
-    if (!(await window.confirm(t("data.encryption.key.removeConfirm")))) return;
+  async function handleResetEncryptionKey(confirmReset = true) {
+    if (confirmReset) {
+      setKeyResetOpen(true);
+      return;
+    }
     setEncKeySaving(true);
     try {
       await runEncryptionKeyRotation(() => invoke("reset_encryption_key"));
       setCustomKey(false);
       setKeyRotated(true);
+      setKeyResetOpen(false);
       toast({ description: t("data.encryption.key.success"), tone: "success" });
     } catch (error) {
       const description = isRecoveryRequiredRotationError(error)
@@ -195,29 +208,32 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
 
 
   useEffect(() => {
-    loadAutoBackupDirectory().then((isSet) => {
-      if (isSet) {
-        loadAutoBackupTime();
-      }
-    });
-    getBlacklistCoins().then(setBlacklist);
+    let active = true;
+    void getAutoBackupDirectory().then((directory) => {
+      if (!active) return;
+      setAutoBackupDirectory(directory);
+      if (directory) void loadAutoBackupTime(() => active).catch(() => console.warn("backup time load failed"));
+    }).catch(() => console.warn("backup directory load failed"));
+    void getBlacklistCoins().then((coins) => {
+      if (active) setBlacklist(coins);
+    }).catch(() => console.warn("blacklist load failed"));
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (showBackup) void queryBackupSummary().then(setBackupSummary).catch(() => undefined);
+    if (!showBackup) return;
+    let active = true;
+    void queryBackupSummary().then((summary) => {
+      if (active) setBackupSummary(summary);
+    }).catch(() => console.warn("backup summary load failed"));
+    return () => { active = false; };
   }, [showBackup]);
 
-  async function loadAutoBackupDirectory() {
-    const d = await getAutoBackupDirectory();
-    setAutoBackupDirectory(d);
-    return !!d;
-  }
-
-  async function loadAutoBackupTime() {
+  async function loadAutoBackupTime(active = () => true) {
     const laia = await getLastAutoImportAt();
-    setLastImportAt(laia);
+    if (active()) setLastImportAt(laia);
     const laba = await getLastAutoBackupAt();
-    setLastBackupAt(laba);
+    if (active()) setLastBackupAt(laba);
   }
 
   async function onExportDataClick() {
@@ -407,6 +423,20 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmDeleteDialog open={keyRotateOpen} onOpenChange={setKeyRotateOpen}
+        title={t("data.encryption.key.update")} description={t("data.encryption.key.storageWarning")}
+        cancelLabel={t("common.cancel")} actions={[{
+          label: t("data.encryption.key.update"),
+          onClick: () => { void handleChangeEncryptionKey(false).then((ok) => { if (ok) setKeyRotateOpen(false); }); },
+          disabled: encKeySaving, keepOpen: true,
+        }]} />
+      <ConfirmDeleteDialog open={keyResetOpen} onOpenChange={setKeyResetOpen}
+        title={t("data.encryption.key.remove")} description={t("data.encryption.key.removeConfirm")}
+        cancelLabel={t("common.cancel")} actions={[{
+          label: t("data.encryption.key.remove"),
+          onClick: () => { void handleResetEncryptionKey(false); },
+          disabled: encKeySaving, keepOpen: true,
+        }]} />
       {securityDesign && <SecurityDesign
         syncReady={syncStatus.mode === "ready"} encKeyInput={encKeyInput} setEncKeyInput={setEncKeyInput}
         encKeyConfirm={encKeyConfirm} setEncKeyConfirm={setEncKeyConfirm}

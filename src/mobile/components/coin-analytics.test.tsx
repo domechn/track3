@@ -330,6 +330,17 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+it("shows a retry when the coin load rejects and recovers on retry", async () => {
+  mocks.queryTransactionsBySymbolAndDateRange
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue([]);
+  renderCoinAnalysis();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load asset details.");
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(mocks.queryTransactionsBySymbolAndDateRange).toHaveBeenCalledTimes(2);
+});
+
 beforeEach(() => {
   mocks.findNoiseTransactions.mockReset();
   mocks.listAllowedSymbols.mockReset();

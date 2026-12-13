@@ -132,6 +132,7 @@ const App = ({
   const [detailScrollTop, setDetailScrollTop] = useState(0);
   const [measuredDetailHeights, setMeasuredDetailHeights] = useState<Map<number, number>>(() => new Map());
   const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState(false);
 
   const { run: runDelete, isDeleting: deleting } = useOptimisticDelete(setData);
   const { run: runDetailDelete, isDeleting: deletingDetail } = useOptimisticDelete(setSelectedData);
@@ -165,6 +166,7 @@ const App = ({
 
   const loadPage = useCallback(async () => {
     const currentGen = ++loadGenRef.current;
+    setPageError(false);
 
     try {
       const result = await queryHistoricalPage(dateRange, pageSize, dataPage, historyFilter);
@@ -179,6 +181,8 @@ const App = ({
       setData(result.rows);
       setTotalCount(result.totalCount);
       setLatestRow(result.latest);
+    } catch {
+      if (currentGen === loadGenRef.current) setPageError(true);
     } finally {
       if (currentGen === loadGenRef.current) {
         localMutationRef.current = false;
@@ -188,7 +192,8 @@ const App = ({
   }, [rangeKey, dateRange, dataChangedVersion, dataPage, pageSize, historyFilter]);
 
   useEffect(() => {
-    loadPage();
+    void loadPage();
+    return () => { loadGenRef.current += 1; };
   }, [loadPage]);
 
   useEffect(() => {
@@ -531,13 +536,14 @@ const App = ({
     setIsModalOpen(true);
   }, []);
 
-  const emptyState = !pageLoading && totalCount === 0;
+  const emptyState = !pageLoading && !pageError && totalCount === 0;
   const loadedRangeStart = totalCount ? dataPage * pageSize + 1 : 0;
   const loadedRangeEnd = Math.min((dataPage + 1) * pageSize, totalCount);
   const totalPages = maxDataPage + 1;
 
   return (
     <div className="t3-manage-history" aria-busy={pageLoading} data-testid="history-content">
+      {pageError && <p role="alert" className="text-sm text-destructive">{t("history.loadFailed")}</p>}
       <h1 className="t3-history-title">{t("history.h1")}</h1>
       <StaggerContainer className="space-y-4">
         <Dialog

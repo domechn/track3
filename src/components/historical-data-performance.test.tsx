@@ -28,6 +28,17 @@ vi.mock("@/middlelayers/charts", () => ({
 
 import { queryHistoricalDetail, queryHistoricalPage } from "@/middlelayers/charts";
 
+it("shows a recoverable error when the history page query rejects", async () => {
+  vi.mocked(queryHistoricalPage).mockRejectedValueOnce(new Error("offline"));
+  render(<HistoricalData
+    dateRange={{ start: new Date("2022-01-01"), end: new Date("2025-01-01") }}
+    currency={{ currency: "USD", symbol: "$", rate: 1, alias: "usd" }}
+    quoteColor="green-up-red-down"
+  />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load history.");
+  vi.mocked(queryHistoricalPage).mockClear();
+});
+
 it("renders one SQL page and windows a 200-asset detail table", async () => {
   const snapshot = hourlyHistory(1, 200).next().value!;
   vi.mocked(queryHistoricalPage).mockResolvedValue({

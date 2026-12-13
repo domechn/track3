@@ -184,10 +184,33 @@ describe("desktop sources auto-save", () => {
     await renderSources();
     await rename("Main", "Trading");
     await rename("Trading", "Second");
-    await waitFor(() => expect(saves).toHaveLength(2));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(pageState()).toBe("saving");
     await settle(() => saves[0].resolve());
+    await waitFor(() => expect(saves).toHaveLength(2));
     expect(pageState()).toBe("saving");
     await settle(() => saves[1].resolve());
     expect(pageState()).toBe("saved");
+  });
+
+  it("queues a newer alias until the older save finishes", async () => {
+    await renderSources();
+    await rename("Main", "Trading");
+    await rename("Trading", "Second");
+    vi.useFakeTimers();
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(saves).toHaveLength(1);
+      await settle(() => saves[0].resolve());
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(saves).toHaveLength(2);
+      expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({
+        exchanges: [expect.objectContaining({ alias: "Second" })],
+      }));
+      await settle(() => saves[1].resolve());
+      expect(pageState()).toBe("saved");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

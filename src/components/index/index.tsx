@@ -833,9 +833,15 @@ const App = () => {
   );
 
   function loadConfiguration() {
-    queryPreferCurrency().then((c) => setCurrentCurrency(c));
-    getLicenseIfIsPro().then((l) => setIsProUser(!!l));
-    getQuoteColor().then((c) => setQuoteColor(c));
+    void queryPreferCurrency().then((c) => {
+      if (activeRef.current) setCurrentCurrency(c);
+    }).catch(() => console.warn("currency settings reload failed"));
+    void getLicenseIfIsPro().then((l) => {
+      if (activeRef.current) setIsProUser(!!l);
+    }).catch(() => console.warn("license settings reload failed"));
+    void getQuoteColor().then((c) => {
+      if (activeRef.current) setQuoteColor(c);
+    }).catch(() => console.warn("quote color settings reload failed"));
   }
 
   useEffect(() => {

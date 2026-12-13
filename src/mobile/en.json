@@ -3456,5 +3456,10 @@
   "startup.load.error.title": "Could not load portfolio data",
   "startup.load.error.reason": "Reason: {reason}",
   "startup.load.error.retry": "Retry",
-  "startup.load.error.unknown": "Unknown error"
+  "startup.load.error.unknown": "Unknown error",
+  "common.copy": "Copy",
+  "rebalance.loading": "Loading rebalance…",
+  "coin.loadFailed": "Could not load asset details.",
+  "history.loadFailed": "Could not load history.",
+  "totalValue.loadFailed": "Could not load total value."
 }

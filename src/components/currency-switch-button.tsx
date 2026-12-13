@@ -1,6 +1,5 @@
 import type { CurrencyRateDetail } from "@/middlelayers/types";
 import { useTranslation } from "@/i18n";
-import { useTranslation as useMobileTranslation } from "@/mobile/i18n";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -12,9 +11,7 @@ export default function CurrencySwitchButton({ preferredCurrency, displayCurrenc
   mobile?: boolean;
   disabled?: boolean;
 }) {
-  const desktopT = useTranslation().t;
-  const mobileT = useMobileTranslation().t;
-  const t = mobile ? mobileT : desktopT;
+  const { t } = useTranslation();
   if (preferredCurrency.currency === "USD") return null;
   const overridden = displayCurrency.currency === "USD";
   const label = t("currency.quick.showIn").replace("{currency}", overridden ? preferredCurrency.currency : "USD");

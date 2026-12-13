@@ -144,6 +144,7 @@ const App = ({
   // Auto-save state, exposed as data-save-state on the page root (docs/state-machines/app.md).
   const [persist, setPersist] = useState<"clean" | "saving" | "saved" | "error">("clean");
   const savesInFlight = useRef(0);
+  const saveChain = useRef(Promise.resolve());
 
   const [addExchangeDialogOpen, setAddExchangeDialogOpen] = useState(false);
   const [addStockBrokerDialogOpen, setAddStockBrokerDialogOpen] =
@@ -329,6 +330,7 @@ const App = ({
   useEffect(() => {
     if (formChanged) {
       submitConfiguration();
+      setFormChanged(false);
     }
   }, [
     formChanged,
@@ -419,7 +421,11 @@ const App = ({
     let saveError: Error | undefined;
     savesInFlight.current++;
     setPersist("saving");
-    saveConfiguration(globalConfig)
+    const save = saveChain.current.then(() =>
+      saveConfiguration(globalConfig)
+    );
+    saveChain.current = save.then(() => {}, () => {});
+    save
       .then(() => {
         notifyConfigurationSaved(aliasChanged);
         if (rename) {

@@ -3456,5 +3456,10 @@
   "startup.load.error.title": "无法加载投资组合数据",
   "startup.load.error.reason": "原因：{reason}",
   "startup.load.error.retry": "重试",
-  "startup.load.error.unknown": "未知错误"
+  "startup.load.error.unknown": "未知错误",
+  "common.copy": "复制",
+  "rebalance.loading": "正在加载再平衡…",
+  "coin.loadFailed": "无法加载资产详情。",
+  "history.loadFailed": "无法加载历史记录。",
+  "totalValue.loadFailed": "无法加载总价值。"
 }
