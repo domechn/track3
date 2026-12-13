@@ -33,7 +33,7 @@ pub(super) async fn replace_configuration_rows(
         .await
         .map_err(ExecutionError::operational)?;
     let mut transaction = connection
-        .begin()
+        .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(|error| ExecutionError::operational(format!("database begin failed: {error}")))?;
 

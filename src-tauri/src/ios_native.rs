@@ -1,6 +1,7 @@
 use std::{ffi::CString, path::Path};
 
 use tauri::Manager;
+use zeroize::Zeroizing;
 
 unsafe extern "C" {
     fn track3_ios_install_native();
@@ -31,7 +32,7 @@ unsafe extern "C" {
 }
 
 pub fn keychain_read() -> Result<Option<String>, String> {
-    let mut bytes = [0u8; 4096];
+    let mut bytes = Zeroizing::new([0u8; 4096]);
     let length = unsafe { track3_ios_keychain_read(bytes.as_mut_ptr(), bytes.len() as i32) };
     match length {
         -1 => Ok(None),

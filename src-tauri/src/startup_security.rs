@@ -11,6 +11,28 @@ pub const LEGACY_ENCRYPTION_KEY: &str = "#t.3eis@hck,btr!a";
 const INSTANCE_LOCK_NAME: &str = ".track3-instance.lock";
 const MAX_ENCRYPTION_KEY_BYTES: usize = 4096;
 
+pub(crate) fn validate_saved_backup_folder(
+    path: &str,
+    home: &Path,
+) -> Result<std::path::PathBuf, String> {
+    let selected = Path::new(path);
+    if path.is_empty() || !selected.is_absolute() {
+        return Err("backup folder must be an absolute path".into());
+    }
+    let canonical = selected
+        .canonicalize()
+        .map_err(|error| format!("backup folder cannot be resolved: {error}"))?;
+    if !canonical.is_dir() {
+        return Err("backup folder is not a directory".into());
+    }
+    if canonical.parent().is_none()
+        || canonical == home.canonicalize().map_err(|error| error.to_string())?
+    {
+        return Err("backup folder cannot be a filesystem root or home".into());
+    }
+    Ok(canonical)
+}
+
 #[derive(Debug)]
 pub struct AppInstanceLock {
     file: File,
@@ -239,7 +261,7 @@ fn open_key_file_no_follow(key_path: &Path) -> Result<File, std::io::Error> {
 }
 
 #[cfg(any(windows, test))]
-fn windows_key_open_flags() -> u32 {
+pub(crate) fn windows_key_open_flags() -> u32 {
     #[cfg(windows)]
     {
         windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT
