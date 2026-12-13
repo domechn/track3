@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/common/theme";
 import { themeLocalStorageKey } from "./middlelayers/configuration";
 import { renderRightClickMenu } from "./utils/hook";
 import { I18nProvider, useTranslation } from "@/i18n";
+import DesktopErrorBoundary from "@/components/desktop-error-boundary";
 
 export const ChartResizeContext = React.createContext<{
   needResize: number;
@@ -48,7 +49,9 @@ function Shell() {
 function App() {
   return (
     <I18nProvider>
-      <Shell />
+      <DesktopErrorBoundary>
+        <Shell />
+      </DesktopErrorBoundary>
     </I18nProvider>
   );
 }

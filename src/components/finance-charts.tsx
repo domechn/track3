@@ -1,5 +1,6 @@
 import "chart.js/auto";
 import { Bar, Doughnut, Line } from "react-chartjs-2";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "@/i18n";
 import { costBasisVisuals, goalVisuals, rebalanceVisuals } from "./finance-visuals";
 import type { CostBasisReport } from "@/middlelayers/cost-basis-report";
@@ -64,6 +65,29 @@ export function CostCharts({ report, quoteColor }: { report: CostBasisReport; qu
   const resolvedTheme = useResolvedTheme();
   const chartOptions = useChartOptions();
   const visual = costBasisVisuals(report, 8, t("finance.other"));
+  const taxYearsRef = useRef(visual.taxYears);
+  taxYearsRef.current = visual.taxYears;
+  const taxYearMarkers = useMemo(() => [{
+    id: "tax-year-markers",
+    afterDraw(chart: ChartJS<"line">) {
+      const { ctx, chartArea, scales } = chart;
+      if (!chartArea) return;
+      ctx.save();
+      ctx.strokeStyle = "#94a3b8";
+      ctx.fillStyle = "#64748b";
+      ctx.font = "10px sans-serif";
+      ctx.setLineDash([3, 3]);
+      for (const marker of taxYearsRef.current) {
+        const x = scales.x.getPixelForValue(marker.index);
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.stroke();
+        ctx.fillText(marker.year, Math.min(x + 4, chartArea.right - 28), chartArea.top + 12);
+      }
+      ctx.restore();
+    },
+  }], []);
   return <>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {[
@@ -95,27 +119,7 @@ export function CostCharts({ report, quoteColor }: { report: CostBasisReport; qu
           role="img" data={{ labels: visual.cumulative.map((row) => row.date), datasets: [{
             data: visual.cumulative.map((row) => row.value), borderColor: directionChartColor(1, quoteColor, resolvedTheme),
             backgroundColor: directionChartColor(1, quoteColor, resolvedTheme, 0.12), fill: true, tension: 0.2, pointRadius: 2,
-          }] }} options={chartOptions} plugins={[{
-            id: "tax-year-markers",
-            afterDraw(chart: ChartJS<"line">) {
-              const { ctx, chartArea, scales } = chart;
-              if (!chartArea) return;
-              ctx.save();
-              ctx.strokeStyle = "#94a3b8";
-              ctx.fillStyle = "#64748b";
-              ctx.font = "10px sans-serif";
-              ctx.setLineDash([3, 3]);
-              for (const marker of visual.taxYears) {
-                const x = scales.x.getPixelForValue(marker.index);
-                ctx.beginPath();
-                ctx.moveTo(x, chartArea.top);
-                ctx.lineTo(x, chartArea.bottom);
-                ctx.stroke();
-                ctx.fillText(marker.year, Math.min(x + 4, chartArea.right - 28), chartArea.top + 12);
-              }
-              ctx.restore();
-            },
-          }]} />
+          }] }} options={chartOptions} plugins={taxYearMarkers} />
       </ChartPanel>
       <ChartPanel title={t("finance.costComposition")} empty={!visual.composition.length}>
         <div className="flex h-full min-w-0 items-center gap-3">

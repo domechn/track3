@@ -80,6 +80,20 @@ it("maps deviations from the calculator and includes the configured tolerance", 
   expect(deviations.plugins?.[0]?.id).toBe("tolerance-band");
 });
 
+it("keeps chart plugins stable across unchanged renders", () => {
+  const report: CostBasisReport = {
+    method: "FIFO", totals: { proceeds: 0, costBasis: 0, gainLoss: 0, shortTerm: 0, longTerm: 0 },
+    assets: [], disposals: [{ eventId: "sale", lotId: "lot", assetType: "crypto", symbol: "BTC",
+      acquiredAt: "2025-01-01", disposedAt: "2026-01-01", amount: 1, proceeds: 100,
+      costBasis: 80, gainLoss: 20, term: "long", method: "FIFO" }],
+    openLots: [], unrealized: [], warnings: [],
+  };
+  const view = render(<CostCharts report={report} quoteColor="green-up-red-down" />);
+  const costPlugin = vi.mocked(Line).mock.calls.at(-1)![0].plugins;
+  view.rerender(<CostCharts report={report} quoteColor="green-up-red-down" />);
+  expect(vi.mocked(Line).mock.calls.at(-1)![0].plugins).toBe(costPlugin);
+});
+
 it("maps portfolio values and a total value goal to separate line datasets", () => {
   const rule = { id: 1, kind: "total_value_target", comparator: "gte", threshold: 150 } as AlertRule;
   render(<GoalChart rules={[rule]} snapshots={[]} portfolioValues={[

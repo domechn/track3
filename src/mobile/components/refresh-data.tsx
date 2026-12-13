@@ -8,7 +8,7 @@ import type { PortfolioSourceResult, PortfolioSourceStatus } from "@/middlelayer
 import { v4 as uuidv4 } from "uuid";
 import { trackRefreshEvent } from "@/middlelayers/ui-state/telemetry";
 import { retries, retryInterval, readStoredStatuses, writeStoredStatuses, retryRefresh, mobileRefreshOptions } from "@/middlelayers/ui-state/source-status-store";
-import { overviewUseLastKnownEvent, publishSourceStatuses } from "@/components/source-status-event";
+import { overviewUseLastKnownEvent, publishSourceStatuses, sourceStatusesChangedEvent } from "@/components/source-status-event";
 import { bindRefreshRetry, refreshRetryScheduler } from "@/middlelayers/refresh-retry-scheduler";
 import { useToast } from "@/mobile/components/ui/use-toast";
 import { ToastAction } from "@/mobile/components/ui/toast";
@@ -67,11 +67,23 @@ const App = ({
   refreshLoadingRef.current = refreshLoading;
   const retrySchedule = useSyncExternalStore(refreshRetryScheduler.subscribe, refreshRetryScheduler.status);
   const [sourceStatuses, setSourceStatuses] = useState<PortfolioSourceStatus[]>(readStoredStatuses);
+  useEffect(() => {
+    const adopt = (event: Event) => setSourceStatuses((event as CustomEvent<PortfolioSourceStatus[]>).detail);
+    window.addEventListener(sourceStatusesChangedEvent, adopt);
+    return () => window.removeEventListener(sourceStatusesChangedEvent, adopt);
+  }, []);
   const displayStatuses = useCurrentSourceStatuses(sourceStatuses);
   const [lastResult, setLastResult] = useState<RefreshAllDataResult | undefined>(() => lastRetryResult);
+  const lastResultRef = useRef(lastResult);
+  const pendingRetryRef = useRef<{ sourceId?: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingSources, setPendingSources] = useState<Array<{ sourceId: string; label: string }>>([]);
   const [liveSources, setLiveSources] = useState<PortfolioSourceResult[]>([]);
+  useEffect(() => {
+    if (refreshLoading) return;
+    lastResultRef.current = lastRetryResult;
+    setLastResult(lastRetryResult);
+  }, [refreshLoading]);
 
   const {
     setButtonLoading: setRefreshLoading,
@@ -91,8 +103,8 @@ const App = ({
   }
 
   const runRefresh = async (sourceId?: string, automatic = false): Promise<PortfolioSourceStatus[] | null | undefined> => {
-    if (refreshLoading || refreshInProgress.current) return;
-    if (sourceId && !lastResult?.sourceResults) {
+    if (refreshInProgress.current) return;
+    if (sourceId && !lastResultRef.current?.sourceResults) {
       if (automatic) return null;
       sourceId = undefined; // single-source inputs are gone: a manual retry runs a full refresh
     }
@@ -121,7 +133,7 @@ const App = ({
       setProgress(0);
       const result = await refreshAllData(
         setProgress,
-        mobileRefreshOptions(sourceId, lastResult, sourceStatuses,
+        mobileRefreshOptions(sourceId, lastResultRef.current, sourceStatuses,
           (source) => setLiveSources((current) => [...current.filter((item) => item.sourceId !== source.sourceId), source])),
         operation,
         (attempt) => automatic ? attempt() : retry(attempt, retries, retryInterval),
@@ -151,6 +163,7 @@ const App = ({
         publishSourceStatuses(statuses);
       }
       lastRetryResult = result;
+      lastResultRef.current = result;
       setLastResult(result);
       if (succeeded && !automatic) {
         const unavailable = insightStatuses.filter((source) => source.status === "stale" || source.status === "failed").map((source) =>
@@ -174,9 +187,15 @@ const App = ({
           (!sourceId || source.sourceId === sourceId)).map((source) =>
           sourceIdentity({ ...source, label: sourceLabel(source) })).join(", ");
         const key = sourceId ? "refresh.sourceRetryFailed" : "refresh.allSourcesFailed";
+        const retryable = insightStatuses.filter((source) =>
+          (source.status === "failed" || source.status === "stale") && source.category !== "quota");
+        const retrySourceId = retryable.length === 1 ? retryable[0].sourceId : sourceId;
         toast({ description: unavailable ? t(key).replace("{sources}", unavailable) : t(`${key}Generic`),
           variant: "destructive", action: [
-            <ToastAction key="retry" altText={t("refresh.retryButton")} onClick={() => void requestRefresh(sourceId)}>{t("refresh.retryButton")}</ToastAction>,
+            <ToastAction key="retry" altText={t("refresh.retryButton")} onClick={() => {
+              if (refreshInProgress.current) pendingRetryRef.current = { sourceId: retrySourceId };
+              else void requestRefresh(retrySourceId);
+            }}>{t("refresh.retryButton")}</ToastAction>,
             <ToastAction key="details" altText={t("refresh.details")} onClick={() => setStatusDialogOpen(true)}>{t("refresh.details")}</ToastAction>,
           ] });
       }
@@ -192,6 +211,7 @@ const App = ({
         refreshRetryScheduler.stop();
         // The single-source inputs are out of date, so every retry control falls back to a full refresh.
         lastRetryResult = lastRetryResult && { ...lastRetryResult, sourceResults: undefined };
+        lastResultRef.current = lastRetryResult;
         setLastResult(lastRetryResult);
       }
       const messageKey = error instanceof FullRefreshRequiredError
@@ -201,7 +221,11 @@ const App = ({
           : "refresh.unexpectedError";
       if (!automatic) toast({ description: t(messageKey), variant: "destructive",
         action: [
-          <ToastAction key="retry" altText={t("refresh.retryButton")} onClick={() => void requestRefresh(fullRefreshRequired ? undefined : sourceId)}>{t("refresh.retryButton")}</ToastAction>,
+          <ToastAction key="retry" altText={t("refresh.retryButton")} onClick={() => {
+            const retrySourceId = fullRefreshRequired ? undefined : sourceId;
+            if (refreshInProgress.current) pendingRetryRef.current = { sourceId: retrySourceId };
+            else void requestRefresh(retrySourceId);
+          }}>{t("refresh.retryButton")}</ToastAction>,
           <ToastAction key="details" altText={t("refresh.details")} onClick={() => setStatusDialogOpen(true)}>{t("refresh.details")}</ToastAction>,
         ] });
       trackRefreshEvent({ failed: "true" });
@@ -209,6 +233,9 @@ const App = ({
     } finally {
       await invalidateUsageCache();
       refreshInProgress.current = false;
+      const pendingRetry = pendingRetryRef.current;
+      pendingRetryRef.current = null;
+      if (pendingRetry) queueMicrotask(() => void runRefreshRef.current(pendingRetry.sourceId));
       refreshRetryScheduler.poke();
       setRefreshing(false);
       setRefreshLoading(false);
@@ -246,7 +273,7 @@ const App = ({
   const requestRefresh = async (sourceId?: string) => {
     if (refreshLoading || preflight || preflightPendingRef.current || refreshInProgress.current) return;
     // The run falls back to a full refresh, so the quota check must cover every source.
-    if (!lastResult?.sourceResults) sourceId = undefined;
+    if (!lastResultRef.current?.sourceResults) sourceId = undefined;
     preflightPendingRef.current = true;
     setPreflightPending(true);
     try {
@@ -272,16 +299,18 @@ const App = ({
     }
     await runRefresh(sourceId);
   };
+  const requestRefreshRef = useRef(requestRefresh);
+  requestRefreshRef.current = requestRefresh;
 
   useEffect(() => {
-    refreshAction.current = () => requestRefresh();
+    refreshAction.current = () => requestRefreshRef.current();
     return () => { refreshAction.current = null; };
-  }, [refreshAction, requestRefresh]);
+  }, [refreshAction]);
   useEffect(() => {
-    const retrySource = (event: Event) => void requestRefresh((event as CustomEvent<string>).detail);
+    const retrySource = (event: Event) => void requestRefreshRef.current((event as CustomEvent<string>).detail);
     window.addEventListener(refreshSourceEvent, retrySource);
     return () => window.removeEventListener(refreshSourceEvent, retrySource);
-  }, [requestRefresh]);
+  }, []);
 
   const hasFailure = sourceStatuses.some((source) => source.status === "failed" || source.status === "stale");
   const hasPartial = sourceStatuses.some((source) => source.status === "partial");

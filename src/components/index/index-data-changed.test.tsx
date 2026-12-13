@@ -194,6 +194,7 @@ import {
   autoImportHistoricalData,
 } from "@/middlelayers/data";
 import { useDataChangedVersion as realUseDataChangedVersion } from "@/contexts/data-changed";
+import { ASSISTANT_APP_ACTION_EVENT } from "@/middlelayers/ai/actions";
 
 beforeEach(() => {
   vi.mocked(processAlerts).mockReset();
@@ -266,6 +267,19 @@ function renderApp() {
 }
 
 describe("App data-changed version bumps on refresh and soft refresh", () => {
+  it("handles a failed settings reload without an unhandled rejection", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const view = renderApp();
+      await view.findByTestId("summary-range");
+      vi.mocked(queryPreferCurrency).mockRejectedValueOnce(new Error("offline"));
+      fireEvent(window, new Event(ASSISTANT_APP_ACTION_EVENT));
+      await waitFor(() => expect(warning).toHaveBeenCalledWith("currency settings reload failed"));
+      expect(view.getByTestId("summary-range")).toBeVisible();
+    } finally {
+      warning.mockRestore();
+    }
+  });
   it("shows a sanitized startup error, keeps settings reachable, and retries the load", async () => {
     window.location.hash = "#/summary";
     vi.mocked(autoBackupHistoricalData).mockClear();

@@ -207,11 +207,11 @@
   #app-top-bar .ml-auto { gap: .25rem; }
   #app-top-bar .ml-auto > :is(div, button) { min-width: 2.75rem; }
   #app-top-bar button { min-height: 2.75rem; }
-  #app-top-bar button[aria-label="Refresh"] { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: hsl(var(--primary)); }
-  #app-top-bar button[aria-label="Refresh"] { box-shadow: none; }
-  #app-top-bar button[aria-label="Refresh"] svg { margin: 0; width: 20px; height: 20px; }
-  #app-top-bar button[aria-label="Refresh"] p { display: none; }
-  #app-top-bar button[aria-label="Refresh"]:active { transform: scale(.97); opacity: .7; }
+  #app-top-bar .t3-refresh-button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: hsl(var(--primary)); }
+  #app-top-bar .t3-refresh-button { box-shadow: none; }
+  #app-top-bar .t3-refresh-button svg { margin: 0; width: 20px; height: 20px; }
+  #app-top-bar .t3-refresh-button p { display: none; }
+  #app-top-bar .t3-refresh-button:active { transform: scale(.97); opacity: .7; }
   #app-top-bar .date-picker-mobile button { color: hsl(var(--primary)); }
   #app-top-bar .date-picker-mobile svg { width: 20px; height: 20px; }
   #app-top-bar .absolute { position: fixed; left: 1rem; right: 1rem; top: calc(var(--mobile-safe-top) + 3.5rem); padding: .5rem; border-radius: .75rem; background: hsl(var(--card)); box-shadow: 0 4px 16px rgba(0,0,0,.15); }

@@ -227,6 +227,8 @@ const App = ({
   const assetType = parseAssetTypeSearchParam(searchParams.get("assetType"));
 
   const [pageLoading, setPageLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadRetry, setLoadRetry] = useState(0);
   const loadedCountRef = useRef(0);
   const loadGenRef = useRef(0);
   const queryKey = useMemo(
@@ -372,25 +374,32 @@ const App = ({
     // symbol-load generation below, which is bumped by a sibling effect
     // that runs after this one.
     const gen = ++allowSymbolGenRef.current;
-    loadAllowedSymbols(gen);
+    void loadAllowedSymbols(gen).catch(() => {});
+    return () => { allowSymbolGenRef.current += 1; };
   }, [dataChangedVersion]);
 
   useEffect(() => {
     setPageLoading(true);
+    setLoadFailed(false);
     loadedCountRef.current = 0;
     loadGenRef.current += 1;
-  }, [queryKey, dataChangedVersion]);
+  }, [queryKey, dataChangedVersion, loadRetry]);
 
   useEffect(() => {
     if (transactionsQueryKey.current !== queryKey) {
       setTransactions([]);
       transactionsQueryKey.current = queryKey;
     }
-    loadSymbolData(symbol, dateRange, assetType);
+    const gen = loadGenRef.current;
+    void loadSymbolData(symbol, dateRange, assetType).catch(() => {
+      if (gen !== loadGenRef.current) return;
+      setPageLoading(false);
+      setLoadFailed(true);
+    });
 
     const timer = setTimeout(() => setPageLoading(false), 8000);
-    return () => clearTimeout(timer);
-  }, [queryKey, dataChangedVersion]);
+    return () => { clearTimeout(timer); loadGenRef.current += 1; };
+  }, [queryKey, dataChangedVersion, loadRetry]);
 
   useEffect(() => {
     if (!coinSelectOpen) {
@@ -406,7 +415,7 @@ const App = ({
 
     // init wallet alias map
     const wa = new WalletAnalyzer(async () => []);
-    wa.listWalletAliases(
+    void wa.listWalletAliases(
       Array.from(new Set(transactions.map((t) => t.wallet).filter((w): w is string => !!w))),
     ).then((res) => {
       const wam: { [k: string]: string | undefined } = {};
@@ -414,7 +423,7 @@ const App = ({
         wam[v] = transactionSourceName(v, k);
       }
       setWalletAliasMap(wam);
-    });
+    }).catch(() => {});
   }, [transactions]);
 
   const breakevenPrice = useMemo(() => {
@@ -844,6 +853,13 @@ const App = ({
       </Card>
     );
   }
+
+  if (loadFailed) return <div className="analyze-coin min-h-[400px]">
+    <div role="alert" className="space-y-3 rounded-lg border border-border p-4">
+      <p>{t("coin.loadFailed")}</p>
+      <Button onClick={() => setLoadRetry((value) => value + 1)}>{t("refresh.retryButton")}</Button>
+    </div>
+  </div>;
 
   return (
     <OverviewLoadingContext.Provider value={{ reportLoaded }}>

@@ -24,6 +24,7 @@ import { AliasRename } from "@/components/configuration/alias-rename";
 import { sourceAliasFallback } from "@/components/source-display-name";
 import { matchSourceStatus } from "@/components/source-status-match";
 import { sourceStatusesChangedEvent } from "@/components/source-status-event";
+import { requestRefreshSource } from "@/mobile/components/refresh-progress-event";
 import { readStoredStatuses } from "@/middlelayers/ui-state/source-status-store";
 import { LicenseCenter, type ProUsage } from "@/middlelayers/license";
 import { currencyWrapper, prettyNumberToLocaleString } from "@/utils/currency";
@@ -384,7 +385,9 @@ export function MobileSources(props: MobileSourcesProps) {
                     {failure && <small>{t("fidelity.settings.sources.stale")}</small>}</div>
                   {failure && <div className="fidelity-source-error-panel"><ExclamationTriangleIcon aria-hidden="true" />
                     <p>{t(failure.category === "auth" ? "fidelity.settings.sources.authError" : "fidelity.settings.sources.refreshError")}</p>
-                    <button type="button" onClick={() => window.dispatchEvent(new Event("portfolio:retry-source"))}>
+                    <button type="button" onClick={() => sourceStatus?.sourceId
+                      ? requestRefreshSource(sourceStatus.sourceId)
+                      : window.dispatchEvent(new Event("portfolio:retry-source"))}>
                       <UpdateIcon aria-hidden="true" />{t("fidelity.settings.sources.retry")}</button>
                   </div>}
                   <div className="fidelity-source-actions">

@@ -20,6 +20,7 @@ import { RefreshButtonLoadingContext } from "@/mobile/components/index";
 import { writeStoredStatuses } from "@/middlelayers/ui-state/source-status-store";
 import { invoke } from "@tauri-apps/api/core";
 import { requestRefreshSource } from "@/mobile/components/refresh-progress-event";
+import { sourceStatusesChangedEvent } from "@/components/source-status-event";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/utils/platform", async (original) => ({
   ...await original<typeof import("@/utils/platform")>(), isIOS: vi.fn(() => false),
@@ -102,6 +103,35 @@ beforeEach(() => {
   vi.mocked(processAlerts).mockResolvedValue([]);
   vi.mocked(deliverAlerts).mockResolvedValue();
   vi.mocked(refreshInsights).mockResolvedValue(true);
+});
+
+it("adopts source status updates from a refresh started by another instance", async () => {
+  render(<RefreshData loading={false} />);
+  act(() => window.dispatchEvent(new CustomEvent(sourceStatusesChangedEvent, { detail: [{
+    sourceId: "btc:0", label: "Cold vault", status: "stale", category: "network",
+  }] })));
+  expect(await screen.findByRole("button", { name: "Source status" })).toBeVisible();
+});
+
+it("queues a source retry selected from the completion toast", async () => {
+  vi.mocked(refreshAllData)
+    .mockResolvedValueOnce({
+      failedSources: [], requiresDataSourceAction: false, usedLastKnownData: false,
+      persisted: false,
+      sourceResults: [{ sourceId: "cex:0", label: "Binance", status: "failed", coins: [] }],
+      sourceStatuses: [{ sourceId: "cex:0", label: "Binance", status: "failed", category: "network" }],
+    } as never)
+    .mockResolvedValueOnce({
+      failedSources: [], requiresDataSourceAction: false, usedLastKnownData: false,
+      persisted: true,
+    } as never);
+  mockToast.mockImplementationOnce(({ action }) => action[0].props.onClick());
+  render(<RefreshData loading={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(refreshAllData).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(refreshAllData).mock.calls[1][1]).toEqual(expect.objectContaining({
+    retrySourceId: "cex:0",
+  }));
 });
 
 async function openRunningSourceStatus() {

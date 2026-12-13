@@ -228,6 +228,13 @@ beforeEach(() => {
 });
 
 describe("Overview semantic controls", () => {
+  it("shows an error and finishes loading when the total value query rejects", async () => {
+    vi.mocked(queryTotalValue).mockRejectedValueOnce(new Error("offline"));
+    renderWithProviders(<TotalValue currency={usdCurrency}
+      dateRange={{ start: new Date("2024-04-15"), end: new Date("2024-04-16") }}
+      quoteColor="green-up-red-down" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load total value.");
+  });
   it("fits 80 date labels to the overview plot width", async () => {
     const start = Date.parse("2026-08-01T12:00:00Z");
     vi.mocked(queryAssetChange).mockResolvedValue({

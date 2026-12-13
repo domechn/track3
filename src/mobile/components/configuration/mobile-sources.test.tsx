@@ -4,6 +4,9 @@ import { MobileSources } from "@/mobile/components/configuration/mobile-sources"
 import type { ExchangeRow } from "@/components/configuration/types";
 import { detectPublicIp } from "@/middlelayers/public-ip";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { refreshSourceEvent } from "@/mobile/components/refresh-progress-event";
+import * as database from "@/middlelayers/database";
+import md5 from "md5";
 
 vi.mock("@/middlelayers/public-ip", () => ({ detectPublicIp: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
@@ -32,6 +35,31 @@ const props = {
 };
 
 describe("mobile data sources", () => {
+  it("retries only the failed source selected in the source list", async () => {
+    const sourceIdentity = md5(`binance-${props.exchanges[0].apiKey}`);
+    const partial = [{
+      uuid: "latest", sources_total: 1, fill: "last_known", created_at: "2026-10-31T12:00:00Z",
+      missing: JSON.stringify([{ wallet: sourceIdentity, kind: "exchange", provider: "Binance", category: "network" }]),
+    }];
+    const select = vi.spyOn(database, "selectFromDatabaseWithSql")
+      .mockImplementation(async (query) => query.includes("snapshot_partial") ? partial as never : []);
+    localStorage.setItem("track3-refresh-source-statuses", JSON.stringify([{
+      sourceId: "cex:0", label: "Binance", walletId: sourceIdentity, kind: "exchange", provider: "Binance",
+      status: "failed", category: "network",
+    }]));
+    const sourceIds: string[] = [];
+    const onRetry = (event: Event) => sourceIds.push((event as CustomEvent<string>).detail);
+    window.addEventListener(refreshSourceEvent, onRetry);
+    try {
+      render(<MobileSources {...props} fidelityLayout selectedKind="exchange" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+      expect(sourceIds).toEqual(["cex:0"]);
+    } finally {
+      select.mockRestore();
+      window.removeEventListener(refreshSourceEvent, onRetry);
+      localStorage.removeItem("track3-refresh-source-statuses");
+    }
+  });
   it("explains IBKR token expiry and replacement in the phone editor", async () => {
     render(<MobileSources {...props} fidelityLayout selectedKind="broker" addRequest={1} />);
     expect(await screen.findByText(/choose the longest expiry/i)).toBeVisible();

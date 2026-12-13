@@ -100,7 +100,22 @@ beforeEach(() => {
   mocks.saveAutoBackupDirectory.mockResolvedValue(undefined);
 });
 
+function confirmKeyRotation() {
+  const dialog = screen.getByRole("alertdialog", { name: "Update Encryption Key" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Update Encryption Key" }));
+}
+
 describe("Data Management", () => {
+  it("handles a rejected backup directory load without an unhandled rejection", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.getAutoBackupDirectory.mockRejectedValueOnce(new Error("offline"));
+    try {
+      render(<DataManagement />);
+      await waitFor(() => expect(warning).toHaveBeenCalledWith("backup directory load failed"));
+    } finally {
+      warning.mockRestore();
+    }
+  });
   it("shows the shared default key warning and status in Settings Data", async () => {
     mocks.invoke.mockImplementation(async (command: string) => command === "encryption_key_status" ? false : undefined);
     render(<DataManagement />);
@@ -112,17 +127,18 @@ describe("Data Management", () => {
     mocks.invoke.mockImplementation(async (command: string) => command === "encryption_key_status" ? true : undefined);
     render(<DataManagement />);
     expect(await screen.findByText("Custom key")).toBeInTheDocument();
-    vi.mocked(window.confirm).mockReturnValueOnce(Promise.resolve(false) as unknown as boolean);
     fireEvent.click(screen.getByRole("button", { name: "Remove custom key" }));
-    await waitFor(() => expect(window.confirm).toHaveBeenCalledOnce());
+    expect(screen.getByRole("alertdialog", { name: "Remove custom key" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mocks.invoke).not.toHaveBeenCalledWith("reset_encryption_key");
     fireEvent.click(screen.getByRole("button", { name: "Remove custom key" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Remove custom key" }))
+      .getByRole("button", { name: "Remove custom key" }));
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("reset_encryption_key"));
     expect(await screen.findByText("Default key")).toBeInTheDocument();
   });
 
   it("does not rotate a key when the asynchronous storage warning is cancelled", async () => {
-    vi.mocked(window.confirm).mockReturnValueOnce(Promise.resolve(false) as unknown as boolean);
     render(<DataManagement />);
     fireEvent.change(screen.getByPlaceholderText("New encryption key (min 8 chars)"), {
       target: { value: "new-key-123" },
@@ -131,7 +147,8 @@ describe("Data Management", () => {
       target: { value: "new-key-123" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Update Encryption Key" }));
-    await waitFor(() => expect(window.confirm).toHaveBeenCalledOnce());
+    expect(screen.getByRole("alertdialog", { name: "Update Encryption Key" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mocks.invoke).not.toHaveBeenCalledWith("rotate_encryption_key", expect.anything());
   });
 
@@ -421,6 +438,7 @@ describe("Data Management", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Update Encryption Key" }),
     );
+    confirmKeyRotation();
 
     await waitFor(() => {
       expect(mocks.invoke.mock.calls.filter(([command]) => command === "rotate_encryption_key")).toHaveLength(1);
@@ -461,7 +479,7 @@ describe("Data Management", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Update Encryption Key" }),
     );
-    await waitFor(() => expect(window.confirm).toHaveBeenCalledOnce());
+    confirmKeyRotation();
 
     const lateWriter = vi.fn();
     const lateWrite = runWithEncryptionWriteGate(async () => {
@@ -503,6 +521,7 @@ describe("Data Management", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Update Encryption Key" }),
     );
+    confirmKeyRotation();
 
     await waitFor(() => {
       expect(mocks.toast).toHaveBeenCalledWith({
@@ -532,6 +551,7 @@ describe("Data Management", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Update Encryption Key" }),
     );
+    confirmKeyRotation();
 
     await waitFor(() => {
       expect(mocks.toast).toHaveBeenCalledWith({
@@ -560,11 +580,11 @@ describe("Data Management", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Update Encryption Key" }),
     );
+    confirmKeyRotation();
 
-    const savingButton = await screen.findByRole("button", {
-      name: "Saving...",
-    });
-    expect(savingButton).toBeDisabled();
+    const savingButton = within(screen.getByRole("alertdialog", { name: "Update Encryption Key" }))
+      .getByRole("button", { name: "Update Encryption Key" });
+    await waitFor(() => expect(savingButton).toBeDisabled());
     fireEvent.click(savingButton);
     expect(mocks.invoke.mock.calls.filter(([command]) => command === "rotate_encryption_key")).toHaveLength(1);
 
