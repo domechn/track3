@@ -31,3 +31,13 @@ it("renders stored insights for any asset and carries its question to the assist
     question: expect.stringContaining("NOVA moved"),
   });
 });
+
+it("dates insights drawn from an earlier complete snapshot", async () => {
+  vi.mocked(loadInsightCard).mockResolvedValue({
+    snapshotUuid: "snapshot-1", dismissedIds: [],
+    earlierCompleteSnapshotAt: "2024-02-01T12:00:00.000Z",
+    insights: [{ id: "custom-asset", severity: "info", messageKey: "insights.mover", data: { symbol: "NOVA" } }],
+  });
+  render(<InsightsCard overview fidelity />);
+  expect(await screen.findByText(/last complete snapshot.*Feb 1, 2024/)).toBeVisible();
+});

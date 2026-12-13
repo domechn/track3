@@ -73,8 +73,8 @@ export class WalletAnalyzer {
       });
     });
 
-    const handleWeb3Wallet = (addrs: Addresses, walletType: string) => {
-      (addrs.addresses ?? []).forEach((x) => {
+    const handleWeb3Wallet = (addrs: Addresses | undefined, walletType: string) => {
+      (addrs?.addresses ?? []).forEach((x) => {
         const alias = typeof x === "string"
           ? undefined
           : (x as { alias: string; address: string }).alias;
@@ -155,7 +155,7 @@ export class WalletAnalyzer {
     symbol?: string,
     assetType?: AssetType,
   ): Promise<WalletAssetsPercentageData> {
-    const assetModels = (await this.queryAssets(1))[0];
+    const assetModels = (await this.queryAssets(1))[0] ?? [];
     const assets = assetModels.filter(
       (a) =>
         (!symbol || a.symbol === symbol) &&
@@ -171,19 +171,22 @@ export class WalletAnalyzer {
     const wallets = Array.from(
       new Set(walletAssets.map((wa) => wa.wallet).filter((w): w is string => !!w)),
     );
-    const backgroundColors = generateRandomColors(wallets.length);
+    const backgroundColors = generateRandomColors(walletAssets.length);
     const walletAliases = await this.listWalletAliases(wallets);
 
     return walletAssets
-      .map((wa, idx) => ({
-        wallet: walletAliases[wa.wallet]?.wallet ?? wa.wallet,
-        walletType: walletAliases[wa.wallet]?.type,
-        walletAlias: walletAliases[wa.wallet]?.alias,
-        chartColor: `rgba(${backgroundColors[idx].R}, ${backgroundColors[idx].G}, ${backgroundColors[idx].B}, 1)`,
-        percentage: (wa.total / total) * 100,
-        value: wa.total,
-        amount: wa.amount,
-      }))
+      .map((wa, idx) => {
+        const color = backgroundColors[idx % backgroundColors.length];
+        return {
+          wallet: walletAliases[wa.wallet]?.wallet ?? wa.wallet,
+          walletType: walletAliases[wa.wallet]?.type,
+          walletAlias: walletAliases[wa.wallet]?.alias,
+          chartColor: `rgba(${color.R}, ${color.G}, ${color.B}, 1)`,
+          percentage: (wa.total / total) * 100,
+          value: wa.total,
+          amount: wa.amount,
+        };
+      })
       .sort((a, b) => b.percentage - a.percentage);
   }
 

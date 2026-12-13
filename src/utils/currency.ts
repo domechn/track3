@@ -22,9 +22,11 @@ export function prettyNumberKeepNDigitsAfterDecimalPoint(value: number, keepLen:
 		return "" + value
 	}
 	const fixed = value.toFixed(keepLen)
+	if (keepLen === 0) return fixed
 	const zeroSuffix = "0".repeat(keepLen)
 	if (fixed.endsWith("." + zeroSuffix)) {
-		return Math.floor(value)
+		const whole = fixed.slice(0, -keepLen - 1)
+		return Number(whole) === 0 ? "0" : whole
 	}
 
 	return fixed.replace(/0+$/, "")
@@ -51,7 +53,7 @@ export function prettyPriceNumberToLocaleString(value: number) {
 	}
 	// if there are over 3 0 between 0. and first non zero number, simplify 0.00000001 => 0.0(7)1
 	if (last0 >= 5) {
-		return str.substring(0, 3) + "(" + (last0 - 2) + ")" + str.substring(last0 + 1, last0 + 4)
+		return str.substring(0, 3) + "(" + (last0 - 2) + ")" + str.substring(last0, last0 + 4)
 	}
 
 	return str.substring(0, last0 + 4)
@@ -59,14 +61,15 @@ export function prettyPriceNumberToLocaleString(value: number) {
 
 // safe transfer number to string without scientific notation 
 function safeNumberToString(inputNumber: number) {
-	const inum = parseFloat('' + inputNumber)
-	let eformat = inum.toExponential()
-	const tmpArray = eformat.match(/\d(?:\.(\d*))?e([+-]\d+)/)
-	if (!tmpArray) {
-		return inputNumber + ''
-	}
-	let number = inputNumber.toFixed(Math.max(0, (tmpArray[1] || '').length - parseInt(tmpArray[2])))
-	return number
+	const text = String(inputNumber)
+	const scientific = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text)
+	if (!scientific) return text
+	const digits = scientific[2] + (scientific[3] ?? "")
+	const point = scientific[2].length + Number(scientific[4])
+	if (point <= 0) return `${scientific[1]}0.${"0".repeat(-point)}${digits}`
+	return point >= digits.length
+		? scientific[1] + digits + "0".repeat(point - digits.length)
+		: `${scientific[1]}${digits.slice(0, point)}.${digits.slice(point)}`
 }
 
 // 1 => 1

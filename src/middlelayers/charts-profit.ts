@@ -131,7 +131,11 @@ function profitFromData(data: ProfitData, dateRange: TDateRange): TotalProfit {
     return time >= start && time <= end;
   });
   const byUuid = new Map<string, TransactionModel[]>();
-  for (const txn of transactions) byUuid.set(txn.uuid, [...(byUuid.get(txn.uuid) ?? []), txn]);
+  for (const txn of transactions) {
+    const group = byUuid.get(txn.uuid) ?? [];
+    group.push(txn);
+    byUuid.set(txn.uuid, group);
+  }
   const snapshots = data.groups.map((group) => ({
     createdAt: group.createdAt,
     assets: group.assets,

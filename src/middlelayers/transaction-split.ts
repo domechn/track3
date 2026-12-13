@@ -78,7 +78,9 @@ export function suggestTransferSplit(transactions: readonly Transaction[]): Tran
   const groups = new Map<string, Transaction[]>()
   for (const row of transactions) {
     const key = `${row.uuid}\n${row.assetType}\n${row.symbol}`
-    groups.set(key, [...(groups.get(key) ?? []), row])
+    const group = groups.get(key) ?? []
+    group.push(row)
+    groups.set(key, group)
   }
   const suggestions: TransferSplitSuggestion[] = []
   for (const rows of groups.values()) {

@@ -10,6 +10,7 @@ vi.mock("./configuration", () => ({
     proactiveInsightsSummary: true,
   })),
   getStableCoins: vi.fn(async () => []),
+  getBlacklistCoins: vi.fn(async () => []),
   loadInsightCardData: vi.fn(),
   saveInsightCardData: vi.fn(),
 }));

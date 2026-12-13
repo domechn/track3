@@ -131,6 +131,8 @@ export class ERC20NormalAnalyzer implements Analyzer {
       },
       1,
       0,
+      600,
+      "erc20-free",
     );
     return coins[0];
   }
@@ -214,6 +216,8 @@ export class ERC20ProAnalyzer extends ERC20NormalAnalyzer {
         ),
       1,
       1000,
+      600,
+      "erc20-pro",
     );
 
     return resp[0].data.flatMap((d) =>

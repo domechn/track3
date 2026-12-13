@@ -55,6 +55,12 @@ describe("QuickLookDialog", () => {
     expect(screen.getByText("10.00")).toBeInTheDocument();
   });
 
+  it("shows the leading significant digit of a small asset amount", () => {
+    render(<QuickLookDialog open onOpenChange={vi.fn()} title="Wallet" loading={false}
+      data={[{ symbol: "NOVA", amount: 0.00001234 }]} />);
+    expect(screen.getByText("0.0(4)1234")).toBeInTheDocument();
+  });
+
   it("renders the title", () => {
     render(
       <QuickLookDialog

@@ -1,7 +1,7 @@
 import { callLlm } from "./ai/orchestrator/llm";
 import type { LlmCallParams, LlmCallResult } from "./ai/orchestrator/types";
 import { ALERT_SOURCE_STATUS_STORAGE_KEY, listAlertHistory, listAlertRules } from "./alerts";
-import { getStableCoins, loadAIConfig, loadInsightCardData, saveInsightCardData } from "./configuration";
+import { getBlacklistCoins, getStableCoins, loadAIConfig, loadInsightCardData, saveInsightCardData } from "./configuration";
 import { getDatabase } from "./database";
 import { computeInsights, signature, type Insight, type InsightSnapshot } from "./insights";
 import { getRebalanceProfile } from "./rebalance";
@@ -18,6 +18,7 @@ const dayMs = 86400000;
 type Locale = "en" | "zh";
 export type InsightCard = {
   snapshotUuid: string;
+  earlierCompleteSnapshotAt?: string;
   insights: Insight[];
   dismissedIds: string[];
   repeatedIds?: string[];
@@ -112,7 +113,10 @@ export async function loadInsightCard(): Promise<InsightCard | undefined> {
       !Array.isArray(card.dismissedIds) || !card.dismissedIds.every((id) => typeof id === "string") ||
       (card.repeatedIds !== undefined && (!Array.isArray(card.repeatedIds) ||
         !card.repeatedIds.every((id) => typeof id === "string"))) ||
-      (card.summary !== undefined && typeof card.summary !== "string")) return undefined;
+      (card.summary !== undefined && typeof card.summary !== "string") ||
+      (card.earlierCompleteSnapshotAt !== undefined &&
+        (typeof card.earlierCompleteSnapshotAt !== "string" ||
+          !Number.isFinite(Date.parse(card.earlierCompleteSnapshotAt))))) return undefined;
     return card;
   } catch {
     return undefined;
@@ -131,17 +135,25 @@ function saveInsightCard(card: InsightCard, signal?: AbortSignal): Promise<void>
 
 export async function loadInsightSnapshots(): Promise<InsightSnapshot[]> {
   const db = await getDatabase();
-  const latest = await db.select<Array<{ uuid: string; at: string; partialSnapshot: number }>>(
+  let latest = await db.select<Array<{ uuid: string; at: string; partialSnapshot: number }>>(
     "SELECT uuid, createdAt AS at, EXISTS (SELECT 1 FROM snapshot_partial WHERE uuid = assets_v2.uuid) AS partialSnapshot FROM assets_v2 ORDER BY createdAt DESC, id DESC LIMIT 1",
   );
   if (!latest[0]) return [];
+  const newerPartialSnapshot = !!latest[0].partialSnapshot;
+  if (latest[0].partialSnapshot) {
+    const complete = await db.select<Array<{ uuid: string; at: string; partialSnapshot: number }>>(
+      "SELECT uuid, createdAt AS at, 0 AS partialSnapshot FROM assets_v2 WHERE uuid NOT IN (SELECT uuid FROM snapshot_partial) ORDER BY createdAt DESC, id DESC LIMIT 1",
+    );
+    if (!complete[0]) return [];
+    latest = complete;
+  }
   const preceding = await db.select<Array<{ uuid: string; at: string }>>(
-    "SELECT uuid, createdAt AS at FROM assets_v2 WHERE createdAt < ? ORDER BY createdAt DESC, id DESC LIMIT 1",
+    "SELECT uuid, createdAt AS at FROM assets_v2 WHERE createdAt < ? AND uuid NOT IN (SELECT uuid FROM snapshot_partial) ORDER BY createdAt DESC, id DESC LIMIT 1",
     [latest[0].at],
   );
   const from = new Date(Date.parse(latest[0].at) - 33 * dayMs).toISOString();
   const daily = await db.select<Array<{ uuid: string; at: string }>>(
-    "WITH snapshots AS (SELECT uuid, MAX(createdAt) AS at FROM assets_v2 WHERE createdAt >= ? GROUP BY uuid), " +
+    "WITH snapshots AS (SELECT uuid, MAX(createdAt) AS at FROM assets_v2 WHERE createdAt >= ? AND uuid NOT IN (SELECT uuid FROM snapshot_partial) GROUP BY uuid), " +
     "ranked AS (SELECT uuid, at, ROW_NUMBER() OVER (PARTITION BY date(at, 'localtime') ORDER BY at DESC) AS rank FROM snapshots) " +
     "SELECT uuid, at FROM ranked WHERE rank = 1 " +
     "UNION SELECT uuid, at FROM snapshots WHERE uuid IN (SELECT uuid FROM snapshots ORDER BY ABS(julianday(at) - julianday(?)) LIMIT 1) " +
@@ -156,9 +168,12 @@ export async function loadInsightSnapshots(): Promise<InsightSnapshot[]> {
     `SELECT uuid, asset_type AS assetType, symbol, value, amount, price FROM assets_v2 WHERE uuid IN (${ids.map(() => "?").join(",")})`,
     ids.map((row) => row.uuid),
   );
+  const excluded = new Set((await getBlacklistCoins()).map((symbol) => symbol.trim().toUpperCase()));
   return ids.map(({ uuid, at }) => ({
     uuid, at, partialSnapshot: uuid === latest[0].uuid && !!latest[0].partialSnapshot,
-    assets: rows.filter((row) => row.uuid === uuid).map(({ uuid: _uuid, ...asset }) => asset),
+    newerPartialSnapshot: uuid === latest[0].uuid && newerPartialSnapshot,
+    assets: rows.filter((row) => row.uuid === uuid && !excluded.has(row.symbol.trim().toUpperCase()))
+      .map(({ uuid: _uuid, ...asset }) => asset),
   }));
 }
 
@@ -209,6 +224,7 @@ export async function refreshInsights(sourceStatuses?: PortfolioSourceStatus[], 
   const keepSummary = !regenerate && newInsights.length === 0 && previous?.snapshotUuid === snapshots[0].uuid &&
     JSON.stringify(insights) === JSON.stringify(previous?.insights);
   const card: InsightCard = { snapshotUuid: snapshots[0].uuid, insights, dismissedIds, repeatedIds,
+    ...(snapshots[0].newerPartialSnapshot ? { earlierCompleteSnapshotAt: snapshots[0].at } : {}),
     ...(keepSummary && previous ? { summary: previous.summary, summaryLocale: previous.summaryLocale,
       summarySnapshotUuid: previous.summarySnapshotUuid } : {}) };
   activeRefreshSnapshotQueued = true;

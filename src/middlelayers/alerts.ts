@@ -6,6 +6,7 @@ import type { AssetType } from "./datafetch/types";
 import type { PortfolioSourceResult, PortfolioSourceStatus } from "./portfolio-baseline";
 import { normalizeSourceStatuses } from "./source-status";
 import { calculateRebalance, getRebalanceProfile, type RebalanceProfile } from "./rebalance";
+import { readRebalanceOptions } from "./ui-state/page-prefs";
 
 export type AlertKind = "total_value_target" | "asset_value_target" | "asset_price_target" | "asset_price_move" | "allocation_deviation" | "period_pnl" | "portfolio_value_change";
 export type AlertWindow = "24h" | "7d" | "30d";
@@ -295,7 +296,8 @@ export async function loadAlertEvaluationData(
   const excluded = new Set(blacklist.map((symbol) => symbol.toUpperCase()));
   const latestRows = rawLatestRows.filter((asset) => !excluded.has(asset.symbol.toUpperCase()));
   const snapshots: AlertSnapshot[] = rawLatestRows.length
-    ? [{ at: rawLatestRows[0].at, assets: latestRows, stablecoinSymbols: stablecoinSymbols.length ? stablecoinSymbols : undefined }]
+    ? [{ at: rawLatestRows[0].at, assets: latestRows,
+      stablecoinSymbols: readRebalanceOptions().stablecoinsAsCash === false ? [] : stablecoinSymbols.length ? stablecoinSymbols : undefined }]
     : [];
   const statuses = sourceStatuses ?? readStoredSourceStatuses();
   if (snapshots[0]) {
@@ -377,6 +379,7 @@ export async function processAlerts(
   const triggered = evaluate(rules, snapshots, prices, targets, now);
   await executeWriteWork(async (db) => {
     for (const rule of rules) {
+      if (!rule.enabled) continue;
       const measurement = measureRule(rule, snapshots, prices, targets);
       if (measurement.status !== "ready") continue;
       if (measurement.rearmed) {

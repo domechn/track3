@@ -19,6 +19,20 @@ const half: RebalanceTarget[] = [
 ];
 
 describe("rebalance calculator", () => {
+  it("keeps a valid quote when another wallet reports zero for the same asset", () => {
+    const result = calculateRebalance([
+      { symbol: "BTC", assetType: "crypto", amount: 1, value: 100, price: 100 },
+      { symbol: "BTC", assetType: "crypto", amount: 0, value: 0, price: 0 },
+    ], [{ kind: "asset", assetType: "crypto", symbol: "BTC", percent: 100 }]);
+    expect(result.rows[0].price).toBe(100);
+    expect(result.warnings).not.toContainEqual({ kind: "missing-price-target" });
+  });
+  it("honors stablecoinsAsCash false when no explicit stablecoin list is passed", () => {
+    const result = calculateRebalance([
+      { symbol: "USDC", assetType: "crypto", amount: 100, value: 100, price: 1 },
+    ], [{ kind: "cash", percent: 100 }], { stablecoinsAsCash: false });
+    expect(result.rows.find((row) => row.symbol === "USDC")?.targetPercent).toBe(0);
+  });
   it("pauses trades when the latest snapshot is partial", () => {
     const result = calculateRebalance(holdings, half, { partialSnapshot: true });
     expect(result.rows).toEqual([]);

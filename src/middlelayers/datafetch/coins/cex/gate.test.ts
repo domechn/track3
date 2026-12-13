@@ -21,6 +21,39 @@ afterEach(() => {
 });
 
 describe("GateExchange", () => {
+  it("counts frozen portfolio assets net of borrowing and interest", async () => {
+    vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) => {
+      if (url.includes("/portfolio/accounts")) return { balances: {
+        BTC: { available: "2", freeze: "3", borrowed: "1", interest: "0.5" },
+      } } as never;
+      if (url.includes("/earn/fixed-term")) return { code: 0, data: { list: [], total: 0 } } as never;
+      if (url.includes("/earn/dual/balance")) return { user_asset_usdt: "0" } as never;
+      if (url.includes("/wallet/total_balance")) return { details: {} } as never;
+      return [] as never;
+    });
+    await expect(new GateExchange("key", "secret").fetchTotalBalance()).resolves.toEqual({ BTC: 3.5 });
+  });
+
+  it("stops fixed-term pagination at 100 pages and marks the source partial", async () => {
+    vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) => {
+      if (url.includes("/earn/fixed-term")) {
+        const page = Number(new URL(url).searchParams.get("page"));
+        if (page > 100) throw new Error("unbounded pagination");
+        return { code: 0, data: {
+          list: Array.from({ length: 100 }, () => ({ asset: "BTC", principal: "1" })),
+          total: 20000,
+        } } as never;
+      }
+      if (url.includes("/earn/dual/balance")) return { user_asset_usdt: "0" } as never;
+      if (url.includes("/wallet/total_balance")) return { details: {} } as never;
+      if (url.includes("/portfolio/accounts")) return { balances: {} } as never;
+      return [] as never;
+    });
+    const exchange = new GateExchange("key", "secret");
+    await exchange.fetchTotalBalance();
+    expect(vi.mocked(sendHttpRequest).mock.calls.filter(([, url]) => url.includes("/earn/fixed-term"))).toHaveLength(100);
+    expect(takeOptionalSourceFailures(exchange)?.endpoints).toContain("Fixed-term Earn");
+  });
   it("values dual investment principal and delivery estimates without adding cumulative interest or margin twice", async () => {
     vi.mocked(sendHttpRequest).mockImplementation(async (_method, url) => {
       if (url.includes("/spot/accounts")) return [{ currency: "BTC", available: "1", locked: "0" }] as never;

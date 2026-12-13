@@ -188,7 +188,8 @@ export function calculateRebalance(
     return { rows: [], currentTotal, projectedTotal: currentTotal + injectedCash,
       warnings: [{ kind: "partial-snapshot" }] };
   }
-  const stablecoins = new Set((options.stablecoinSymbols ?? DEFAULT_STABLECOINS).map((symbol) => symbol.toUpperCase()));
+  const stablecoins = new Set((options.stablecoinsAsCash === false ? [] : options.stablecoinSymbols ?? DEFAULT_STABLECOINS)
+    .map((symbol) => symbol.toUpperCase()));
   const cashTarget = targets.find((target) => target.kind === "cash");
   const entries = new Map<string, RebalanceHolding>();
   for (const holding of holdings) {
@@ -197,7 +198,7 @@ export function calculateRebalance(
     if (previous) {
       previous.amount += holding.amount;
       previous.value += holding.value;
-      if (holding.price <= 0) previous.price = 0;
+      if (previous.price <= 0 && holding.price > 0 && Number.isFinite(holding.price)) previous.price = holding.price;
     } else {
       entries.set(key, { ...holding, symbol: holding.symbol.toUpperCase() });
     }

@@ -158,7 +158,7 @@ export class BybitExchange implements Exchanger {
 
     resp.result.list.forEach((account) => {
       account.coin.forEach((coin) => {
-        addToBalanceMap(balances, coin.coin, parseFloat(coin.equity ?? coin.walletBalance) || 0);
+        addToBalanceMap(balances, coin.coin, parseFloat(coin.equity?.trim() ? coin.equity : coin.walletBalance) || 0);
       });
     });
 
