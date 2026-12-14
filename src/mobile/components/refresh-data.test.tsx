@@ -892,6 +892,20 @@ describe("RefreshData — currency rates refresh ordering", () => {
     expect(dialog).not.toHaveTextContent("refresh.detail.");
   });
 
+  it("shows localized IBKR access denied guidance without an HTML page", async () => {
+    localStorage.setItem(localeLocalStorageKey, "zh");
+    writeStoredStatuses([
+      { sourceId: "stock:0", label: "IBKR", kind: "broker", provider: "IBKR",
+        status: "stale", category: "network", detail: "IBKR access denied" },
+    ]);
+    render(<I18nProvider><RefreshData loading={false} /></I18nProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "数据源状态" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("IBKR 拒绝了请求（403 Access Denied）。您的 IP 地址或网络可能受到封锁或请求频率限制。请尝试切换网络，或稍后重试。");
+    expect(dialog).not.toHaveTextContent("<html>");
+    expect(dialog).not.toHaveTextContent("refresh.detail.");
+  });
+
   it("shows localized IBKR cash and position warnings", async () => {
     localStorage.setItem(localeLocalStorageKey, "zh");
     writeStoredStatuses([

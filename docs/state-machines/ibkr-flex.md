@@ -23,12 +23,14 @@ stateDiagram-v2
   send --> report: report in the answer
   send --> accepted: reference code
   send --> rate_limit_wait: 1018, wait fits the budget
+  send --> failed: 403 or Access Denied HTML, no retry
   send --> failed: 1018, wait does not fit, or other error
   accepted --> poll: after 5 s
   poll --> report: report in the answer
   poll --> pending_wait: 1019
   pending_wait --> poll: after the backoff
   poll --> rate_limit_wait: 1018, wait fits the budget
+  poll --> failed: 403 or Access Denied HTML, no retry
   poll --> failed: 1018, wait does not fit, or other error
   poll --> failed: 6 polls without a report (not ready)
   rate_limit_wait --> send: after 60 s (request was SendRequest)
@@ -48,6 +50,7 @@ stateDiagram-v2
 | 1018 and the 60 s wait fits the budget | `send`, `poll` | `rate-limit-wait`, then the same request once more |
 | 1018 and the wait does not fit (elapsed + 60 s + request timeout is over the budget) | `send`, `poll` | `failed`, "IBKR rate limited" |
 | 1018 again on the repeated request | `send`, `poll` | `failed`, "IBKR rate limited" |
+| HTTP 403 or an Access Denied HTML body | `send`, `poll` | `failed`, "IBKR access denied", no retry |
 | any other error code | `send`, `poll` | `failed` with the typed reason |
 
 All requests for one token share a limiter: at most one request per second and ten per minute.

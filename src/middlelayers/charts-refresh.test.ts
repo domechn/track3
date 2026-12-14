@@ -3597,6 +3597,42 @@ describe("partial source snapshots", () => {
       .toBe("2026-07-13T01:02:03.000Z");
   });
 
+  it("keeps the previous IBKR balance when access is denied during refresh", async () => {
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
+      id: 1, uuid: "previous", createdAt: "2026-07-13T01:02:03.000Z", assetType: "stock",
+      wallet: md5("ibkr:one"), symbol: "AAPL", amount: 3, value: 600, price: 200,
+    }]] as never);
+    const freshCoin = { symbol: "BTC", assetType: "crypto" as const, amount: 2,
+      wallet: "wallet-b", price: { base: "usd" as const, value: 100 } };
+    vi.mocked(fetchPortfolios).mockResolvedValue({
+      coins: [freshCoin],
+      sourceResults: [
+        { sourceId: "stock:0", label: "IBKR", kind: "broker", provider: "IBKR",
+          walletIdentities: ["ibkr:one"], status: "stale", coins: [],
+          category: "network", detail: "IBKR access denied" },
+        { sourceId: "btc:0", label: "BTC wallet", walletIdentities: ["wallet-b"],
+          status: "ok", coins: [freshCoin] },
+      ],
+      failedSources: [{ sourceId: "stock:0", analyzerName: "IBKR",
+        walletIdentities: ["ibkr:one"], error: "network", category: "network" }],
+    } as never);
+
+    const result = await refreshAllData(vi.fn(), {}, operation);
+    const payload = vi.mocked(invoke).mock.calls[0][1] as {
+      assets: Array<{ symbol: string; wallet: string; amount: number }>;
+      txns: Array<{ symbol: string; wallet: string; txnType: string }>;
+    };
+    expect(result.sourceStatuses).toContainEqual(expect.objectContaining({
+      sourceId: "stock:0", status: "stale", category: "network", detail: "IBKR access denied",
+    }));
+    expect(payload.assets).toContainEqual(expect.objectContaining({
+      symbol: "AAPL", wallet: md5("ibkr:one"), amount: 3,
+    }));
+    expect(payload.txns).not.toContainEqual(expect.objectContaining({
+      symbol: "AAPL", wallet: md5("ibkr:one"), txnType: "sell",
+    }));
+  });
+
   it("keeps the last snapshot when all sources fail", async () => {
     vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[{
       id: 1, uuid: "previous", createdAt: "2026-07-13T01:02:03.000Z", assetType: "crypto", wallet: md5("wallet-a"), symbol: "BTC", amount: 3, value: 300, price: 100,

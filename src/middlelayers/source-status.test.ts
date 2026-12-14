@@ -96,3 +96,16 @@ it("preserves safe IBKR warning counts and token guidance through status storage
     { detail: "IBKR token expired" },
   ]);
 });
+
+it("keeps only the safe IBKR access denied reason from source status input", () => {
+  expect(normalizeSourceStatuses([
+    { sourceId: "stock:0", label: "IBKR", status: "stale", category: "network",
+      detail: "IBKR access denied" },
+    { sourceId: "stock:1", label: "IBKR", status: "stale", category: "network",
+      detail: "<title>Access Denied</title> t=secret" },
+  ])).toEqual([
+    { sourceId: "stock:0", label: "IBKR", status: "stale", category: "network",
+      detail: "IBKR access denied" },
+    { sourceId: "stock:1", label: "IBKR", status: "stale", category: "network" },
+  ]);
+});

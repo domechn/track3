@@ -880,6 +880,19 @@ describe("RefreshData — currency rates refresh ordering", () => {
     expect(dialog).not.toHaveTextContent("refresh.detail.");
   });
 
+  it("shows the short IBKR access denied guidance without an HTML page", async () => {
+    writeStoredStatuses([
+      { sourceId: "stock:0", label: "IBKR", kind: "broker", provider: "IBKR",
+        status: "stale", category: "network", detail: "IBKR access denied" },
+    ]);
+    render(<RefreshData loading={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Source status" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("IBKR refused the request (403 Access Denied). Your IP or network may be blocked or rate limited. Try another network or wait a while.");
+    expect(dialog).not.toHaveTextContent("<html>");
+    expect(dialog).not.toHaveTextContent("refresh.detail.");
+  });
+
   it("shows IBKR missing cash and excluded categories in a partial source", async () => {
     writeStoredStatuses([
       { sourceId: "stock:0", label: "IBKR 1", kind: "broker", provider: "IBKR",

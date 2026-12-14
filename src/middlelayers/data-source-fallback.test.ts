@@ -212,6 +212,17 @@ describe("portfolio data source fallback", () => {
       status: "stale", category: "auth", detail: "IBKR token expired",
     });
   });
+
+  it("keeps previously fetched IBKR balances after an access denied failure", async () => {
+    mockAnalyzers.scenario.stockError = new SourceStatusError("network", "IBKR access denied");
+    const result = await fetchAndMerge(config, lastAssets, mockProgress, userInfo);
+    expect(result.sourceResults?.find((source) => source.sourceId === "stock:0")).toMatchObject({
+      status: "stale", category: "network", detail: "IBKR access denied",
+    });
+    expect(result.coins).toContainEqual({
+      symbol: "AAPL", assetType: "stock", amount: 3, wallet: "md5:ibkr:query-1",
+    });
+  });
   it("reports failed data sources before applying last-known data", async () => {
     const result = await fetchPortfolios(
       config,
