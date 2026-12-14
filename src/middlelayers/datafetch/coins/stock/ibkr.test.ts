@@ -10,8 +10,10 @@ import { takeOptionalSourceFailures } from "../../utils/source-failure";
 import { fetchStockPrices } from "../../utils/price";
 import { getVersion } from "../../../../utils/app";
 import { classifySourceError, serviceSourceDetail } from "../../utils/source-failure";
+import { HttpRequestError } from "../../utils/http";
 
-vi.mock("../../utils/http", () => ({
+vi.mock("../../utils/http", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../utils/http")>(),
   sendHttpTextRequest: vi.fn(),
 }));
 
@@ -388,6 +390,69 @@ describe("IBKR Flex parser", () => {
     } catch (error) {
       expect(classifySourceError(error)).toBe(category);
       expect(serviceSourceDetail(error)).toBe(detail);
+    }
+  });
+
+  it.each([
+    ["HTML", "<!doctype html><html><head><title>Access Denied</title></head></html>"],
+    ["empty body", ""],
+  ])("classifies an HTTP 403 with %s without retrying or exposing its response", async (_case, body) => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+    const failureLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const token = `blocked-${_case.replace(" ", "-")}-token`;
+    try {
+      vi.mocked(sendHttpTextRequest).mockRejectedValueOnce(new HttpRequestError(
+        `Request failed (GET https://ndcdyn.interactivebrokers.com/SendRequest?t=${token}) with status 403, detail: ${body}`,
+        403, undefined, { endpoint: "https://ndcdyn.interactivebrokers.com/SendRequest", serverMessage: body },
+      ));
+      const result = expect(new IbkrBroker(token, "q").fetchPositions()).rejects.toMatchObject({
+        category: "network", detail: "IBKR access denied", message: "Network or timeout",
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await result;
+      expect(sendHttpTextRequest).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      const output = JSON.stringify([log.mock.calls, debug.mock.calls, failureLog.mock.calls]);
+      expect(output).not.toContain("<title>Access Denied");
+      expect(output).not.toContain(token);
+    } finally {
+      log.mockRestore();
+      debug.mockRestore();
+      failureLog.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("classifies a 200 Access Denied HTML page without polling", async () => {
+    vi.mocked(sendHttpTextRequest).mockResolvedValueOnce(
+      "<!doctype html><html><head><title>Access Denied</title></head></html>",
+    );
+    await expect(new IbkrBroker("html-success-token", "q").fetchPositions()).rejects.toMatchObject({
+      category: "network", detail: "IBKR access denied",
+    });
+    expect(sendHttpTextRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops after one denied GetStatement request", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(sendHttpTextRequest)
+        .mockResolvedValueOnce("<FlexStatementResponse><Status>Success</Status><ReferenceCode>ref</ReferenceCode></FlexStatementResponse>")
+        .mockRejectedValueOnce(new HttpRequestError("Access Denied", 403));
+      const request = new IbkrBroker("blocked-poll-token", "q", undefined, {
+        initialStatementDelayMs: 0,
+      }).fetchPositions();
+      const result = expect(request).rejects.toMatchObject({
+        category: "network", detail: "IBKR access denied",
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      await result;
+      expect(sendHttpTextRequest).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

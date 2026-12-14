@@ -3491,6 +3491,7 @@
   "update.fidelity.checking": "正在检查更新…",
   "refresh.detail.ibkrTokenExpired": "需要处理：令牌已过期。请在 Client Portal > Performance & Reports > Flex Queries 生成新令牌，并选择最长有效期。",
   "refresh.detail.ibkrIpRestricted": "IBKR IP 地址受限：请在 Flex Web Service 设置中清除 Valid For IP Address，或使用允许的 IP 地址。",
+  "refresh.detail.ibkrAccessDenied": "IBKR 拒绝了请求（403 Access Denied）。您的 IP 地址或网络可能受到封锁或请求频率限制。请尝试切换网络，或稍后重试。",
   "refresh.detail.ibkrInvalidToken": "IBKR 令牌无效。请从 Client Portal 复制当前 Flex Web Service 令牌并重新保存。",
   "refresh.detail.ibkrInvalidQuery": "IBKR Flex Query ID 无效。请在 Client Portal 核对 Activity Flex Query ID。",
   "refresh.detail.ibkrNoPermission": "IBKR 账户无法使用此 Flex 查询。请核对账户，并在 Client Portal 启用 Flex Web Service。",

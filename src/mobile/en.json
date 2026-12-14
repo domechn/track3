@@ -3396,6 +3396,7 @@
   "externalLinks.openFailed": "Could not open the link",
   "refresh.detail.ibkrTokenExpired": "Needs attention: token expired. Generate a new token in Client Portal > Performance & Reports > Flex Queries and choose the longest expiry.",
   "refresh.detail.ibkrIpRestricted": "IBKR IP restriction: clear Valid For IP Address in Flex Web Service settings, or use the allowed IP.",
+  "refresh.detail.ibkrAccessDenied": "IBKR refused the request (403 Access Denied). Your IP or network may be blocked or rate limited. Try another network or wait a while.",
   "refresh.detail.ibkrInvalidToken": "IBKR token is invalid. Copy the current Flex Web Service token from Client Portal and save it again.",
   "refresh.detail.ibkrInvalidQuery": "IBKR Flex Query ID is invalid. Check the Activity Flex Query ID in Client Portal.",
   "refresh.detail.ibkrNoPermission": "IBKR account cannot use this Flex query. Check the account and enable Flex Web Service in Client Portal.",

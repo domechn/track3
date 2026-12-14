@@ -1,5 +1,5 @@
 import { listAllCurrencyRates } from "../../../configuration";
-import { sendHttpTextRequest } from "../../utils/http";
+import { HttpRequestError, sendHttpTextRequest } from "../../utils/http";
 import { StockBroker, applyMarketSuffix } from "./stock-broker";
 import { redactSecrets } from "../../../security/redact";
 import type { WalletCoin } from "../../types";
@@ -379,9 +379,21 @@ export class IbkrBroker implements StockBroker {
   private async requestFlex(url: string, timeout: number): Promise<string> {
     for (let attempt = 0; attempt < 2; attempt++) {
       await limitFlexRequest(this.token);
-      const xml = await sendHttpTextRequest("GET", url, timeout, {
-        "User-Agent": `Track3/${await getVersion()}`,
-      });
+      const userAgent = `Track3/${await getVersion()}`;
+      let xml: string;
+      try {
+        xml = await sendHttpTextRequest("GET", url, timeout, {
+          "User-Agent": userAgent,
+        });
+      } catch (error) {
+        if (error instanceof HttpRequestError && error.status === 403) {
+          throw new SourceStatusError("network", "IBKR access denied");
+        }
+        throw error;
+      }
+      if (/<title>\s*Access Denied\s*<\/title>/i.test(xml)) {
+        throw new SourceStatusError("network", "IBKR access denied");
+      }
       if (getFlexResponseError(xml)?.errorCode !== "1018") return xml;
       console.warn("IBKR Flex error code", redactSecrets("1018", [this.token]));
       if (attempt === 0) {

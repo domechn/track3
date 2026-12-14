@@ -16,6 +16,7 @@ it("has IBKR status and guidance copy in both locales on desktop and mobile", ()
   for (const catalog of [desktopEn, desktopZh, mobileEn, mobileZh]) {
     for (const key of [
       "refresh.detail.ibkrTokenExpired", "refresh.detail.ibkrIpRestricted",
+      "refresh.detail.ibkrAccessDenied",
       "refresh.detail.ibkrInvalidToken", "refresh.detail.ibkrInvalidQuery",
       "refresh.detail.ibkrNoPermission", "refresh.detail.ibkrRateLimited",
       "refresh.detail.ibkrNotReady", "refresh.endpoint.ibkrCash",

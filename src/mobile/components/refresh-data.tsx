@@ -383,6 +383,7 @@ const App = ({
     "Upstream provider error": "refresh.detail.upstreamProvider",
     "IBKR token expired": "refresh.detail.ibkrTokenExpired",
     "IBKR IP restricted": "refresh.detail.ibkrIpRestricted",
+    "IBKR access denied": "refresh.detail.ibkrAccessDenied",
     "IBKR invalid token": "refresh.detail.ibkrInvalidToken",
     "IBKR invalid query": "refresh.detail.ibkrInvalidQuery",
     "IBKR no permission": "refresh.detail.ibkrNoPermission",
