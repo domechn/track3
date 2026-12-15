@@ -1779,13 +1779,13 @@ button.analyze-source-list-name { height: 44px; line-height: 44px; }
     justify-content: center;
   }
 }
-.t3-settings-source-tabs button { position: relative; min-height: 42px; flex: none; padding: 0 12px; color: hsl(var(--muted-foreground)); font-size: 13px; }
+.t3-settings-source-tabs button[aria-pressed] { position: relative; min-height: 42px; flex: none; padding: 0 12px; color: hsl(var(--muted-foreground)); font-size: 13px; }
 @media (pointer: coarse) {
-  .t3-settings-source-tabs button { min-height: 44px; }
+  .t3-settings-source-tabs button[aria-pressed] { min-height: 44px; }
 }
 .t3-settings-source-tabs button[aria-pressed="true"] { color: hsl(var(--foreground)); }
 .t3-settings-source-tabs button[aria-pressed="true"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: hsl(var(--primary)); content: ""; }
-.t3-hide-inactive-source-control { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 34px; margin-left: auto; color: hsl(var(--muted-foreground)); font-size: 11px; white-space: nowrap; cursor: pointer; }
+.t3-hide-inactive-source-control { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 34px; margin-left: auto; padding-right: 4px; color: hsl(var(--muted-foreground)); font-size: 11px; white-space: nowrap; cursor: pointer; }
 .t3-hide-inactive-source-control small { color: hsl(var(--foreground)); font-size: 11px; }
 @media (max-width: 1100px) {
   .t3-settings-source-tabs { flex-wrap: wrap; overflow: visible; }
@@ -2159,16 +2159,16 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
 @media (min-width: 1500px) {
   .t3-fidelity-source-page { display: block; color: hsl(var(--foreground)); font: 400 13px/18px "Public Sans Variable", "Public Sans", sans-serif; font-variant-numeric: tabular-nums; }
   .t3-fidelity-source-page button { cursor: pointer; }
-  .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-tabs button span,
+  .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-tabs button[aria-pressed] span,
   .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-head,
   .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-foot,
   .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-banner { display: none; }
-  .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-tabs button { gap: 0; }
+  .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-tabs button[aria-pressed] { gap: 0; }
   .t3-fidelity-source-add { position: absolute; right: 0; top: 40px; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-radius: 999px; background: hsl(var(--foreground)); color: hsl(var(--background)); font-weight: 500; }
   .t3-fidelity-source-add svg { width: 14px; height: 14px; }
   .t3-fidelity-source-tabs { display: flex; align-items: stretch; gap: 2px; height: 34px; margin-bottom: 16px; border-bottom: 1px solid hsl(var(--border)); }
-  .t3-fidelity-source-tabs button { position: relative; display: inline-flex; align-items: center; gap: 17px; padding: 0 24px 2px 14px; color: hsl(var(--muted-foreground)); font-size: 13px; white-space: nowrap; }
-  .t3-fidelity-source-tabs button span { color: hsl(var(--faint)); }
+  .t3-fidelity-source-tabs button[aria-pressed] { position: relative; display: inline-flex; align-items: center; gap: 17px; padding: 0 24px 2px 14px; color: hsl(var(--muted-foreground)); font-size: 13px; white-space: nowrap; }
+  .t3-fidelity-source-tabs button[aria-pressed] span { color: hsl(var(--faint)); }
   .t3-fidelity-source-tabs button[aria-pressed="true"] { color: hsl(var(--foreground)); }
   .t3-fidelity-source-tabs button[aria-pressed="true"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: hsl(var(--accent-data)); content: ""; }
   .t3-fidelity-source-tabs .t3-hide-inactive-source-control { align-self: center; }
