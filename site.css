@@ -479,6 +479,20 @@ header .btn.primary {
   margin-inline: 8px;
   color: hsl(var(--muted-foreground));
 }
+.hero-credit {
+  margin-top: var(--space-1);
+  font-size: 13px;
+  color: hsl(var(--faint));
+}
+.hero-credit a {
+  color: hsl(var(--muted-foreground));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hero-credit a:hover,
+.hero-credit a:focus-visible {
+  color: hsl(var(--foreground));
+}
 .nowrap {
   white-space: nowrap;
 }
@@ -1156,6 +1170,7 @@ main:has(.notice) > .page-section {
   footer .wrap span:first-child {
     width: 100%;
     margin: 0;
+    text-wrap: balance;
   }
   .page-intro,
   .page-section {

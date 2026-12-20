@@ -43,6 +43,19 @@ test("every footer links the source claim to the repository", () => {
   }
 });
 
+test("every footer credits AckaLabs and the home page has one quiet credit line", () => {
+  const credit = /Built by <a href="https:\/\/ackalabs\.xyz" rel="noopener">AckaLabs<\/a>/;
+  for (const file of pages) {
+    const footer = read(file).match(/<footer\b[\s\S]*?<\/footer>/i)?.[0];
+    assert.ok(footer, `${file}: footer`);
+    assert.match(footer, /© 2026 Track3 · <span class="nowrap">Built by <a href="https:\/\/ackalabs\.xyz" rel="noopener">AckaLabs<\/a><\/span> · <a href="https:\/\/github\.com\/domechn\/track3">Source available<\/a> · /, file);
+  }
+  const home = read("index.html");
+  const outsideFooter = home.replace(/<footer\b[\s\S]*?<\/footer>/i, "");
+  assert.equal([...outsideFooter.matchAll(new RegExp(credit.source, "g"))].length, 1);
+  assert.match(outsideFooter, /<p class="hero-credit">Built by <a href="https:\/\/ackalabs\.xyz" rel="noopener">AckaLabs<\/a><\/p>/);
+});
+
 test("pages make no third-party font or script requests", () => {
   for (const file of pages) {
     const html = read(file);
