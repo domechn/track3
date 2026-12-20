@@ -10,6 +10,7 @@ export const externalLinks = {
   pro: "https://track3.dev/#pro",
   privacy: "https://track3.dev/#privacy",
   github: "https://github.com/domechn/track3",
+  ackalabs: "https://ackalabs.xyz",
   issues: "https://github.com/domechn/track3/issues",
   releases: "https://github.com/domechn/track3/releases",
   changelog: "https://github.com/domechn/track3/releases",

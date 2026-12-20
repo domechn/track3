@@ -3217,6 +3217,7 @@
   "fidelity.b.about.docs": "Documentation",
   "fidelity.b.about.website": "Website",
   "fidelity.b.about.github": "GitHub",
+  "fidelity.settingsB.about.ackalabs": "Built by AckaLabs",
   "fidelity.b.about.licenses": "Open-source licenses",
   "fidelity.b.about.licensesHint": "Track3 is built on open-source projects.",
   "fidelity.b.about.viewLicenses": "View license",

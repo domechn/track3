@@ -610,4 +610,19 @@ describe("System Info subscription management", () => {
       window.location.hash = "";
     }
   });
+  it("opens AckaLabs from the iPhone About help card", async () => {
+    vi.mocked(isIOS).mockReturnValue(true);
+    window.location.hash = "#/settings/systemInfo?section=about";
+    try {
+      render(<SystemInfo onProStatusChange={vi.fn()} />);
+      const row = await screen.findByRole("button", { name: /Built by AckaLabs/ });
+      expect(row).toHaveClass("fidelity-b-about-row");
+      expect(row.closest(".fidelity-b-about-help")).not.toBeNull();
+      expect(row).toHaveTextContent("ackalabs.xyz");
+      fireEvent.click(row);
+      expect(mocks.openUrl).toHaveBeenCalledWith("https://ackalabs.xyz");
+    } finally {
+      window.location.hash = "";
+    }
+  });
 });

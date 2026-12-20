@@ -68,6 +68,20 @@ it("opens the published documentation from the About links", () => {
   expect(openUrl).toHaveBeenCalledWith("https://track3.dev/docs/");
 });
 
+it("keeps the three Help link rows and credits AckaLabs in the brand block", () => {
+  const { container } = render(<AboutDesign version="0.9.4" />);
+  const rows = Array.from(container.querySelectorAll(".t3-b-about-help .t3-b-about-link-row.link"));
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "Documentationtrack3.dev/docs/",
+    "Websitetrack3.dev",
+    "GitHubgithub.com/domechn/track3",
+  ]);
+  const credit = container.querySelector(".t3-b-about-app .t3-b-about-brand button");
+  expect(credit?.textContent).toBe("Built by AckaLabs");
+  fireEvent.click(screen.getByRole("button", { name: "Built by AckaLabs" }));
+  expect(openUrl).toHaveBeenCalledWith("https://ackalabs.xyz");
+});
+
 it("hands a stalled About download to the guarded updater flow", async () => {
   vi.mocked(check).mockClear();
   const log = vi.spyOn(console, "error").mockImplementation(() => {});

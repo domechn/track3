@@ -2789,6 +2789,10 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-b-about-brand > svg { flex: none; }
   .t3-b-about-brand b { display: block; font-size: 22px; font-weight: 600; line-height: 28px; }
   .t3-b-about-brand span { color: hsl(var(--muted-foreground)); }
+  .t3-b-about-credit { display: block; padding: 0; color: hsl(var(--muted-foreground)); font: inherit; font-size: 13px; line-height: 18px; text-align: left; text-underline-offset: 2px; }
+  .t3-b-about-credit:hover, .t3-b-about-credit:focus-visible { text-decoration: underline; }
+  .t3-b-about-credit:focus-visible { border-radius: 2px; outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  @media (pointer: coarse) { .t3-b-about-credit { min-height: 44px; } }
   .t3-b-about-app .t3-b-dl dt, .t3-b-about-app .t3-b-dl dd { min-height: 35px; }
   .t3-b-about-app .t3-b-dl dd.mono { overflow: hidden; font: 12px/18px ui-monospace,SFMono-Regular,Menlo,monospace; text-overflow: ellipsis; }
   .t3-b-about-check { display: flex; align-items: center; gap: 14px; margin-top: auto; padding-top: 16px; }
