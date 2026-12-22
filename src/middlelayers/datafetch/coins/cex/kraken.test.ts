@@ -128,6 +128,15 @@ describe("KrakenExchange", () => {
     await expect(exchange.fetchCoinsPrice()).resolves.toEqual({ DOGE: 0.2 });
   });
 
+  it("reports Kraken's NANO balance under Nano's ticker XNO", async () => {
+    vi.mocked(sendHttpRequest).mockResolvedValueOnce({ error: [], result: {
+      NANO: { balance: "5", hold_trade: "0" },
+    } });
+    const exchange = new KrakenExchange("key", "c2VjcmV0");
+    await expect(exchange.fetchTotalBalance()).resolves.toEqual({ XNO: 5 });
+    expect(takeOptionalSourceFailures(exchange)).toBeUndefined();
+  });
+
   it("keeps Kraken nonces monotonic across a long session and a restart", async () => {
     vi.mocked(sendHttpRequest).mockResolvedValue({ error: [], result: {} });
     (KrakenExchange as unknown as { nonceSeq: number }).nonceSeq = 9998;
