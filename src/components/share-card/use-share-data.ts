@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react"
+import { calculateTotalProfit, getAvailableDates, queryLatestAssetsPercentage, queryTotalValue } from "@/middlelayers/charts"
+import { summaryPresetRange } from "@/middlelayers/summary-range"
+import { getAssetIdentity } from "@/middlelayers/datafetch/utils/coins"
+import { hasHistoryFor, shareReturnFromProfit, type ShareHolding, type ShareInput, type ShareRange, type ShareReturnData } from "./model"
+
+type Base = Omit<ShareInput, "returns"> & { dates: Date[] }
+
+// Explicit field copy: wallet, source and any other row fields never reach the card model.
+export function toShareHoldings(rows: readonly { coin: string; assetType: ShareHolding["assetType"]; amount: number; value: number; percentage: number }[]): ShareHolding[] {
+  return rows.map((row) => ({
+    key: getAssetIdentity({ symbol: row.coin, assetType: row.assetType }),
+    symbol: row.coin,
+    assetType: row.assetType,
+    amount: row.amount,
+    value: row.value,
+    percentage: row.percentage,
+  }))
+}
+
+// Read-only: the latest snapshot's holdings (queryLatestAssetsPercentage), its total
+// (queryTotalValue) and, per range, the cost-basis profit the Profit page shows
+// (calculateTotalProfit over summaryPresetRange).
+export async function loadShareBase(): Promise<Base> {
+  const [rows, total, dates] = await Promise.all([queryLatestAssetsPercentage(), queryTotalValue(), getAvailableDates()])
+  return {
+    holdings: toShareHoldings(rows),
+    totalValue: total.totalValue,
+    partial: !!total.partial,
+    asOf: dates.at(-1) ?? null,
+    dates,
+  }
+}
+
+export async function loadShareReturn(dates: readonly Date[], range: ShareRange): Promise<ShareReturnData> {
+  if (!hasHistoryFor(dates, range)) return { status: "unavailable", reason: "history" }
+  const dateRange = summaryPresetRange(dates, range)
+  if (!dateRange) return { status: "unavailable", reason: "history" }
+  try {
+    return shareReturnFromProfit(await calculateTotalProfit(dateRange), getAssetIdentity)
+  } catch {
+    return { status: "unavailable", reason: "error" }
+  }
+}
+
+export function useShareData(open: boolean, range: ShareRange, needReturns: boolean) {
+  const [base, setBase] = useState<Base | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [returns, setReturns] = useState<Partial<Record<ShareRange, ShareReturnData>>>({})
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    setBase(null)
+    setFailed(false)
+    setReturns({})
+    loadShareBase().then((value) => { if (active) setBase(value) }, () => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || !base || !needReturns || returns[range]) return
+    let active = true
+    setReturns((current) => ({ ...current, [range]: { status: "loading" } }))
+    void loadShareReturn(base.dates, range).then((value) => {
+      if (active) setReturns((current) => ({ ...current, [range]: value }))
+    })
+    return () => {
+      active = false
+      setReturns((current) => current[range]?.status === "loading" ? { ...current, [range]: undefined } : current)
+    }
+  }, [open, base, range, needReturns])
+
+  const input: ShareInput | null = base ? {
+    holdings: base.holdings,
+    totalValue: base.totalValue,
+    partial: base.partial,
+    asOf: base.asOf,
+    returns: returns[range] ?? { status: "loading" },
+  } : null
+  return { input, failed }
+}
