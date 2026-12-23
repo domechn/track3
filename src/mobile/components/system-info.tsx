@@ -353,6 +353,7 @@ const App = ({
         ["fidelity.b.about.docs", "track3.dev/docs/", "docs"],
         ["fidelity.b.about.website", "track3.dev", "website"],
         ["fidelity.b.about.github", "github.com/domechn/track3", "github"],
+        ["fidelity.settingsB.about.ackalabs", "ackalabs.xyz", "ackalabs"],
       ] as const).map(([key, label, link]) => <button type="button" key={key}
         className="fidelity-b-about-row" onClick={() => void openExternal(link)}>
         <span><strong>{t(key)}</strong><small>{label}</small></span>

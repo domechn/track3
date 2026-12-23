@@ -12,15 +12,17 @@
 
 ### Track crypto and stock assets across exchanges, brokers and wallets
 
-[![author][author-image]][author-url]
+Built by [AckaLabs](https://ackalabs.xyz)
+
+[![built by][built-by-image]][built-by-url]
 [![license][license-image]][license-url]
 [![release][release-image]][release-url]
 [![last commit][last-commit-image]][last-commit-url]
 [![wiki][wiki-image]][wiki-url]
 [![website][website-image]][website-url]
 
-[author-image]: https://img.shields.io/badge/author-domechn-blue.svg
-[author-url]: https://github.com/domechn
+[built-by-image]: https://img.shields.io/badge/built%20by-AckaLabs-blue.svg
+[built-by-url]: https://ackalabs.xyz
 [license-image]: https://img.shields.io/github/license/domechn/track3?color=blue
 [license-url]: https://github.com/domechn/track3/blob/main/LICENSE
 [release-image]: https://img.shields.io/github/v/release/domechn/track3?color=blue

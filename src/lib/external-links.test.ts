@@ -26,6 +26,13 @@ it("shows an error toast when a published link cannot be opened", async () => {
   }));
 });
 
+it("opens the AckaLabs site through the system opener", async () => {
+  expect(externalLinks.ackalabs).toBe("https://ackalabs.xyz");
+  await openExternal("ackalabs");
+  expect(openUrl).toHaveBeenCalledWith("https://ackalabs.xyz");
+  expect(toast).not.toHaveBeenCalled();
+});
+
 it("lets a caller show its own link error without a second toast", async () => {
   vi.mocked(openUrl).mockRejectedValueOnce(new Error("opener unavailable"));
   const onError = vi.fn();
