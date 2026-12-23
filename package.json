@@ -96,7 +96,9 @@
     "postcss": "^8.5.24",
     "browserslist": "^4.29.0",
     "decode-uri-component": "^0.5.0",
-    "postcss-selector-parser": "^7.1.6"
+    "postcss-selector-parser": "^7.1.6",
+    "semver@npm:^7.3.5": "^7.8.6",
+    "semver@npm:^7.5.3": "^7.8.6"
   },
   "devDependencies": {
     "@actions/github": "^9.1.0",
@@ -128,7 +130,7 @@
     "sql.js": "^1.15.0",
     "tailwindcss": "^3.4.19",
     "typescript": "^4.6.4",
-    "vite": "^6.4.4",
+    "vite": "^6.4.6",
     "vitest": "^4.1.12"
   }
 }
