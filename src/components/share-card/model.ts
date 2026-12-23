@@ -32,6 +32,16 @@ export type ShareOptions = {
 
 export const MONEY_OPTION_KEYS = ["showTotal", "showPnl", "showCoinDetails"] as const
 
+// Per-coin amount and price, multiplied out and divided by the allocation share, give the
+// total. So they are only allowed together with Total value: turning them on turns Total on,
+// and turning Total off turns them off.
+export function applyShareOption<K extends keyof ShareOptions>(options: ShareOptions, key: K, value: ShareOptions[K]): ShareOptions {
+  const next = { ...options, [key]: value }
+  if (key === "showCoinDetails" && value === true) next.showTotal = true
+  if (key === "showTotal" && value === false) next.showCoinDetails = false
+  return next
+}
+
 export function defaultShareOptions(theme: "light" | "dark", orientation: "portrait" | "landscape"): ShareOptions {
   return {
     showTotal: false,
@@ -118,8 +128,9 @@ export type ShareCardModel = {
 
 export type Translate = (key: string) => string
 
-// Categorical slots (dataviz reference palette, light / dark steps). Rows past the eighth
-// slot fold into the neutral "Others" colour instead of generating a new hue.
+// Categorical slots (dataviz reference palette, light / dark steps). There are seven, so rows
+// from the eighth on take the neutral "Others" colour instead of a new hue, and the donut
+// merges their slices with "Others".
 const LIGHT_SLOTS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"]
 const DARK_SLOTS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef"]
 const OTHERS_LIGHT = "#9a9a9a"
@@ -153,8 +164,11 @@ function formatAmount(amount: number): string {
   return amount.toLocaleString("en-US", { maximumFractionDigits: digits })
 }
 
-function formatPrice(valueInUsd: number, currency: CurrencyRateDetail): string {
-  return `${currency.symbol}${prettyPriceNumberToLocaleString(currencyWrapper(currency)(valueInUsd))}`
+// value ÷ amount carries floating-point noise (182446.74 / 182446.74000000002 is
+// 0.9999999999999999) and the price formatter truncates, so round to 12 significant digits first.
+export function formatPrice(valueInUsd: number, currency: CurrencyRateDetail): string {
+  const price = currencyWrapper(currency)(valueInUsd)
+  return `${currency.symbol}${prettyPriceNumberToLocaleString(Number.isFinite(price) ? Number(price.toPrecision(12)) : price)}`
 }
 
 function tone(value: number | null | undefined, quoteColor: QuoteColor): Tone {
@@ -254,7 +268,8 @@ export function buildShareCardModel({ input, options, currency, quoteColor, t, l
       row.pnlText = typeof value === "number" && Number.isFinite(value) ? formatMoney(value, currency, true) : "—"
       row.pnlTone = tone(typeof value === "number" ? value : undefined, quoteColor)
     }
-    if (options.showCoinDetails && holding.amount !== 0) {
+    // Coin details never appear without Total value (see applyShareOption).
+    if (options.showCoinDetails && options.showTotal && holding.amount !== 0) {
       row.details = `${formatAmount(holding.amount)} × ${formatPrice(holding.value / holding.amount, currency)}`
     }
     return row
@@ -339,13 +354,14 @@ type ProfitLike = {
   total: number | null
   knownTotal?: number | null
   percentage?: number | null
-  coins: { symbol: string; assetType: AssetType; value: number | null; percentage?: number | null }[]
+  coins: { symbol: string; assetType: AssetType; value: number | null; percentage?: number | null; isUnknown?: true }[]
 }
 
 // Maps calculateTotalProfit() into card data without computing any new number.
 export function shareReturnFromProfit(profit: ProfitLike, identity: (coin: { symbol: string; assetType: AssetType }) => string): ShareReturnData {
   const coins: Record<string, ShareCoinReturn> = {}
-  for (const coin of profit.coins) coins[identity(coin)] = { percentage: coin.percentage, value: coin.value }
+  // A coin with unknown cost basis has only a partial P/L; show a dash, as the Profit page does.
+  for (const coin of profit.coins) coins[identity(coin)] = coin.isUnknown ? { percentage: null, value: null } : { percentage: coin.percentage, value: coin.value }
   if (profit.total === null) return { status: "unavailable", reason: "costBasis", coins, pnl: null }
   if (typeof profit.percentage !== "number" || !Number.isFinite(profit.percentage)) {
     return { status: "unavailable", reason: "noCost", coins, pnl: profit.total }

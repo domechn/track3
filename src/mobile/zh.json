@@ -3480,6 +3480,7 @@
   "share.options.range": "区间",
   "share.options.money": "金额",
   "share.options.moneyHint": "每次打开时这些选项都会关闭。",
+  "share.options.moneyReveals": "开启后会透露：总价值配合配置占比，可以算出每个币种的价值；盈亏金额配合收益率，可以算出成本，并由此大致算出持仓价值。每个币种的数量和价格只能与总价值一起开启，开启它会同时开启总价值。",
   "share.options.total": "总价值",
   "share.options.pnl": "盈亏金额",
   "share.options.coinDetails": "每个币种的数量和价格",

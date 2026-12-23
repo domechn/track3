@@ -9,12 +9,12 @@ import { useShareCard } from "@/components/share-card/use-share-card";
 import { canShareShareCard, copyShareCard, shareShareCard } from "@/components/share-card/export";
 import type { ShareAction } from "@/components/share-card/share-dialog";
 
-function MobileToggle({ id, label, checked, onCheckedChange }: ShareToggleProps) {
-  return <Switch id={id} aria-label={label} checked={checked} onCheckedChange={onCheckedChange} />;
+function MobileToggle({ id, label, checked, onCheckedChange, disabled }: ShareToggleProps) {
+  return <Switch id={id} aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />;
 }
 
-function MobileChoice<T extends string>({ label, value, options, onChange }: ShareChoiceProps<T>) {
-  return <SegmentedControl label={label} value={value} options={options} onChange={onChange} />;
+function MobileChoice<T extends string>({ label, value, options, onChange, disabled }: ShareChoiceProps<T>) {
+  return <SegmentedControl label={label} value={value} options={options} onChange={onChange} disabled={disabled} />;
 }
 
 function ShareSheetBody({ currency, quoteColor }: { currency: CurrencyRateDetail; quoteColor: QuoteColor }) {
@@ -23,7 +23,7 @@ function ShareSheetBody({ currency, quoteColor }: { currency: CurrencyRateDetail
   const [action, setAction] = useState<ShareAction | "shared">("idle");
   const nativeShare = canShareShareCard();
   const run = async (task: () => Promise<ShareAction | "shared" | "cancelled">) => {
-    if (!card.model) return;
+    if (!card.model || !card.exportable) return;
     setAction("working");
     try {
       const result = await task();
@@ -39,17 +39,17 @@ function ShareSheetBody({ currency, quoteColor }: { currency: CurrencyRateDetail
       ? <div className="t3-share-preview" role="alert"><span>{t("share.status.loadFailed")}</span></div>
       : <SharePreview model={card.model} loadingLabel={t("share.card.loading")} />}
     <div className="t3-share-actions">
-      <button type="button" className="mobile-primary-button" disabled={!card.model || action === "working"}
+      <button type="button" className="mobile-primary-button" disabled={!card.exportable || action === "working"}
         onClick={() => void run(async () => {
           const result = await shareShareCard(card.model!, card.fileName);
           return result === "saved" ? "exported" : result;
         })}>{nativeShare ? t("share.action.share") : t("share.action.export")}</button>
-      <button type="button" className="mobile-secondary-button" disabled={!card.model || action === "working"}
+      <button type="button" className="mobile-secondary-button" disabled={!card.exportable || action === "working"}
         onClick={() => void run(async () => { await copyShareCard(card.model!); return "copied"; })}>{t("share.action.copy")}</button>
       <span role="status" aria-live="polite">{message}</span>
     </div>
     <ShareOptionsPanel options={card.options} onChange={(next) => { setAction("idle"); card.setOptions(next); }}
-      holdings={card.holdings} t={t} Toggle={MobileToggle} Choice={MobileChoice} />
+      holdings={card.holdings} t={t} Toggle={MobileToggle} Choice={MobileChoice} disabled={action === "working"} />
   </div>;
 }
 

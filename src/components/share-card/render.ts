@@ -1,4 +1,5 @@
 import { SHARE_CARD_SIZE, type ShareCardModel, type ShareRow, type Tone } from "./model"
+import { trackLogoPeaks, trackLogoStrokeWidth } from "@/components/brand/track-logo-paths"
 
 // Draws a ShareCardModel onto a 2D canvas context. Everything drawn comes from the model, so
 // options that hide money keep it off the image. Only the subset of the canvas API used here
@@ -13,6 +14,7 @@ export type ShareCanvas = Pick<CanvasRenderingContext2D,
   textAlign: CanvasTextAlign
   textBaseline: CanvasTextBaseline
   lineCap: CanvasLineCap
+  lineJoin: CanvasLineJoin
 }
 
 const FONT = `"Public Sans Variable", "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`
@@ -61,18 +63,38 @@ function roundRect(ctx: ShareCanvas, x: number, y: number, width: number, height
   ctx.fill()
 }
 
-function drawLogo(ctx: ShareCanvas, x: number, y: number, size: number, palette: Palette) {
-  ctx.fillStyle = palette.accent
-  roundRect(ctx, x, y, size, size, size * 0.28)
-  ctx.strokeStyle = "#ffffff"
-  ctx.lineWidth = size * 0.11
-  ctx.lineCap = "round"
-  ctx.beginPath()
-  ctx.moveTo(x + size * 0.24, y + size * 0.68)
-  ctx.lineTo(x + size * 0.44, y + size * 0.46)
-  ctx.lineTo(x + size * 0.58, y + size * 0.58)
-  ctx.lineTo(x + size * 0.78, y + size * 0.32)
-  ctx.stroke()
+// The Track3 mark as TrackLogo draws it: --accent-data and --track-logo-tint from
+// src/style.css for each theme (render.test.ts checks they still match), no background tile.
+export const SHARE_LOGO_HSL = {
+  light: { primary: "213 63% 43%", tint: "213 63% 65%" },
+  dark: { primary: "213 63% 56%", tint: "213 63% 73%" },
+} as const
+
+const hsl = (triple: string) => `hsl(${triple.split(" ").join(", ")})`
+
+// Parses a 28 × 28 polygon "x,y x,y …" from track-logo-paths.ts.
+export function logoPolygon(points: string): [number, number][] {
+  return points.trim().split(/\s+/).map((pair) => pair.split(",").map(Number) as [number, number])
+}
+
+function drawLogo(ctx: ShareCanvas, x: number, y: number, size: number, theme: "light" | "dark") {
+  const scale = size / 28
+  const colors = SHARE_LOGO_HSL[theme]
+  ctx.lineWidth = trackLogoStrokeWidth * scale
+  ctx.lineJoin = "round"
+  trackLogoPeaks.forEach((points, index) => {
+    const color = hsl(index === 0 ? colors.primary : colors.tint)
+    ctx.fillStyle = color
+    ctx.strokeStyle = color
+    ctx.beginPath()
+    logoPolygon(points).forEach(([px, py], point) => {
+      if (point === 0) ctx.moveTo(x + px * scale, y + py * scale)
+      else ctx.lineTo(x + px * scale, y + py * scale)
+    })
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+  })
 }
 
 function drawDonut(ctx: ShareCanvas, rows: ShareRow[], cx: number, cy: number, radius: number, palette: Palette) {
@@ -275,7 +297,7 @@ export function drawShareCard(ctx: ShareCanvas, model: ShareCardModel) {
 
   // Header: brand and snapshot date.
   ctx.textBaseline = "alphabetic"
-  drawLogo(ctx, pad, pad - 8, 56, palette)
+  drawLogo(ctx, pad, pad - 8, 56, model.theme)
   drawText(ctx, model.brand, pad + 76, pad + 34, { size: 34, weight: 700, color: palette.text })
   drawText(ctx, model.asOf, width - pad, pad + 32, { size: 24, color: palette.muted, align: "right", maxWidth: width / 2 - pad })
   const titleY = pad + 128

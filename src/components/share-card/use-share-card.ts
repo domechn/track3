@@ -22,12 +22,16 @@ export function useShareCard({ t, locale, currency, quoteColor, orientation }: {
     ? buildShareCardModel({ input, options, currency, quoteColor, t, locale })
     : null, [input, options, currency, quoteColor, t, locale])
   const state: "loading" | "ready" | "failed" = failed ? "failed" : model ? "ready" : "loading"
+  // Copy and Save wait for the returns, so a PNG never contains "— Loading…".
+  const needsReturns = options.showReturn || options.showPnl
+  const exportable = !!model && !(needsReturns && input?.returns.status === "loading")
   return {
     options,
     setOptions,
     holdings: input?.holdings ?? [],
     model,
     state,
+    exportable,
     fileName: shareFileName(input?.asOf ?? null),
   }
 }

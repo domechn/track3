@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest"
 import {
   MONEY_OPTION_KEYS,
   SHARE_FOOTER,
+  applyShareOption,
   buildShareCardModel,
+  formatPrice,
   defaultShareOptions,
   hasHistoryFor,
   selectHoldings,
@@ -13,6 +15,7 @@ import {
   type ShareOptions,
 } from "./model"
 import en from "@/i18n/locales/en.json"
+import { prettyPriceNumberToLocaleString } from "@/utils/currency"
 
 const t = (key: string) => (en as Record<string, string>)[key] ?? key
 const usd = { currency: "USD", alias: "USD", symbol: "$", rate: 1 }
@@ -176,5 +179,80 @@ describe("shareReturnFromProfit", () => {
   it("reports missing cost basis and zero cost instead of a number", () => {
     expect(shareReturnFromProfit({ total: null, percentage: null, coins: [] }, identity)).toMatchObject({ status: "unavailable", reason: "costBasis" })
     expect(shareReturnFromProfit({ total: 5, percentage: undefined, coins: [] }, identity)).toMatchObject({ status: "unavailable", reason: "noCost", pnl: 5 })
+  })
+})
+
+describe("money options cannot be worked out", () => {
+  const off = defaultShareOptions("dark", "portrait")
+
+  it("turns Total value on with per-coin details and per-coin details off with Total value", () => {
+    const withDetails = applyShareOption(off, "showCoinDetails", true)
+    expect(withDetails).toMatchObject({ showCoinDetails: true, showTotal: true })
+    expect(applyShareOption(withDetails, "showTotal", false)).toMatchObject({ showCoinDetails: false, showTotal: false })
+    expect(applyShareOption(withDetails, "showCoinDetails", false)).toMatchObject({ showCoinDetails: false, showTotal: true })
+    expect(applyShareOption(off, "showTotal", true)).toMatchObject({ showCoinDetails: false, showTotal: true })
+  })
+
+  it("never draws per-coin details without Total value", () => {
+    const model = build({ showCoinDetails: true, showTotal: false, topN: 10 })
+    expect(model.rows.some((row) => row.details)).toBe(false)
+    expect(build({ showCoinDetails: true, showTotal: true }).rows[0].details).toBe("0.8 × $62,500.00")
+  })
+
+  // Scaling every money input (values, amounts, total, P/L) by any factor must leave the card
+  // unchanged when all money options are off, so nothing on it depends on an amount.
+  it.each([
+    { showAllocation: true, showReturn: true, allocationStyle: "pie" as const },
+    { showAllocation: true, showReturn: true, allocationStyle: "bars" as const, topN: 10 as const },
+    { showAllocation: false, showReturn: true },
+    { holdings: "pick" as const, picked: ["crypto:LUNA", "crypto:ETH"] },
+    { orientation: "landscape" as const, range: "All" as const },
+  ])("leaves nothing derivable with every money option off (%o)", (layout) => {
+    const options = { ...off, ...layout }
+    for (const key of MONEY_OPTION_KEYS) expect(options[key]).toBe(false)
+    const scaled = (factor: number, amountFactor: number): ShareInput => {
+      const base = input()
+      const returns = base.returns.status === "ok" ? {
+        ...base.returns, pnl: base.returns.pnl * factor,
+        coins: Object.fromEntries(Object.entries(base.returns.coins).map(([key, coin]) => [key, { ...coin, value: coin.value === null ? null : coin.value * factor }])),
+      } : base.returns
+      return {
+        ...base, totalValue: base.totalValue * factor, returns,
+        holdings: base.holdings.map((row) => ({ ...row, value: row.value * factor, amount: row.amount * amountFactor })),
+      }
+    }
+    const reference = build(options, scaled(1, 1))
+    expect(build(options, scaled(3.7, 1))).toEqual(reference)
+    expect(build(options, scaled(0.01, 42))).toEqual(reference)
+    expect(allText(reference)).not.toMatch(/\$/)
+  })
+})
+
+describe("prices", () => {
+  it("rounds value ÷ amount before formatting so $1 never reads $0.9999", () => {
+    const price = 182446.74 / 182446.74000000002
+    expect(price).toBeLessThan(1)
+    expect(formatPrice(price, usd)).toBe("$1.00")
+    const model = build({ showTotal: true, showCoinDetails: true, topN: 10 },
+      input({ holdings: [holding("USDT", 182446.74, 100, 182446.74000000002)] }))
+    expect(model.rows[0].details).toBe("182,446.74 × $1.00")
+    // Real small prices keep the existing formatter's digits.
+    expect(formatPrice(0.0001234, usd)).toBe("$" + prettyPriceNumberToLocaleString(0.0001234))
+  })
+})
+
+describe("unknown cost basis", () => {
+  it("shows a dash for the P/L and return of a coin whose cost is unknown", () => {
+    const identity = (coin: { symbol: string; assetType: string }) => `${coin.assetType}:${coin.symbol}`
+    const returns = shareReturnFromProfit({
+      total: null, percentage: null,
+      coins: [{ symbol: "BTC", assetType: "crypto", value: 1_234, percentage: 5, isUnknown: true }, { symbol: "ETH", assetType: "crypto", value: -50, percentage: -1 }],
+    }, identity)
+    const model = build({ showPnl: true, showTotal: true }, input({ returns }))
+    const btc = model.rows.find((row) => row.symbol === "BTC")!
+    const eth = model.rows.find((row) => row.symbol === "ETH")!
+    expect(btc).toMatchObject({ pnlText: "—", returnText: "—" })
+    expect(eth).toMatchObject({ pnlText: "−$50.00", returnText: "−1.00%" })
+    expect(allText(model)).not.toContain("1,234")
   })
 })

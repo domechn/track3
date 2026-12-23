@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { drawShareCard } from "./render"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { SHARE_LOGO_HSL, drawShareCard, logoPolygon } from "./render"
+import { trackLogoPeaks, trackLogoStrokeWidth } from "@/components/brand/track-logo-paths"
 import { buildShareCardModel, defaultShareOptions, type ShareInput, type ShareOptions } from "./model"
 import { fakeCanvas } from "./test-canvas"
 import en from "@/i18n/locales/en.json"
@@ -20,6 +23,21 @@ function draw(options: Partial<ShareOptions>) {
   const { ctx, texts } = fakeCanvas()
   drawShareCard(ctx, model)
   return texts
+}
+
+function drawOps(theme: "light" | "dark") {
+  const model = buildShareCardModel({ input, options: defaultShareOptions(theme, "portrait"), currency: { currency: "USD", alias: "USD", symbol: "$", rate: 1 }, quoteColor: "green-up-red-down", t, locale: "en" })
+  const { ctx, ops } = fakeCanvas()
+  drawShareCard(ctx, model)
+  return ops
+}
+
+// Reads --accent-data and --track-logo-tint for one theme block of src/style.css.
+function cssLogoColors(theme: "light" | "dark") {
+  const css = readFileSync(resolve(process.cwd(), "src/style.css"), "utf8")
+  const block = theme === "light" ? /:root\s*\{([^}]*)\}/.exec(css)![1] : /\.dark\s*\{([^}]*)\}/.exec(css)![1]
+  const read = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(block)![1].trim()
+  return { primary: read("accent-data"), tint: read("track-logo-tint") }
 }
 
 const layouts: Partial<ShareOptions>[] = []
@@ -53,11 +71,43 @@ describe("drawShareCard", () => {
 
   it("draws the rows above the footer rule", () => {
     for (const orientation of ["portrait", "landscape"] as const) {
-      const texts = draw({ orientation, topN: 10, showCoinDetails: true, allocationStyle: "bars" })
+      const texts = draw({ orientation, topN: 10, showTotal: true, showCoinDetails: true, allocationStyle: "bars" })
       const footer = texts.find(({ text }) => text === "track3.dev")!
       const rows = texts.filter(({ text }) => / × /.test(text))
       expect(rows.length).toBe(10)
       for (const row of rows) expect(row.y).toBeLessThan(footer.y - 40)
     }
+  })
+
+  it.each(["light", "dark"] as const)("uses the TrackLogo colours from style.css (%s)", (theme) => {
+    expect(SHARE_LOGO_HSL[theme]).toEqual(cssLogoColors(theme))
+  })
+
+  it.each(["light", "dark"] as const)("draws the Track3 mark from the shared geometry with no tile (%s)", (theme) => {
+    const ops = drawOps(theme)
+    const scale = 56 / 28
+    const [x0, y0] = [72, 64]
+    // The first two polygons drawn are the logo peaks, in order.
+    const paths: typeof ops[] = []
+    let current: typeof ops = []
+    for (const op of ops) {
+      if (op.op === "moveTo") current = [op]
+      else if (op.op === "lineTo") current.push(op)
+      else if (op.op === "stroke" && current.length) { paths.push(current); current = [] }
+      if (paths.length === 2) break
+    }
+    const colors = SHARE_LOGO_HSL[theme]
+    trackLogoPeaks.forEach((points, index) => {
+      const expected = logoPolygon(points).map(([px, py]) => [x0 + px * scale, y0 + py * scale])
+      expect(paths[index].map((op) => op.args)).toEqual(expected)
+      const color = `hsl(${(index === 0 ? colors.primary : colors.tint).split(" ").join(", ")})`
+      expect(paths[index][0].fillStyle).toBe(color)
+      expect(paths[index][0].strokeStyle).toBe(color)
+      expect(paths[index][0].lineWidth).toBeCloseTo(trackLogoStrokeWidth * scale)
+      expect(paths[index][0].lineJoin).toBe("round")
+    })
+    // No rounded tile behind the mark.
+    const tile = ops.find((op) => op.op === "roundRect" && op.args[0] >= x0 - 1 && op.args[0] <= x0 + 1 && op.args[1] < 140)
+    expect(tile).toBeUndefined()
   })
 })

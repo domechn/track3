@@ -72,3 +72,29 @@ it("falls back to saving the PNG when there is no system share sheet", async () 
   await act(async () => { fireEvent.click(within(sheet).getByRole("button", { name: "Save PNG" })); });
   await waitFor(() => expect(within(sheet).getByRole("status")).toHaveTextContent("PNG saved"));
 });
+
+it("waits for returns before sharing, locks the options while sharing and links details to Total value", async () => {
+  let loaded!: (value: unknown) => void;
+  charts.calculateTotalProfit.mockReturnValue(new Promise((resolve) => { loaded = resolve; }));
+  let shared!: (value: "shared") => void;
+  exporter.shareShareCard.mockReturnValue(new Promise((resolve) => { shared = resolve; }));
+  render(<ShareSheet currency={currency} quoteColor="green-up-red-down" />);
+  const sheet = await openSheet();
+  expect(within(sheet).getByTestId("share-money-reveals")).toHaveTextContent("Per-coin amount and price can only be on together with Total value");
+  const share = within(sheet).getByRole("button", { name: "Share image" });
+  expect(share).toBeDisabled();
+  expect(within(sheet).getByRole("button", { name: "Copy image" })).toBeDisabled();
+  await act(async () => { loaded({ total: 10, percentage: 1, unknownCoins: [], coins: [] }); });
+  await waitFor(() => expect(share).toBeEnabled());
+
+  fireEvent.click(within(sheet).getByRole("switch", { name: "Per-coin amount and price" }));
+  expect(within(sheet).getByRole("switch", { name: "Total value" })).toHaveAttribute("aria-checked", "true");
+  await act(async () => { fireEvent.click(share); });
+  expect(sheet.querySelector(".t3-share-layout")).toHaveAttribute("data-action", "working");
+  expect(within(sheet).getByRole("switch", { name: "Total value" })).toBeDisabled();
+  expect(within(sheet).getByRole("radio", { name: "Light" })).toBeDisabled();
+  await act(async () => { shared("shared"); });
+  await waitFor(() => expect(sheet.querySelector(".t3-share-layout")).toHaveAttribute("data-action", "shared"));
+  fireEvent.click(within(sheet).getByRole("switch", { name: "Total value" }));
+  expect(within(sheet).getByRole("switch", { name: "Per-coin amount and price" })).toHaveAttribute("aria-checked", "false");
+});

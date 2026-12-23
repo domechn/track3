@@ -3603,6 +3603,7 @@
   "share.options.range": "Range",
   "share.options.money": "Amounts",
   "share.options.moneyHint": "These are off each time you open this.",
+  "share.options.moneyReveals": "What turning them on reveals: Total value with allocation percentages shows what each coin is worth. Profit/loss amount with Return % shows your cost basis, and from it roughly what your holdings are worth. Per-coin amount and price can only be on together with Total value, so turning it on turns Total value on.",
   "share.options.total": "Total value",
   "share.options.pnl": "Profit/loss amount",
   "share.options.coinDetails": "Per-coin amount and price",

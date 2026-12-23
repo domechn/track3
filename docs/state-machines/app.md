@@ -209,9 +209,11 @@ stateDiagram-v2
 | iOS share sheet shown | `working` | `shared` |
 | save dialog cancelled | `working` | `idle` |
 | error | `working` | `failed` |
-| option changed | any action state | `idle` |
+| option changed | any action state except `working` | `idle` |
 
-- DOM: `.t3-share-layout` carries `data-state` (`loading`, `ready`, `failed`) and `data-action` (`idle`, `working`, `copied`, `exported`, `shared`, `failed`). A range return that is still loading is drawn as "—" with a loading note; it is not a separate dialog state.
+- DOM: `.t3-share-layout` carries `data-state` (`loading`, `ready`, `failed`) and `data-action` (`idle`, `working`, `copied`, `exported`, `shared`, `failed`). A range return that is still loading is drawn as "—" with a loading note; it is not a separate dialog state, but while it loads with Return % or P/L on, `useShareCard().exportable` is false and Copy image, Save PNG and Share image are disabled.
+- Options are disabled while `data-action` is `working`, so the exported PNG always matches the options shown.
+- Money rule: `applyShareOption()` in `model.ts` turns Total value on with Per-coin amount and price, and turns Per-coin amount and price off with Total value. The hint under the money options states what each option reveals in combination.
 - Tests: `src/components/share-card/share-dialog.test.tsx`, `src/mobile/components/share-sheet.test.tsx`, `tests/e2e/share-card.spec.ts`, `tests/e2e/ios-share-card.spec.ts`.
 
 ## Sources configuration auto-save

@@ -107,4 +107,56 @@ describe("ShareDialog", () => {
     fireEvent.click(within(picker).getByRole("button", { name: /BTC/ }));
     await waitFor(() => expect(within(dialog).getByRole("img").getAttribute("aria-label")).toMatch(/Holdings: LUNA 40\.0% −4\.80%, Others \(1\) 60\.0%/));
   });
+
+  it("links per-coin details to Total value and says what the money options reveal", async () => {
+    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    const dialog = await open();
+    expect(within(dialog).getByTestId("share-money-reveals")).toHaveTextContent("Profit/loss amount with Return % shows your cost basis");
+    expect(within(dialog).getByTestId("share-money-reveals")).toHaveTextContent("Total value with allocation percentages shows what each coin is worth");
+    const total = within(dialog).getByRole("switch", { name: "Total value" });
+    const details = within(dialog).getByRole("switch", { name: "Per-coin amount and price" });
+    fireEvent.click(details);
+    expect(details).toHaveAttribute("aria-checked", "true");
+    expect(total).toHaveAttribute("aria-checked", "true");
+    await waitFor(() => expect(within(dialog).getByRole("img").getAttribute("aria-label")).toMatch(/Total value: \$100,000\.00.*BTC 0\.5 × \$120,000\.00/));
+    fireEvent.click(total);
+    expect(total).toHaveAttribute("aria-checked", "false");
+    expect(details).toHaveAttribute("aria-checked", "false");
+    await waitFor(() => expect(within(dialog).getByRole("img").getAttribute("aria-label")).not.toMatch(/\$/));
+  });
+
+  it("keeps Copy and Save disabled while returns load", async () => {
+    let finish!: (value: unknown) => void;
+    charts.calculateTotalProfit.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("img")).toHaveAttribute("aria-label", expect.stringContaining("Loading")));
+    expect(within(dialog).getByRole("button", { name: "Save PNG" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Copy image" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save PNG" }));
+    expect(exporter.exportShareCard).not.toHaveBeenCalled();
+    await act(async () => { finish({ total: 5, percentage: 1, unknownCoins: [], coins: [] }); });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save PNG" })).toBeEnabled());
+    expect(within(dialog).getByRole("button", { name: "Copy image" })).toBeEnabled();
+  });
+
+  it("locks the options while an export runs", async () => {
+    let finish!: (value: boolean) => void;
+    exporter.exportShareCard.mockReturnValue(new Promise<boolean>((resolve) => { finish = resolve; }));
+    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    const dialog = await open();
+    const layout = dialog.querySelector(".t3-share-layout")!;
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save PNG" })); });
+    expect(layout).toHaveAttribute("data-action", "working");
+    expect(within(dialog).getByRole("switch", { name: "Total value" })).toBeDisabled();
+    expect(within(dialog).getByRole("switch", { name: "Return %" })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: "Light" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("switch", { name: "Total value" }));
+    expect(within(dialog).getByRole("switch", { name: "Total value" })).toHaveAttribute("aria-checked", "false");
+    await act(async () => { finish(true); });
+    await waitFor(() => expect(layout).toHaveAttribute("data-action", "exported"));
+    expect(within(dialog).getByRole("switch", { name: "Total value" })).toBeEnabled();
+    expect(within(dialog).getByRole("radio", { name: "Light" })).toBeEnabled();
+  });
 });

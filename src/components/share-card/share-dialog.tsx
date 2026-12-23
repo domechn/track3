@@ -12,8 +12,8 @@ import { copyShareCard, exportShareCard } from "./export";
 
 export type ShareAction = "idle" | "working" | "copied" | "exported" | "failed";
 
-function DesktopToggle({ id, label, checked, onCheckedChange }: ShareToggleProps) {
-  return <Switch id={id} aria-label={label} checked={checked} onCheckedChange={onCheckedChange} />;
+function DesktopToggle({ id, label, checked, onCheckedChange, disabled }: ShareToggleProps) {
+  return <Switch id={id} aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />;
 }
 
 function ShareDialogBody({ currency, quoteColor }: { currency: CurrencyRateDetail; quoteColor: QuoteColor }) {
@@ -21,7 +21,7 @@ function ShareDialogBody({ currency, quoteColor }: { currency: CurrencyRateDetai
   const card = useShareCard({ t, locale, currency, quoteColor, orientation: "landscape" });
   const [action, setAction] = useState<ShareAction>("idle");
   const run = async (task: () => Promise<boolean | void>, done: ShareAction) => {
-    if (!card.model) return;
+    if (!card.model || !card.exportable) return;
     setAction("working");
     try {
       const result = await task();
@@ -34,16 +34,16 @@ function ShareDialogBody({ currency, quoteColor }: { currency: CurrencyRateDetai
     : action === "failed" ? t("share.status.failed") : "";
   return <div className="t3-share-layout" data-state={card.state} data-action={action}>
     <ShareOptionsPanel options={card.options} onChange={(next) => { setAction("idle"); card.setOptions(next); }}
-      holdings={card.holdings} t={t} Toggle={DesktopToggle} />
+      holdings={card.holdings} t={t} Toggle={DesktopToggle} disabled={action === "working"} />
     <div className="t3-share-stage">
       {card.state === "failed"
         ? <div className="t3-share-preview" role="alert"><span>{t("share.status.loadFailed")}</span></div>
         : <SharePreview model={card.model} loadingLabel={t("share.card.loading")} />}
       <div className="t3-share-actions">
         <span role="status" aria-live="polite">{message}</span>
-        <Button variant="outline" disabled={!card.model || action === "working"}
+        <Button variant="outline" disabled={!card.exportable || action === "working"}
           onClick={() => void run(() => copyShareCard(card.model!), "copied")}>{t("share.action.copy")}</Button>
-        <Button disabled={!card.model || action === "working"}
+        <Button disabled={!card.exportable || action === "working"}
           onClick={() => void run(() => exportShareCard(card.model!, card.fileName), "exported")}>{t("share.action.export")}</Button>
       </div>
     </div>

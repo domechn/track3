@@ -8,7 +8,7 @@ const charts = vi.hoisted(() => ({
 }))
 vi.mock("@/middlelayers/charts", () => charts)
 
-import { loadShareBase, loadShareReturn, toShareHoldings } from "./use-share-data"
+import { loadShareBase, loadShareReturn, positiveShares, toShareHoldings } from "./use-share-data"
 
 const day = 86_400_000
 const latest = new Date("2026-10-31T08:00:00Z")
@@ -48,5 +48,40 @@ describe("share card data", () => {
   it("reports a failed calculation instead of a number", async () => {
     charts.calculateTotalProfit.mockRejectedValue(new Error("db"))
     expect(await loadShareReturn(dates, "7D")).toEqual({ status: "unavailable", reason: "error" })
+  })
+
+  it("takes the total from the listed rows, so a blacklisted coin left in the snapshot is in neither", async () => {
+    // queryLatestAssetsPercentage drops the blacklisted coin; queryTotalValue still counts it.
+    charts.queryLatestAssetsPercentage.mockResolvedValue([
+      { coin: "BTC", assetType: "crypto", amount: 1, value: 60, percentage: 60, chartColor: "x" },
+      { coin: "ETH", assetType: "crypto", amount: 2, value: 40, percentage: 40, chartColor: "x" },
+    ])
+    charts.queryTotalValue.mockResolvedValue({ totalValue: 1_100, partial: false })
+    charts.getAvailableDates.mockResolvedValue(dates)
+    const base = await loadShareBase()
+    expect(base.totalValue).toBe(100)
+    expect(base.holdings.reduce((sum, row) => sum + row.value, 0)).toBe(base.totalValue)
+    expect(base.holdings.map((row) => row.percentage)).toEqual([60, 40])
+  })
+
+  it("takes shares of the positive holdings so the listed shares add up to 100%", async () => {
+    charts.queryLatestAssetsPercentage.mockResolvedValue([
+      { coin: "BTC", assetType: "crypto", amount: 1, value: 75, percentage: 150, chartColor: "x" },
+      { coin: "ETH", assetType: "crypto", amount: 1, value: 25, percentage: 50, chartColor: "x" },
+      { coin: "USDT", assetType: "crypto", amount: -50, value: -50, percentage: -100, chartColor: "x" },
+    ])
+    charts.queryTotalValue.mockResolvedValue({ totalValue: 50 })
+    charts.getAvailableDates.mockResolvedValue(dates)
+    const base = await loadShareBase()
+    expect(base.totalValue).toBe(50)
+    expect(base.holdings.map((row) => row.percentage)).toEqual([75, 25, 0])
+    expect(positiveShares([])).toEqual([])
+    expect(positiveShares(toShareHoldings([{ coin: "X", assetType: "crypto", amount: -1, value: -1, percentage: 100 }]))[0].percentage).toBe(0)
+  })
+
+  it("drops the P/L and return of coins with unknown cost basis", async () => {
+    charts.calculateTotalProfit.mockResolvedValue({ total: null, percentage: null, unknownCoins: [{ symbol: "BTC", assetType: "crypto" }],
+      coins: [{ symbol: "BTC", assetType: "crypto", value: 30, percentage: 3, isUnknown: true }] })
+    expect(await loadShareReturn(dates, "30D")).toEqual({ status: "unavailable", reason: "costBasis", pnl: null, coins: { "crypto:BTC": { percentage: null, value: null } } })
   })
 })

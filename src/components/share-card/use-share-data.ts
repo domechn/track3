@@ -18,14 +18,23 @@ export function toShareHoldings(rows: readonly { coin: string; assetType: ShareH
   }))
 }
 
-// Read-only: the latest snapshot's holdings (queryLatestAssetsPercentage), its total
+// The card lists only positive holdings, so their shares are taken of the positive sum and
+// add up to 100% even when a holding has a negative value.
+export function positiveShares(holdings: readonly ShareHolding[]): ShareHolding[] {
+  const positive = holdings.reduce((sum, holding) => sum + Math.max(0, holding.value), 0)
+  return holdings.map((holding) => ({ ...holding, percentage: positive > 0 && holding.value > 0 ? holding.value / positive * 100 : 0 }))
+}
+
+// Read-only: the latest snapshot's holdings (queryLatestAssetsPercentage), its partial flag
 // (queryTotalValue) and, per range, the cost-basis profit the Profit page shows
-// (calculateTotalProfit over summaryPresetRange).
+// (calculateTotalProfit over summaryPresetRange). The total is the sum of the same rows the
+// card lists, so a blacklisted coin left in the latest snapshot is in neither.
 export async function loadShareBase(): Promise<Base> {
   const [rows, total, dates] = await Promise.all([queryLatestAssetsPercentage(), queryTotalValue(), getAvailableDates()])
+  const holdings = toShareHoldings(rows)
   return {
-    holdings: toShareHoldings(rows),
-    totalValue: total.totalValue,
+    holdings: positiveShares(holdings),
+    totalValue: holdings.reduce((sum, holding) => sum + holding.value, 0),
     partial: !!total.partial,
     asOf: dates.at(-1) ?? null,
     dates,
