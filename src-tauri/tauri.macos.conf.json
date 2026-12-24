@@ -1,0 +1,9 @@
+{
+  "app": {
+    "security": {
+      "csp": {
+        "script-src": "'self' 'wasm-unsafe-eval' 'unsafe-eval'"
+      }
+    }
+  }
+}
