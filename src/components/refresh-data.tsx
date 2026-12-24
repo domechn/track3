@@ -44,6 +44,7 @@ import { invalidateUsageCache, isProVersion, LicenseCenter } from "@/middlelayer
 import { getUsageWarnings, type UsageWarning } from "@/middlelayers/usage-preflight";
 import { useRefreshQuota } from "./refresh-quota";
 import { FULL_REFRESH_REQUEST_EVENT } from "./refresh-request";
+import { useAnchoredPopover } from "./refresh-popover-anchor";
 
 let lastRetryResult: RefreshAllDataResult | undefined;
 type NearQuota = { resource: "ERC20" | "TRON"; used: number; limit: number; periodEnd: string };
@@ -69,6 +70,7 @@ const App = ({
   const [sourceStatuses, setSourceStatuses] = useState<PortfolioSourceStatus[]>(readStoredStatuses);
   const currentSourceStatuses = useCurrentSourceStatuses(sourceStatuses);
   const sourceTriggerRef = useRef<HTMLButtonElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const [lastResult, setLastResult] = useState<RefreshAllDataResult | undefined>(() => lastRetryResult);
   const lastResultRef = useRef(lastResult);
   const [preflight, setPreflight] = useState<{ sourceId?: string; warnings: UsageWarning[] } | null>(null);
@@ -486,8 +488,14 @@ const App = ({
     "IBKR not ready": "refresh.detail.ibkrNotReady",
   };
 
+  // Each popover opens under the visible control that leads to it; toast actions use the same controls.
+  const statusPopoverRef = useAnchoredPopover(statusDialogOpen, controlsRef,
+    [".t3-refresh-progress-pill", ".t3-refresh-source-trigger"]);
+  const preflightPopoverRef = useAnchoredPopover(!!preflight, controlsRef,
+    [".t3-refresh-button", ".t3-refresh-source-trigger"]);
+
   return (
-    <div className="t3-refresh-controls flex items-center gap-2">
+    <div ref={controlsRef} className="t3-refresh-controls flex items-center gap-2">
       <span role="status" className="sr-only" data-retry-state={retryState}>{refreshLoading || preflightPending ? t("refresh.inProgress") : ""}</span>
       {refreshing && sourceStatuses.length > 0 && wideStatusFlow
         ? <Button variant="outline" className="t3-refresh-progress-pill" data-state={refreshState} onClick={() => setStatusDialogOpen(true)}
@@ -526,7 +534,7 @@ const App = ({
         </Button>
       )}
       <AlertDialog open={!!preflight} onOpenChange={(open) => { if (!open) setPreflight(null); }}>
-        <AlertDialogContent overlayProps={{ className: "t3-refresh-overlay" }} className="t3-refresh-popover sm:max-w-md">
+        <AlertDialogContent ref={preflightPopoverRef} overlayProps={{ className: "t3-refresh-overlay" }} className="t3-refresh-popover sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>{t("refresh.preflight.title")}</AlertDialogTitle>
             <AlertDialogDescription asChild><div className="space-y-2">
@@ -552,7 +560,7 @@ const App = ({
         setStatusDialogOpen(open);
         if (!open) setShowLastKnownOffer(false);
       }}>
-        <AlertDialogContent overlayProps={{ className: "t3-refresh-overlay", onPointerDown: () => setStatusDialogOpen(false) }}
+        <AlertDialogContent ref={statusPopoverRef} overlayProps={{ className: "t3-refresh-overlay", onPointerDown: () => setStatusDialogOpen(false) }}
           className="t3-refresh-popover sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>{t(wideStatusFlow
