@@ -41,7 +41,7 @@
   },
   "productName": "track3",
   "mainBinaryName": "track3",
-  "version": "0.9.28",
+  "version": "0.9.29",
   "identifier": "dev.track3.track3",
   "plugins": {
     "updater": {
