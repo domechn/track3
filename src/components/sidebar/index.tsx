@@ -7,9 +7,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { TrackLogo } from "@/components/brand/track-logo";
 import { ChevronLeftIcon, ChevronRightIcon } from "@radix-ui/react-icons";
 import { settingsCog } from "@/components/settings-cog";
-import { useContext } from "react";
+import { useContext, useId } from "react";
 import { DisplayCurrencyContext } from "@/contexts/display-currency";
 import CurrencySwitchButton from "@/components/currency-switch-button";
+import { shareUnavailableKey, type ShareNavAction } from "@/components/share-card/share-availability";
 
 const overview = { to: "/overview", labelKey: "nav.overview" };
 const analyze = [
@@ -75,6 +76,36 @@ function NavItem({ item, collapsed, unread, fidelity }: { item: NavEntry; collap
     <TooltipContent side="right" sideOffset={10}>{label}</TooltipContent></Tooltip> : link;
 }
 
+const shareIcon = <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 18 18"
+  fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+  <circle cx="13" cy="4" r="2" /><circle cx="5" cy="9" r="2" /><circle cx="13" cy="14" r="2" />
+  <path d="M6.8 8l4.4-3M6.8 10l4.4 3" />
+</svg>;
+
+// An action, not a route: it opens the share image dialog that Layout mounts, on any page.
+// Without data it stays focusable (aria-disabled) so its tooltip and description say why.
+function ShareNavItem({ share, collapsed }: { share: ShareNavAction; collapsed: boolean }) {
+  const { t } = useTranslation();
+  const label = t("share.button");
+  const reasonKey = shareUnavailableKey(share.state);
+  const reason = reasonKey ? t(reasonKey) : "";
+  const reasonId = useId();
+  const button = <button type="button" aria-haspopup="dialog" data-state={share.state}
+    aria-label={collapsed ? label : undefined}
+    aria-disabled={reason ? true : undefined} aria-describedby={reason ? reasonId : undefined}
+    onClick={() => { if (!reason) share.onOpen(); }}
+    className={cn("t3-nav-item t3-share-nav group relative flex w-full items-center gap-3 px-[9px] text-[13px] font-medium whitespace-nowrap",
+      collapsed && "justify-center px-0")}>
+    {shareIcon}
+    {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
+  </button>;
+  return <>
+    {collapsed || reason ? <Tooltip><TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={10}>{reason || label}</TooltipContent></Tooltip> : button}
+    {reason && <span id={reasonId} className="sr-only">{reason}</span>}
+  </>;
+}
+
 function NavGroup({ label, items, collapsed, unread, fidelity }: {
   label: string; items: NavEntry[]; collapsed: boolean; unread: number; fidelity?: boolean;
 }) {
@@ -85,8 +116,8 @@ function NavGroup({ label, items, collapsed, unread, fidelity }: {
   </div>;
 }
 
-export default function Sidebar({ collapsed, onToggle, isProUser, recordsToolsOpen = false, fidelity = false }: {
-  collapsed: boolean; onToggle: () => void; isProUser: boolean; recordsToolsOpen?: boolean; fidelity?: boolean;
+export default function Sidebar({ collapsed, onToggle, isProUser, recordsToolsOpen = false, fidelity = false, share }: {
+  collapsed: boolean; onToggle: () => void; isProUser: boolean; recordsToolsOpen?: boolean; fidelity?: boolean; share?: ShareNavAction;
 }) {
   const { t } = useTranslation();
   const displayCurrency = useContext(DisplayCurrencyContext);
@@ -136,6 +167,7 @@ export default function Sidebar({ collapsed, onToggle, isProUser, recordsToolsOp
       {displayCurrency && <CurrencySwitchButton preferredCurrency={displayCurrency.preferredCurrency}
         displayCurrency={displayCurrency.displayCurrency} onToggle={displayCurrency.toggleDisplayCurrency}
         disabled={displayCurrency.switching} collapsed={collapsed} />}
+      {share && <ShareNavItem share={share} collapsed={collapsed} />}
       <NavItem item={settings} collapsed={collapsed} fidelity={fidelity} />
     </div></TooltipProvider>
     <button type="button" aria-label={t(collapsed ? "sidebar.expand" : "sidebar.collapse")}

@@ -1842,6 +1842,8 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   display: flex; flex-direction: column; gap: 4px;
   border-top: 1px solid var(--sidebar-border); padding: 8px 0;
 }
+.t3-desktop-rail .t3-share-nav[aria-disabled="true"] { opacity: .45; cursor: default; }
+.t3-desktop-rail .t3-share-nav[aria-disabled="true"]:hover { background: transparent; color: inherit; }
 .t3-desktop-rail.t3-rail-collapsed a[href="#/goals"] > span[aria-hidden="true"] {
   top: 7px; right: 7px; border: 2px solid var(--sidebar-background);
   background: var(--sidebar-badge); box-shadow: none;
@@ -4431,8 +4433,6 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 }
 
 /* Share image dialog */
-.t3-overview-title-row { display: flex; align-items: center; gap: 12px; }
-.t3-overview-title-row .t3-share-button { height: 28px; padding: 0 10px; font-size: 12px; }
 .t3-share-dialog { max-width: min(1120px, calc(100vw - 48px)); width: 100%; max-height: calc(100dvh - 48px); overflow: hidden; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .t3-share-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; min-height: 0; }
 .t3-share-options { display: flex; flex-direction: column; gap: 18px; overflow-y: auto; max-height: calc(100dvh - 180px); padding-right: 6px; }

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { MobileNavigation, MobileSidebar, routeTitle, tabForPath } from "@/mobile/components/mobile/navigation";
@@ -43,6 +43,32 @@ describe("mobile navigation", () => {
     expect(brand.querySelectorAll("polygon")).toHaveLength(2);
     fireEvent.click(brand);
     expect(screen.getByText("/overview")).toBeInTheDocument();
+  });
+  it.each([false, true])("puts Share in the iPad rail footer above Settings when collapsed is %s", (collapsed) => {
+    let opened = 0;
+    render(<MemoryRouter initialEntries={["/history"]}>
+      <MobileSidebar collapsed={collapsed} share={{ state: "ready", onOpen: () => { opened += 1; } }} />
+    </MemoryRouter>);
+    const footer = document.querySelector(".mobile-rail-footer")!;
+    const share = within(footer as HTMLElement).getByRole("button", { name: "Share", hidden: true });
+    const settings = within(footer as HTMLElement).getByRole("link", { name: "Settings", hidden: true });
+    expect(share.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(share).toHaveClass("t3-nav-item", "mobile-rail-item");
+    expect(share).toHaveAttribute("aria-haspopup", "dialog");
+    expect(share).toHaveAttribute("data-state", "ready");
+    if (collapsed) expect(share).toHaveAttribute("title", "Share");
+    else expect(share).toHaveTextContent("Share");
+    fireEvent.click(share);
+    expect(opened).toBe(1);
+  });
+  it("keeps the iPad Share item unavailable with a reason when there is no data", () => {
+    let opened = 0;
+    render(<MemoryRouter><MobileSidebar share={{ state: "empty", onOpen: () => { opened += 1; } }} /></MemoryRouter>);
+    const share = screen.getByRole("button", { name: "Share", hidden: true });
+    expect(share).toHaveAttribute("aria-disabled", "true");
+    expect(share).toHaveAccessibleDescription("Nothing to share yet. Add a source and refresh first.");
+    fireEvent.click(share);
+    expect(opened).toBe(0);
   });
   it("names an asset detail page for its asset", () => {
     expect(routeTitle("/coins/BTC", (key) => key)).toBe("BTC");

@@ -90,7 +90,8 @@ const LegacyOverview = ({
     <OverviewLoadingContext.Provider value={loadingContextValue}>
       <div className="relative min-h-[400px]" aria-busy={pageLoading}>
         {!isMobile && <h1 className="sr-only">{t("overview.h1")}</h1>}
-        <div className="t3-share-legacy-row"><ShareSheet currency={currency} quoteColor={quoteColor} /></div>
+        {/* iPad shares from its sidebar; a compact window without the iOS fidelity overview keeps this button. */}
+        {phone && <div className="t3-share-legacy-row"><ShareSheet currency={currency} quoteColor={quoteColor} /></div>}
         <SourceStatusCard statuses={statuses} />
         <Collapsible open={isShowMore} onOpenChange={setIsShowMore}>
           <StaggerContainer className="t3-overview-grid overview-sections">

@@ -78,3 +78,53 @@ test("Phone Overview shares a locally drawn PNG through the iOS share sheet", as
     await context.close();
   }
 });
+
+// iPad has the regular-width sidebar, so Share moved there (footer, above Settings) like desktop.
+test("iPad sidebar Share opens the sheet from another page and the Overview has no Share button", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({
+    viewport: { width: 1180, height: 820 }, userAgent, isMobile: true, hasTouch: true, reducedMotion: "reduce", timezoneId: "UTC",
+  });
+  try {
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date("2026-10-31T12:00:00Z"));
+    await installTauriBridge(page, { fidelitySample: "full" });
+    await page.goto("/#/overview");
+    await expect(page.locator(".app-layout")).not.toHaveAttribute("data-width-class", "compact");
+    await expect(page.locator("[data-boot-state='ready']")).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.locator(".app-content").getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+    await page.goto("/#/history");
+    const footer = page.locator(".mobile-sidebar .mobile-rail-footer");
+    const share = footer.getByRole("button", { name: "Share", exact: true });
+    await expect(share).toHaveAttribute("data-state", "ready");
+    const shareBox = (await share.boundingBox())!;
+    const settingsBox = (await footer.getByRole("link", { name: "Settings" }).boundingBox())!;
+    expect(shareBox.y).toBeLessThan(settingsBox.y);
+    mkdirSync(output, { recursive: true });
+    await page.locator(".mobile-sidebar").screenshot({ path: `${output}/ipad-sidebar-expanded.png` });
+    await share.click();
+    const sheet = page.getByRole("dialog", { name: "Share image" });
+    await expect(sheet.locator(".t3-share-layout")).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+    await expect(sheet.getByTestId("share-card-canvas")).toHaveAttribute("aria-label", /Return · 30D/);
+  } finally {
+    await context.close();
+  }
+});
+
+test("iPad sidebar Share is unavailable and says why without data", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, userAgent, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await installTauriBridge(page, { emptyPortfolio: true });
+    await page.goto("/#/overview");
+    const share = page.locator(".mobile-sidebar").getByRole("button", { name: "Share", exact: true });
+    await expect(share).toHaveAttribute("data-state", "empty", { timeout: 30_000 });
+    await expect(share).toHaveAttribute("aria-disabled", "true");
+    await expect(share).toHaveAccessibleDescription("Nothing to share yet. Add a source and refresh first.");
+    // Playwright treats aria-disabled as disabled; force the click to prove it does nothing.
+    await share.click({ force: true });
+    await expect(page.getByRole("dialog", { name: "Share image" })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});

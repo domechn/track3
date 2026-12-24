@@ -23,6 +23,7 @@ import PageWrapper from "../page-wrapper";
 import DatePicker from "../date-picker";
 import RealTimeTotalValue from "../realtime-total-value";
 import Sidebar from "../sidebar";
+import ShareDialog from "../share-card/share-dialog";
 import { AnimatedPage } from "../motion";
 import PageLoadingOverlay from "../page-loading-overlay";
 import AutoBackupIndicator from "../auto-backup-indicator";
@@ -357,6 +358,7 @@ function Layout({
   const [summaryRange, setSummaryRange] = useState<TDateRange>();
   const [summaryRangeLabel, setSummaryRangeLabel] = useState("All");
   const [recordsToolsOpen, setRecordsToolsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const previousRoute = useRef(location.pathname);
   useEffect(() => {
@@ -392,7 +394,9 @@ function Layout({
         isProUser={isProUser}
         fidelity={!!fidelityPage}
         recordsToolsOpen={recordsToolsOpen}
+        share={{ state: bootState, onOpen: () => setShareOpen(true) }}
       />
+      <ShareDialog currency={currentCurrency} quoteColor={quoteColor} open={shareOpen && bootState === "ready"} onOpenChange={setShareOpen} />
 
       <div
         style={{ marginLeft: sidebarWidth }}

@@ -4145,6 +4145,7 @@ body:has(.fidelity-history, .fidelity-history-detail) {
 .fd-overview-title-row { display: flex; height: 28px; align-items: center; justify-content: space-between; gap: 12px; }
 .fd-overview-title-row .t3-share-mobile-button { margin: -8px -4px -8px 0; }
 .t3-share-legacy-row { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+.mobile-sidebar .t3-share-nav[aria-disabled="true"] { opacity: .45; }
 .t3-share-mobile-button { display: inline-flex; min-height: 44px; align-items: center; gap: .375rem; padding: 0 .25rem 0 .5rem; color: hsl(var(--primary)); font-size: 15px; font-weight: 600; }
 .t3-share-mobile-button svg { width: 18px; height: 18px; }
 .t3-share-mobile { display: flex; flex-direction: column; gap: 1rem; }

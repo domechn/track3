@@ -3,13 +3,14 @@ import { useTranslation } from "@/mobile/i18n";
 import { useHaptics, useSizeClass } from "@/mobile/components/mobile";
 import { MobileIcon } from "@/mobile/components/mobile/icons";
 import { TrackLogo } from "@/components/brand/track-logo";
-import { useContext } from "react";
+import { useContext, useId } from "react";
+import { shareUnavailableKey, type ShareNavAction } from "@/components/share-card/share-availability";
 import { DisplayCurrencyContext } from "@/contexts/display-currency";
 import CurrencySwitchButton from "@/components/currency-switch-button";
 import {
   ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, DashboardIcon, BarChartIcon,
   BackpackIcon, MixIcon, LayersIcon, ClockIcon, ActivityLogIcon,
-  BellIcon, RocketIcon, GearIcon,
+  BellIcon, RocketIcon, GearIcon, Share1Icon,
 } from "@radix-ui/react-icons";
 
 export type MobileTab = "overview" | "history" | "analytics" | "more";
@@ -83,11 +84,30 @@ export function MobileNavigation(props: { unread?: number; onTabSwitch?: (rootTa
   return <Navigation {...props} />;
 }
 
-export function MobileSidebar(props: { unread?: number; onTabSwitch?: (rootTap: boolean) => void; collapsed?: boolean; onCollapse?: () => void }) {
+// iPad rail action (not a route): opens the share sheet the Layout mounts, on any page.
+function MobileShareItem({ share, collapsed }: { share: ShareNavAction; collapsed: boolean }) {
+  const { t } = useTranslation();
+  const label = t("share.button");
+  const reasonKey = shareUnavailableKey(share.state);
+  const reason = reasonKey ? t(reasonKey) : "";
+  const reasonId = useId();
+  return <>
+    <button type="button" className="t3-nav-item mobile-rail-item t3-share-nav" aria-haspopup="dialog" data-state={share.state}
+      aria-label={collapsed ? label : undefined} title={collapsed || reason ? reason || label : undefined}
+      aria-disabled={reason ? true : undefined} aria-describedby={reason ? reasonId : undefined}
+      onClick={() => { if (!reason) share.onOpen(); }}>
+      <Share1Icon aria-hidden="true" />
+      {!collapsed && <span className="mobile-nav-label">{label}</span>}
+    </button>
+    {reason && <span id={reasonId} className="sr-only">{reason}</span>}
+  </>;
+}
+
+export function MobileSidebar(props: { unread?: number; onTabSwitch?: (rootTap: boolean) => void; collapsed?: boolean; onCollapse?: () => void; share?: ShareNavAction }) {
   const { t } = useTranslation();
   const displayCurrency = useContext(DisplayCurrencyContext);
   const { pathname } = useLocation();
-  const { collapsed = false, unread = 0, onCollapse, onTabSwitch } = props;
+  const { collapsed = false, unread = 0, onCollapse, onTabSwitch, share } = props;
   const groups = [
     { items: [{ to: "/overview", key: "nav.overview", icon: DashboardIcon }] },
     { label: t("nav.analyze"), items: [
@@ -132,6 +152,7 @@ export function MobileSidebar(props: { unread?: number; onTabSwitch?: (rootTap: 
       {displayCurrency && <CurrencySwitchButton preferredCurrency={displayCurrency.preferredCurrency}
         displayCurrency={displayCurrency.displayCurrency} onToggle={displayCurrency.toggleDisplayCurrency}
         disabled={displayCurrency.switching} collapsed={collapsed} mobile />}
+      {share && <MobileShareItem share={share} collapsed={collapsed} />}
       {renderItem({ to: "/settings", key: "nav.settings", icon: GearIcon })}
       <button type="button" className="mobile-sidebar-collapse" onClick={onCollapse}
         aria-label={t(collapsed ? "sidebar.expand" : "sidebar.collapse")} aria-expanded={!collapsed}>

@@ -27,7 +27,7 @@ async function choose(page: Page, group: string, option: string) {
   await page.getByRole("radiogroup", { name: group }).getByRole("radio", { name: option, exact: true }).click();
 }
 
-test("Overview share image keeps money off by default, hides sources and exports a PNG", async ({ browser }, testInfo) => {
+test("Sidebar share image keeps money off by default, hides sources and exports a PNG", async ({ browser }, testInfo) => {
   test.setTimeout(180_000);
   test.skip(testInfo.project.name !== "desktop");
   mkdirSync(output, { recursive: true });
@@ -41,7 +41,7 @@ test("Overview share image keeps money off by default, hides sources and exports
     await page.goto("/#/overview");
     await expect(page.locator(".t3-hero-value")).toContainText("$", { timeout: 30_000 });
     await expect(page.locator("[aria-busy='true']")).toHaveCount(0, { timeout: 30_000 });
-    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await page.locator("aside.t3-desktop-rail").getByRole("button", { name: "Share", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Share image" });
     const layout = dialog.locator(".t3-share-layout");
     await expect(layout).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
@@ -124,7 +124,7 @@ test("Overview share image keeps money off by default, hides sources and exports
     // Reopening resets every money option to off.
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await page.locator("aside.t3-desktop-rail").getByRole("button", { name: "Share", exact: true }).click();
     await expect(layout).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
     for (const name of ["Total value", "Profit/loss amount", "Per-coin amount and price"]) {
       await expect(dialog.getByRole("switch", { name })).toHaveAttribute("aria-checked", "false");
@@ -181,4 +181,73 @@ test("Share card renderer lays out edge cases: eleven rows, Chinese labels and m
   expect(cases.find((item) => item.name.includes("history-missing"))!.alt).toContain("收益率 · 1年: — (此区间历史数据不足)");
   expect(cases.find((item) => item.name.includes("cost-basis"))!.alt).toContain("收益率 · 30天: — (部分币种缺少成本)");
   for (const item of cases.filter((entry) => !entry.name.includes("money"))) expect(item.alt).not.toMatch(money);
+});
+
+// The Share action lives in the sidebar footer, above Settings, on every page; it is not on the Overview header.
+test("desktop sidebar Share opens the same card from another page, collapsed and expanded", async ({ browser }, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(testInfo.project.name !== "desktop");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, colorScheme: "light", reducedMotion: "reduce", timezoneId: "UTC" });
+  try {
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
+    await page.addInitScript(() => localStorage.setItem("track3-ui-theme", "light"));
+    await installTauriBridge(page, { fidelitySample: "full" });
+    await page.goto("/#/overview");
+    await expect(page.locator(".t3-hero-value")).toContainText("$", { timeout: 30_000 });
+    await expect(page.locator(".t3-overview-heading").getByRole("button")).toHaveCount(0);
+    await page.locator("aside.t3-desktop-rail").getByRole("button", { name: "Share", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Share image" });
+    await expect(dialog.locator(".t3-share-layout")).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+    await dialog.getByRole("switch", { name: "Total value" }).click();
+    const overviewAlt = await dialog.getByTestId("share-card-canvas").getAttribute("aria-label");
+    expect(overviewAlt).toMatch(/Total value: \$[\d,]+\.\d\d/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    for (const [route, expand] of [["/#/history", false], ["/#/summary", true]] as const) {
+      await page.goto(route);
+      await expect(page.locator("[data-boot-state='ready']")).toHaveCount(1, { timeout: 30_000 });
+      const rail = page.locator("aside.t3-desktop-rail");
+      if (expand) await rail.getByRole("button", { name: "Expand sidebar" }).click();
+      const share = rail.getByRole("button", { name: "Share", exact: true });
+      await expect(share).toHaveAttribute("data-state", "ready");
+      // Footer order: Share sits directly above Settings.
+      const order = await rail.locator(".t3-rail-footer").evaluate((footer) =>
+        [...footer.querySelectorAll(".t3-nav-item:not([aria-hidden='true'])")].map((item) => item.getAttribute("aria-label") ?? item.textContent?.trim()));
+      expect(order.slice(-2)).toEqual(["Share", "Settings"]);
+      if (expand) await expect(share).toHaveText("Share");
+      await share.click();
+      await expect(dialog.locator(".t3-share-layout")).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+      await dialog.getByRole("switch", { name: "Total value" }).click();
+      await expect(dialog.getByTestId("share-card-canvas")).toHaveAttribute("aria-label", overviewAlt!);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("desktop sidebar Share is unavailable and says why when there is no data", async ({ browser }, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(testInfo.project.name !== "desktop");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: "reduce", timezoneId: "UTC" });
+  try {
+    const page = await context.newPage();
+    await installTauriBridge(page, { emptyPortfolio: true });
+    await page.goto("/#/settings");
+    await expect(page.locator("[data-boot-state='empty']")).toHaveCount(1, { timeout: 30_000 });
+    const share = page.locator("aside.t3-desktop-rail").getByRole("button", { name: "Share", exact: true });
+    await expect(share).toHaveAttribute("data-state", "empty");
+    await expect(share).toHaveAttribute("aria-disabled", "true");
+    await expect(share).toHaveAccessibleDescription("Nothing to share yet. Add a source and refresh first.");
+    await share.hover();
+    await expect(page.getByRole("tooltip")).toContainText("Nothing to share yet.");
+    // Playwright treats aria-disabled as disabled; force the click to prove it does nothing.
+    await share.click({ force: true });
+    await expect(page.getByRole("dialog", { name: "Share image" })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });

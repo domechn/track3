@@ -71,6 +71,7 @@ import TopCoinsRank from "@/mobile/components/top-coins-rank";
 import ProfitSummary from "@/mobile/components/profit-summary";
 import LatestAssetsPercentage from "@/mobile/components/latest-assets-percentage";
 import AssetsPercentageChange from "@/mobile/components/assets-percentage-change";
+import { ShareSheetPanel } from "@/mobile/components/share-sheet";
 import { ANALYTICS_DESTINATIONS_EVENT, MobileNavigation, MobileSidebar, routeTitle, tabForPath, tabRoots, type MobileTab } from "@/mobile/components/mobile/navigation";
 import { MobileIcon, type MobileIconName } from "@/mobile/components/mobile/icons";
 import { useAlertBadge } from "@/mobile/components/use-alert-badge";
@@ -307,6 +308,7 @@ function Layout({
     () => window.innerWidth >= 700 && window.innerHeight < 500,
   );
   const unread = useAlertBadge();
+  const [shareOpen, setShareOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const currentTab = tabForPath(location.pathname, sizeClass.width === "wide");
@@ -416,7 +418,10 @@ function Layout({
       data-height-class={sizeClass.height} data-sidebar-collapsed={sidebarCollapsed}
       data-header-collapsed={headerCollapsed}>
       <MobileSidebar unread={unread} collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((value) => !value)}
-        onTabSwitch={onTabSwitch} />
+        onTabSwitch={onTabSwitch} share={{ state: bootState, onOpen: () => setShareOpen(true) }} />
+      {/* iPad: the sidebar Share item opens this from any page. The phone has no sidebar and keeps its Overview button. */}
+      <ShareSheetPanel currency={currentCurrency} quoteColor={quoteColor}
+        open={shareOpen && bootState === "ready" && sizeClass.width !== "compact"} onOpenChange={setShareOpen} />
       <div
         className="app-content transition-[margin-left] duration-300 ease-in-out"
       >

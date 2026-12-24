@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Share1Icon } from "@radix-ui/react-icons";
 import type { CurrencyRateDetail, QuoteColor } from "@/middlelayers/types";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -50,22 +49,20 @@ function ShareDialogBody({ currency, quoteColor }: { currency: CurrencyRateDetai
   </div>;
 }
 
-export default function ShareDialog({ currency, quoteColor }: { currency: CurrencyRateDetail; quoteColor: QuoteColor }) {
+// Controlled: the trigger is the Share action in the desktop sidebar, so the dialog opens
+// from any page. It loads its own data (useShareData), independent of the current route.
+export default function ShareDialog({ currency, quoteColor, open, onOpenChange }: {
+  currency: CurrencyRateDetail; quoteColor: QuoteColor; open: boolean; onOpenChange: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return <>
-    <Button variant="outline" size="sm" className="t3-share-button" onClick={() => setOpen(true)}>
-      <Share1Icon aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />{t("share.button")}
-    </Button>
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="t3-share-dialog">
-        <DialogHeader>
-          <DialogTitle>{t("share.title")}</DialogTitle>
-          <DialogDescription>{t("share.description")}</DialogDescription>
-        </DialogHeader>
-        {/* Mounted only while open, so the options reset to their defaults on every opening. */}
-        {open && <ShareDialogBody currency={currency} quoteColor={quoteColor} />}
-      </DialogContent>
-    </Dialog>
-  </>;
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="t3-share-dialog">
+      <DialogHeader>
+        <DialogTitle>{t("share.title")}</DialogTitle>
+        <DialogDescription>{t("share.description")}</DialogDescription>
+      </DialogHeader>
+      {/* Mounted only while open, so the options reset to their defaults on every opening. */}
+      {open && <ShareDialogBody currency={currency} quoteColor={quoteColor} />}
+    </DialogContent>
+  </Dialog>;
 }

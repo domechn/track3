@@ -33,7 +33,7 @@ for (const [width, height] of [[1024, 768], [1180, 820], [1280, 800], [1280, 600
       await useCny(page);
       await page.reload();
       await expect(page.locator(".t3-hero-value")).toContainText("¥", { timeout: 30_000 });
-      await page.getByRole("button", { name: "分享", exact: true }).click();
+      await page.locator("aside.t3-desktop-rail").getByRole("button", { name: "分享", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "分享图片" });
       const layout = dialog.locator(".t3-share-layout");
       await expect(layout).toHaveAttribute("data-state", "ready", { timeout: 30_000 });

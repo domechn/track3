@@ -30,7 +30,6 @@ import { syncRuntime } from "@/middlelayers/sync/runtime";
 import PartialOverview, { usePartialOverview } from "./partial-overview";
 import { overviewRefreshActivityEvent } from "./source-status-event";
 import { useSectionLoadGate } from "./use-section-load-gate";
-import ShareDialog from "./share-card/share-dialog";
 
 const MAIN_COMPONENT_COUNT = 3;
 
@@ -90,10 +89,7 @@ const App = ({
     <OverviewLoadingContext.Provider value={loadingContextValue}>
       <div className="relative min-h-[400px]" aria-busy={pageLoading} data-state={loadState}>
         <div className="t3-overview-heading">
-          <div className="t3-overview-title-row">
-            <h1>{t("overview.h1")}</h1>
-            <ShareDialog currency={currency} quoteColor={quoteColor} />
-          </div>
+          <h1>{t("overview.h1")}</h1>
           <p>{refreshRunning ? t("refresh.fidelity.progressHeading").replace("{total}", String(statuses.length))
             : weekBased && weekValueAt >= 0 && weekTotal > 0 ? <>
             {summary.slice(0, weekValueAt)}<b>{weekValue}</b>{summary.slice(weekValueAt + weekValue.length)}

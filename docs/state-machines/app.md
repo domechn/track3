@@ -176,6 +176,17 @@ stateDiagram-v2
 
 ## Share image dialog
 
+Entry points: on desktop and iPad the Share item in the sidebar footer, above Settings (`src/components/sidebar/index.tsx`, `MobileSidebar` in `src/mobile/components/mobile/navigation.tsx`). It is an action, not a route: the desktop `Layout` mounts the controlled `ShareDialog` and the iPad `Layout` mounts `ShareSheetPanel`, so it opens on any page and loads its own data (`useShareData`), never the current page's. The phone keeps the Share button in the Overview header. The sidebar item takes the boot phase as its availability:
+
+| boot phase | sidebar Share item |
+|---|---|
+| `ready` | enabled, opens the dialog or sheet |
+| `booting` | `aria-disabled`, reason `share.unavailable.booting` |
+| `empty` | `aria-disabled`, reason `share.unavailable.empty` |
+| `failed` | `aria-disabled`, reason `share.unavailable.failed` |
+
+- DOM: the item is `button.t3-share-nav` with `data-state` set to the boot phase and `aria-haspopup="dialog"`. When unavailable it stays focusable; the reason is its accessible description and its tooltip (desktop) or title (iPad).
+
 State: `useShareCard()` in `src/components/share-card/use-share-card.ts` (data phase) and the `action` state in `src/components/share-card/share-dialog.tsx` and `src/mobile/components/share-sheet.tsx`. The options are component state that is mounted only while the dialog or sheet is open, so every opening starts from `defaultShareOptions()` with the money options off and Allocation and Return on. Nothing is persisted.
 
 ```mermaid

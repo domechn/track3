@@ -12,7 +12,15 @@ vi.mock("@/middlelayers/charts", () => charts);
 const exporter = vi.hoisted(() => ({ copyShareCard: vi.fn(), exportShareCard: vi.fn() }));
 vi.mock("./export", async (original) => ({ ...(await original<typeof import("./export")>()), ...exporter }));
 
+import { useState } from "react";
 import ShareDialog from "./share-dialog";
+
+// The trigger lives in the desktop sidebar (src/components/sidebar); this stands in for it.
+function Harness() {
+  const [open, setOpen] = useState(false);
+  return <><button type="button" onClick={() => setOpen(true)}>Share</button>
+    <ShareDialog currency={currency} quoteColor="green-up-red-down" open={open} onOpenChange={setOpen} /></>;
+}
 
 const day = 86_400_000;
 const latest = new Date("2026-10-31T08:00:00Z");
@@ -53,8 +61,15 @@ async function open() {
 }
 
 describe("ShareDialog", () => {
+  it("renders no trigger of its own and nothing while closed", () => {
+    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" open={false} onOpenChange={() => {}} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(charts.queryLatestAssetsPercentage).not.toHaveBeenCalled();
+  });
+
   it("opens with money off, draws no amounts or wallets, and resets money options on reopen", async () => {
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     let dialog = await open();
     for (const name of moneySwitches) expect(within(dialog).getByRole("switch", { name })).toHaveAttribute("aria-checked", "false");
     const alt = within(dialog).getByRole("img").getAttribute("aria-label")!;
@@ -80,7 +95,7 @@ describe("ShareDialog", () => {
   // nothing is persisted, so turning them off only lasts until the dialog closes.
   it("opens with Allocation and Return on, and turns them back on after a reopen", async () => {
     localStorage.clear();
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     let dialog = await open();
     const contentSwitches = ["Allocation percentages", "Return %"];
     for (const name of contentSwitches) expect(within(dialog).getByRole("switch", { name })).toHaveAttribute("aria-checked", "true");
@@ -94,7 +109,7 @@ describe("ShareDialog", () => {
   });
 
   it("saves and copies the current card and reports the result", async () => {
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     const dialog = await open();
     const layout = dialog.querySelector(".t3-share-layout")!;
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save PNG" })); });
@@ -109,7 +124,7 @@ describe("ShareDialog", () => {
 
   it("shows a dash and the reason when the range has too little history", async () => {
     charts.getAvailableDates.mockResolvedValue([new Date(latest.getTime() - 3 * day), latest]);
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).getByRole("img")).toHaveAttribute("aria-label", expect.stringContaining("Return · 30D: — (Not enough history for this range)")));
@@ -117,7 +132,7 @@ describe("ShareDialog", () => {
   });
 
   it("lets hand-picked holdings include a losing coin", async () => {
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     const dialog = await open();
     fireEvent.click(within(dialog).getByRole("radio", { name: "Pick" }));
     const picker = within(dialog).getByRole("group", { name: "Coins on the card" });
@@ -126,7 +141,7 @@ describe("ShareDialog", () => {
   });
 
   it("links per-coin details to Total value and says what the money options reveal", async () => {
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     const dialog = await open();
     expect(within(dialog).getByTestId("share-money-reveals")).toHaveTextContent("Profit/loss amount with Return % shows your cost basis");
     expect(within(dialog).getByTestId("share-money-reveals")).toHaveTextContent("Total value with allocation percentages shows what each coin is worth");
@@ -145,7 +160,7 @@ describe("ShareDialog", () => {
   it("keeps Copy and Save disabled while returns load", async () => {
     let finish!: (value: unknown) => void;
     charts.calculateTotalProfit.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).getByRole("img")).toHaveAttribute("aria-label", expect.stringContaining("Loading")));
@@ -161,7 +176,7 @@ describe("ShareDialog", () => {
   it("locks the options while an export runs", async () => {
     let finish!: (value: boolean) => void;
     exporter.exportShareCard.mockReturnValue(new Promise<boolean>((resolve) => { finish = resolve; }));
-    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    render(<Harness />);
     const dialog = await open();
     const layout = dialog.querySelector(".t3-share-layout")!;
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save PNG" })); });
