@@ -91,7 +91,7 @@ stateDiagram-v2
 | setup ok | Starting | Ready (`DatabasePath` managed at `app.rs:730`, key set at `app.rs:738`) |
 | any setup error | Starting | process exit, no window |
 
-The device key migration (`migrate_to_device_key`) is the one desktop step that never returns an error to setup. Every outcome (`NotNeeded`, `Migrated`, `Skipped`, `Failed`, `RecoveryRequired`) is logged and startup continues. `RecoveryRequired` closes the encrypt write gate until the next start. A failure of the pending-rotation recovery that runs before it still ends the process, as before.
+The device key migration (`migrate_to_device_key`) is the one desktop step that never returns an error to setup. Every outcome (`NotNeeded`, `Migrated`, `Skipped`, `Failed`, `RecoveryRequired`) is logged and startup continues. `RecoveryRequired` closes the encrypt write gate until the next start, and the frontend closes its own gate at boot (`encryption_writes_blocked`). A failure of the pending-rotation recovery that runs before it still ends the process, as before; a journaled row or chat deleted while the journal was pending no longer causes one (see [../device-key.md](../device-key.md), "While a journal is pending").
 
 Nothing pins the desktop table.
 

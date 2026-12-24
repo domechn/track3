@@ -15,7 +15,8 @@ use super::files::{
 pub(super) const JOURNAL_NAME: &str = ".ent-key-rotation.json";
 pub(super) const MAX_JOURNAL_BYTES: usize = 64 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+/// Ordered: a later variant means every earlier step is durable.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum RotationPhase {
     Prepared,
     FilesReplaced,
@@ -65,6 +66,24 @@ pub(super) fn write_with_parent_sync_failpoint(
 ) -> Result<(), String> {
     let staged = stage(app_data_dir, journal)?;
     replace_staged_with_parent_sync_failpoint(&staged, &path(app_data_dir), true)
+}
+
+/// Size of the journal as `stage` would write it, without allocating it.
+pub(super) fn serialized_len(journal: &RotationJournal) -> Result<usize, String> {
+    struct Counter(usize);
+    impl std::io::Write for Counter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0 += buf.len();
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut counter = Counter(0);
+    serde_json::to_writer(&mut counter, journal)
+        .map_err(|error| format!("failed to serialize rotation journal: {error}"))?;
+    Ok(counter.0)
 }
 
 pub(super) fn stage(app_data_dir: &Path, journal: &RotationJournal) -> Result<PathBuf, String> {

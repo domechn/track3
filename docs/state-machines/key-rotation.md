@@ -92,12 +92,17 @@ While blocked, `Ent::encrypt` (`ent.rs:152`) returns `RECOVERY_REQUIRED_MESSAGE`
 | `mod.rs:108` `gate_writes` | maps a command result to block, unblock or no change |
 | `mod.rs:161` `rotate_encryption_key_for_command`, `mod.rs:188` `reset_encryption_key_for_command`, `mod.rs:293` test wrapper | the only callers of `gate_writes` |
 | `device_key.rs` `migrate_to_device_key` | `block_writes` on `RecoveryRequired` |
+| `mod.rs` `delete_configuration_row` | reads the flag; refuses the delete while it is set |
 
-The frontend has the same gate in `src/middlelayers/encryption-write-gate.ts` (`recoveryRequired`), with the same message. It rejects before calling Rust and is lost on a webview reload; the Rust gate is the one that holds.
+The frontend has the same gate in `src/middlelayers/encryption-write-gate.ts` (`recoveryRequired`), with the same message. It rejects before calling Rust. `initEncryptionWriteGate()` reads the Rust flag through `encryption_writes_blocked` at boot (`src/main.tsx`), so the gate is also closed after the startup device key migration and after a webview reload. The frontend gate also covers deletes, which do not encrypt; configuration deletes additionally go through `delete_configuration`, which refuses in Rust while the flag is set.
+
+Recovery does not depend on the gate alone. A journaled row or session file that disappears anyway does not fail startup: at `KeyCommitted` recovery only cleans up, from `DatabaseCommitted` (rows) or `FilesReplaced` (files) a missing target was deleted on purpose and is skipped, and before that the journaled value is put back. See "While a journal is pending" in [../device-key.md](../device-key.md).
 
 ### Tests that pin this
 
 - `src-tauri/src/ent.rs`: `encrypt_succeeds_after_set_key_and_after_change_key`, `encrypt_is_refused_while_writes_are_blocked_and_decrypt_still_works` (`cargo test --locked -p track3-pure-tests --lib ent::`).
+- `src-tauri/src/key_rotation/device_key_tests.rs`: `a_row_deleted_after_the_key_commit_does_not_stop_the_next_start`, `a_row_deleted_before_the_commit_is_recorded_is_restored_and_the_app_opens`.
+- `src/middlelayers/encryption-write-gate.test.ts`: the boot-time check.
 - `src-tauri/src/key_rotation/tests.rs`: `clean_rollback_leaves_encrypt_available`, `recovery_required_blocks_encrypt_until_a_later_rotation_succeeds`.
 - `src/middlelayers/encryption-write-gate.test.ts` for the frontend twin.
 

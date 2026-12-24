@@ -185,14 +185,12 @@ pub(super) async fn verify_new_ciphertext(
 ) -> Result<(), String> {
     let mut connection = database::open(database_path).await?;
     for configuration in &journal.configurations {
-        let current = database::current_configuration_value(&mut connection, configuration.id)
-            .await?
-            .ok_or_else(|| {
-                format!(
-                    "configuration row {} disappeared during verification",
-                    configuration.id
-                )
-            })?;
+        // Runs after the database commit: a missing row was removed on purpose.
+        let Some(current) =
+            database::current_configuration_value(&mut connection, configuration.id).await?
+        else {
+            continue;
+        };
         let valid = if current == configuration.new_ciphertext {
             let key = journal.new_key.clone();
             tokio::task::spawn_blocking(move || Ent::new().decrypt_with_key(current, &key).is_ok())
@@ -215,8 +213,9 @@ pub(super) async fn verify_new_ciphertext(
 
     for session in &journal.sessions {
         let path = session_path(app_data_dir, &session.file_name)?;
-        let current = read_optional_string(&path)?
-            .ok_or_else(|| "session verification file disappeared".to_string())?;
+        let Some(current) = read_optional_string(&path)? else {
+            continue;
+        };
         let valid = if current == session.new_ciphertext {
             let key = journal.new_key.clone();
             tokio::task::spawn_blocking(move || Ent::new().decrypt_with_key(current, &key).is_ok())

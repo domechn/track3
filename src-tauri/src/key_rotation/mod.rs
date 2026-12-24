@@ -266,6 +266,21 @@ fn remove_default_key_file(app_data_dir: &Path) -> Result<(), String> {
     }
 }
 
+/// Deletes one configuration row for the frontend. Refused while a rotation
+/// journal is pending (writes blocked): recovery replays the journaled rows,
+/// so they must stay as the journal describes until the next start.
+pub async fn delete_configuration_row(
+    database_path: &Path,
+    ent: &Ent,
+    id: i64,
+) -> Result<(), String> {
+    let _rotation_guard = ROTATION_MUTEX.lock().await;
+    if ent.writes_blocked() {
+        return Err(RECOVERY_REQUIRED_MESSAGE.to_string());
+    }
+    database::delete_configuration_row(database_path, id).await
+}
+
 pub async fn recover_pending_rotation(
     database_path: &Path,
     app_data_dir: &Path,
@@ -440,6 +455,21 @@ async fn execute_forward(
 ) -> Result<(), ExecutionError> {
     crash_after(failpoint, RotationPhase::Prepared)?;
 
+    // A journal at `KeyCommitted` only lacks cleanup: every value was written
+    // and verified before the phase was recorded. Rows and chats changed or
+    // deleted since then (the journal can outlive a session when its unlink
+    // fails) are the user's and must not be compared again.
+    if journal.phase == RotationPhase::KeyCommitted {
+        replace_key_file(app_data_dir, journal, failpoint)?;
+        activate_key(ent, &journal.old_key, &journal.new_key)
+            .map_err(ExecutionError::operational)?;
+        return cleanup_rotation(app_data_dir, journal, CleanupFailpoint::None).map_err(|error| {
+            ExecutionError::committed_warning(format!(
+                "encryption key committed; cleanup incomplete: {error}"
+            ))
+        });
+    }
+
     replace_session_files(app_data_dir, journal, failpoint)?;
     crash_at(
         failpoint,
@@ -543,6 +573,14 @@ fn replace_session_files(
     for (index, session) in journal.sessions.iter().enumerate() {
         let target =
             session_path(app_data_dir, &session.file_name).map_err(ExecutionError::operational)?;
+        // Already replaced, then deleted by the user: keep it deleted.
+        if journal.phase >= RotationPhase::FilesReplaced
+            && read_optional_string(&target)
+                .map_err(ExecutionError::operational)?
+                .is_none()
+        {
+            continue;
+        }
         let file_failpoint = if index == 0 {
             match failpoint {
                 RotationFailpoint::CrashDuringBackupStaging => {
@@ -719,6 +757,11 @@ fn validate_journal(journal: &RotationJournal) -> Result<(), String> {
         }
         validate_ciphertext(&session.old_ciphertext)?;
         validate_ciphertext(&session.new_ciphertext)?;
+    }
+    // Checked here as well as in `journal::write`, so a plan that cannot be
+    // journaled fails before the device key migration takes a backup.
+    if journal::serialized_len(journal)? > journal::MAX_JOURNAL_BYTES {
+        return Err("rotation journal is too large".to_string());
     }
     Ok(())
 }

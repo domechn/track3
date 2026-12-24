@@ -73,6 +73,24 @@ fn decrypt_with_key(data: String, key: String) -> Result<String, String> {
     }
 }
 
+/// True while a key rotation journal is pending (`Ent::block_writes`). The
+/// frontend reads it at boot and closes its write gate, so configuration and
+/// session deletes stop as well as encrypted writes.
+#[tauri::command]
+fn encryption_writes_blocked() -> bool {
+    ENT.writes_blocked()
+}
+
+/// Configuration deletes go through the backend so they can be refused while
+/// writes are blocked; see `key_rotation::delete_configuration_row`.
+#[tauri::command]
+async fn delete_configuration(
+    database_path: tauri::State<'_, DatabasePath>,
+    id: i64,
+) -> Result<(), String> {
+    crate::key_rotation::delete_configuration_row(&database_path.0, &ENT, id).await
+}
+
 #[cfg(not(target_os = "ios"))]
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +99,8 @@ struct EncryptionKeyState {
     /// Some encrypted value cannot be read with the active key or the legacy
     /// fallback, for example after `.ent-key` was lost. See docs/device-key.md.
     unreadable: bool,
+    /// A rotation journal is pending; changes are blocked until restart.
+    recovery_required: bool,
 }
 
 #[cfg(not(target_os = "ios"))]
@@ -96,7 +116,11 @@ async fn encryption_key_kind(
     let kind = crate::startup_security::encryption_key_kind(&ENT.current_key()?);
     let unreadable =
         crate::key_rotation::unreadable_encrypted_data(&database_path.0, &app_dir, &ENT).await?;
-    Ok(EncryptionKeyState { kind, unreadable })
+    Ok(EncryptionKeyState {
+        kind,
+        unreadable,
+        recovery_required: ENT.writes_blocked(),
+    })
 }
 
 #[tauri::command]
@@ -992,6 +1016,8 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,
@@ -1039,6 +1065,8 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,
@@ -1084,6 +1112,8 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,
@@ -1116,6 +1146,8 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,

@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 
 export type EncryptionKeyKind = "default" | "device" | "custom";
 /** Result of the `encryption_key_kind` command; see docs/device-key.md. */
-export type EncryptionKeyState = { kind: EncryptionKeyKind; unreadable: boolean };
+export type EncryptionKeyState = { kind: EncryptionKeyKind; unreadable: boolean; recoveryRequired?: boolean };
 
 const keyStatusLabel: Record<EncryptionKeyKind, string> = {
   default: "data.encryption.key.defaultStatus",
@@ -44,6 +44,7 @@ export function SecurityDesign(p: Props) {
         {p.keyState?.kind === "default" && <p>{t("data.encryption.key.sharedDefault")}</p>}
         {p.keyState?.kind === "device" && <p>{t("data.encryption.key.deviceDescription")}</p>}</div>
         {p.keyState && <span className={`t3-b-pill ${p.keyState.kind === "default" ? "testing" : "connected"}`}>{t(encryptionKeyStatusLabel(p.keyState.kind))}</span>}</div>
+      {p.keyState?.recoveryRequired && <div className="t3-b-banner warning" role="alert"><ExclamationTriangleIcon /><div><span>{t("data.encryption.key.recovery.required")}</span></div></div>}
       {p.keyState?.unreadable && <div className="t3-b-banner warning" role="alert"><ExclamationTriangleIcon /><div><span>{t("data.encryption.key.unreadable")}</span></div></div>}
       <div className="t3-b-kpis">
         <div><small>{t("fidelity.settingsB.security.keyId")}</small><strong>—</strong></div>

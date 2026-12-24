@@ -47,6 +47,13 @@ it("tells the user what to do when saved secrets cannot be decrypted", () => {
   expect(screen.getByRole("alert")).toHaveTextContent(/put the original \.ent-key file back/);
 });
 
+it("says a restart is needed when the startup key migration left a journal", () => {
+  render(<SecurityDesign syncReady encKeyInput="" setEncKeyInput={vi.fn()} encKeyConfirm=""
+    setEncKeyConfirm={vi.fn()} encKeySaving={false} keyRotated={false}
+    keyState={{ kind: "device", unreadable: false, recoveryRequired: true }} onReset={vi.fn()} onRotate={vi.fn()} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Encryption key recovery is required. Restart Track3");
+});
+
 // Mirrors the page binding: saving goes true then false around every attempt, the banner flag is set only on success.
 function RotationHarness({ rotated = false, rotate }: { rotated?: boolean; rotate: () => Promise<boolean> }) {
   const [saving, setSaving] = useState(false);

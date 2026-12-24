@@ -17,13 +17,15 @@ use crate::ent::Ent;
 use crate::startup_security::{is_device_key, load_encryption_key, LEGACY_ENCRYPTION_KEY};
 
 use super::{
+    delete_configuration_row,
     device_key::{
         migrate_to_device_key, migrate_with_failpoint, remove_expired_device_key_backup,
-        unreadable_encrypted_data, DeviceKeyMigration, MigrationFailpoint, BACKUP_DIR_NAME,
+        unreadable_encrypted_data, unreadable_with_stats, DeviceKeyMigration, MigrationFailpoint,
+        BACKUP_DIR_NAME,
     },
     recover_pending_rotation, reset_encryption_key_for_command, rotate_encryption_key,
     rotate_encryption_key_for_command, rotate_with_failpoint, RotationCommandError,
-    RotationFailpoint, RotationPhase, PUBLIC_KEY_REFUSED,
+    RotationFailpoint, RotationPhase, PUBLIC_KEY_REFUSED, RECOVERY_REQUIRED_MESSAGE,
 };
 
 use super::tests::tauri;
@@ -112,6 +114,26 @@ impl Install {
 
     fn backup(&self) -> PathBuf {
         self.app_data_dir.join(BACKUP_DIR_NAME)
+    }
+
+    /// Installed backup directories (not staging), by name.
+    fn backups(&self) -> Vec<PathBuf> {
+        let Ok(entries) = fs::read_dir(self.backup()) else {
+            return Vec::new();
+        };
+        let mut backups = entries
+            .map(|entry| entry.unwrap())
+            .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>();
+        backups.sort();
+        backups
+    }
+
+    fn only_backup(&self) -> PathBuf {
+        let backups = self.backups();
+        assert_eq!(backups.len(), 1, "{backups:?}");
+        backups[0].clone()
     }
 }
 
@@ -267,7 +289,11 @@ async fn assert_data_uses_key(install: &Install, key: &str) {
 
 /// The backup is the untouched 0.9.29 state, readable with the public key.
 async fn assert_backup_is_the_old_state(install: &Install) {
-    let backup = install.backup();
+    assert_holds_the_old_state(&install.only_backup()).await;
+}
+
+async fn assert_holds_the_old_state(backup: &Path) {
+    let backup = backup.to_path_buf();
     let rows = configuration_at(&backup.join("track3.db")).await;
     for (id, ciphertext, _) in ENCRYPTED_ROWS {
         assert_eq!(rows.get(&id).unwrap(), ciphertext, "backup row {id}");
@@ -281,6 +307,7 @@ async fn assert_backup_is_the_old_state(install: &Install) {
     {
         use std::os::unix::fs::PermissionsExt;
         for path in [
+            backup.parent().unwrap().to_path_buf(),
             backup.clone(),
             backup.join("track3.db"),
             backup.join("sessions").join(SESSION_FILE),
@@ -295,6 +322,7 @@ fn assert_no_artifacts(install: &Install) {
     for directory in [
         install.app_data_dir.clone(),
         install.app_data_dir.join("ai/sessions"),
+        install.backup(),
     ] {
         let Ok(entries) = fs::read_dir(directory) else {
             continue;
@@ -539,8 +567,22 @@ fn a_fault_at_every_step_keeps_data_usable_and_the_next_start_completes() {
     });
 }
 
+async fn insert_legacy_row(install: &Install, id: i64, plaintext: &str) {
+    let ciphertext = Ent::new()
+        .encrypt_with_key(plaintext.to_string(), LEGACY_ENCRYPTION_KEY)
+        .unwrap();
+    let mut db = connect(&install.database_path).await;
+    sqlx::query("INSERT OR REPLACE INTO configuration (id, data) VALUES (?, ?)")
+        .bind(id)
+        .bind(ciphertext)
+        .execute(&mut db)
+        .await
+        .unwrap();
+    db.close().await.unwrap();
+}
+
 #[test]
-fn an_interrupted_backup_install_restores_the_previous_backup() {
+fn an_interrupted_backup_never_replaces_an_earlier_backup() {
     tauri::async_runtime::block_on(async {
         let install = old_install().await;
         let legacy = || {
@@ -556,38 +598,123 @@ fn an_interrupted_backup_install_restores_the_previous_backup() {
         )
         .await;
         assert!(matches!(first, DeviceKeyMigration::Failed(_)));
-        let manifest = fs::read(install.backup().join("backup.json")).unwrap();
+        let earlier = install.only_backup();
+        let manifest = fs::read(earlier.join("backup.json")).unwrap();
 
+        // The same state again: the existing backup is reused, not copied.
+        let again = migrate_with_failpoint(
+            &install.database_path,
+            &install.app_data_dir,
+            &legacy(),
+            MigrationFailpoint::CrashAfterBackupInstalled,
+        )
+        .await;
+        assert!(matches!(again, DeviceKeyMigration::Failed(_)));
+        assert_eq!(install.backups(), vec![earlier.clone()]);
+
+        // A different state crashes while its backup is staged.
+        insert_legacy_row(&install, 20, "stocks: []").await;
         let second = migrate_with_failpoint(
             &install.database_path,
             &install.app_data_dir,
             &legacy(),
-            MigrationFailpoint::CrashAfterOldBackupMovedAside,
+            MigrationFailpoint::CrashDuringBackupStaging,
         )
         .await;
         assert!(matches!(second, DeviceKeyMigration::Failed(_)));
-        assert!(!install.backup().exists());
+        assert_eq!(install.backups(), vec![earlier.clone()]);
 
-        // The next start cannot migrate (an unreadable row), but the backup
-        // that was moved aside is put back.
-        let mut db = connect(&install.database_path).await;
-        sqlx::query("INSERT INTO configuration (id, data) VALUES (20, '!ent:v2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')")
-            .execute(&mut db)
-            .await
-            .unwrap();
-        db.close().await.unwrap();
+        // The next start removes the staging copy and adds a second backup.
         let (_, outcome) = start(&install).await;
-        assert!(
-            matches!(outcome, DeviceKeyMigration::Skipped(_)),
-            "{outcome:?}"
-        );
-        assert_eq!(
-            fs::read(install.backup().join("backup.json")).unwrap(),
-            manifest
-        );
-        assert_backup_is_the_old_state(&install).await;
+        assert_eq!(outcome, DeviceKeyMigration::Migrated);
+        assert_eq!(fs::read(earlier.join("backup.json")).unwrap(), manifest);
+        assert_holds_the_old_state(&earlier).await;
+        let backups = install.backups();
+        assert_eq!(backups.len(), 2, "{backups:?}");
+        let later = backups.into_iter().find(|path| *path != earlier).unwrap();
+        assert_holds_the_old_state(&later).await;
+        assert!(configuration_at(&later.join("track3.db"))
+            .await
+            .contains_key(&20));
         assert_no_artifacts(&install);
+    });
+}
+
+/// Review P2: a staging directory that cannot be removed (Windows keeps it
+/// while a handle is open; here a file stands in for it) must not keep the
+/// install on the public key.
+#[test]
+fn a_stale_staging_entry_that_cannot_be_removed_does_not_block_the_migration() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        fs::create_dir_all(install.backup()).unwrap();
+        let stuck = install.backup().join(".staging.stuck");
+        fs::write(&stuck, "held open").unwrap();
+
+        let (ent, outcome) = start(&install).await;
+        assert_eq!(outcome, DeviceKeyMigration::Migrated);
+        assert_data_uses_key(&install, &ent.current_key().unwrap()).await;
+        assert_backup_is_the_old_state(&install).await;
+        assert!(stuck.exists());
+    });
+}
+
+/// Review P2: after a lost key file the user re-enters wallets, so the rows
+/// are written again under the public key and the next start migrates again.
+/// The first backup is the only copy of the original secrets and must stay.
+#[test]
+fn a_second_migration_keeps_the_backup_with_the_original_secrets() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        let (_, outcome) = start(&install).await;
+        assert_eq!(outcome, DeviceKeyMigration::Migrated);
+        let original = install.only_backup();
+
+        fs::remove_file(install.key_path()).unwrap();
+        fs::remove_file(install.session_path()).unwrap();
+        for (id, _, _) in ENCRYPTED_ROWS {
+            insert_legacy_row(&install, id, "exchanges: []").await;
+        }
+        let (_, outcome) = start(&install).await;
+        assert_eq!(outcome, DeviceKeyMigration::Migrated);
+
+        assert_holds_the_old_state(&original).await;
+        let backups = install.backups();
+        assert_eq!(backups.len(), 2, "{backups:?}");
+        assert_no_artifacts(&install);
+    });
+}
+
+/// Review P2: an install whose journal can never fit is skipped before the
+/// dry run and the backup, so it does not redo that work at every start.
+#[test]
+fn an_install_too_large_for_the_journal_is_skipped_before_the_backup() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        let chat = "x".repeat(9 * 1024 * 1024);
+        for index in 0..3 {
+            let name = format!("6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e7{index}.json.ent");
+            fs::write(
+                install.app_data_dir.join("ai/sessions").join(name),
+                Ent::new()
+                    .encrypt_with_key(chat.clone(), LEGACY_ENCRYPTION_KEY)
+                    .unwrap(),
+            )
+            .unwrap();
+        }
+        let before = configuration(&install).await;
+
+        let (ent, outcome) = start(&install).await;
+        match &outcome {
+            DeviceKeyMigration::Skipped(reason) => {
+                assert!(reason.contains("too large"), "{reason}")
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(ent.current_key().unwrap(), LEGACY_ENCRYPTION_KEY);
+        assert!(!install.backup().exists());
         assert!(!install.key_path().exists());
+        assert_eq!(configuration(&install).await, before);
     });
 }
 
@@ -599,7 +726,7 @@ fn lost_key_file_is_reported_and_nothing_is_overwritten() {
         assert_eq!(outcome, DeviceKeyMigration::Migrated);
         let key = device_key_on_disk(&install);
         let migrated = configuration(&install).await;
-        let backup_db = fs::read(install.backup().join("track3.db")).unwrap();
+        let backup_db = fs::read(install.only_backup().join("track3.db")).unwrap();
         let saved_key = fs::read(install.key_path()).unwrap();
         fs::remove_file(install.key_path()).unwrap();
 
@@ -615,7 +742,7 @@ fn lost_key_file_is_reported_and_nothing_is_overwritten() {
         assert_eq!(ent.current_key().unwrap(), LEGACY_ENCRYPTION_KEY);
         assert_eq!(configuration(&install).await, migrated);
         assert_eq!(
-            fs::read(install.backup().join("track3.db")).unwrap(),
+            fs::read(install.only_backup().join("track3.db")).unwrap(),
             backup_db
         );
         assert!(
@@ -817,8 +944,8 @@ fn the_backup_is_removed_after_retention_only_when_everything_is_readable() {
                 when,
             )
         };
-        assert!(!remove(now).await.unwrap());
-        assert!(install.backup().exists());
+        assert_eq!(remove(now).await.unwrap(), 0);
+        assert_eq!(install.backups().len(), 1);
 
         let mut db = connect(&install.database_path).await;
         sqlx::query("INSERT INTO configuration (id, data) VALUES (20, '!ent:v2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')")
@@ -826,17 +953,188 @@ fn the_backup_is_removed_after_retention_only_when_everything_is_readable() {
             .await
             .unwrap();
         db.close().await.unwrap();
-        assert!(!remove(later).await.unwrap(), "only readable copy kept");
-        assert!(install.backup().exists());
+        assert_eq!(remove(later).await.unwrap(), 0, "only readable copy kept");
+        assert_eq!(install.backups().len(), 1);
 
-        let mut db = connect(&install.database_path).await;
-        sqlx::query("DELETE FROM configuration WHERE id = 20")
-            .execute(&mut db)
-            .await
-            .unwrap();
-        db.close().await.unwrap();
-        assert!(remove(later).await.unwrap());
+        delete_row(&install, 20).await;
+        assert_eq!(remove(later).await.unwrap(), 1);
         assert!(!install.backup().exists());
         assert_data_uses_key(&install, &device_key_on_disk(&install)).await;
+    });
+}
+
+#[test]
+fn each_backup_expires_from_its_own_creation() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        let (ent, _) = start(&install).await;
+        let older = install.only_backup();
+        // A second backup created 20 days later.
+        let newer = install.backup().join("9999999999-newer000");
+        fs::create_dir(&newer).unwrap();
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(older.join("backup.json")).unwrap()).unwrap();
+        let created = manifest["created_at_unix"].as_u64().unwrap();
+        manifest["created_at_unix"] = (created + 20 * 24 * 60 * 60).into();
+        manifest["content_sha256"] = "other".into();
+        fs::write(newer.join("backup.json"), manifest.to_string()).unwrap();
+
+        let at =
+            |days: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(created + days * 24 * 60 * 60);
+        let removed = remove_expired_device_key_backup(
+            &install.database_path,
+            &install.app_data_dir,
+            &ent,
+            at(31),
+        )
+        .await
+        .unwrap();
+        assert_eq!(removed, 1);
+        assert_eq!(install.backups(), vec![newer.clone()]);
+        let removed = remove_expired_device_key_backup(
+            &install.database_path,
+            &install.app_data_dir,
+            &ent,
+            at(51),
+        )
+        .await
+        .unwrap();
+        assert_eq!(removed, 1);
+        assert!(!install.backup().exists());
+    });
+}
+
+/// Review P2: Settings runs this check on every visit; a second visit
+/// decrypts nothing that did not change.
+#[test]
+fn the_unreadable_check_only_decrypts_changed_values() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        let (ent, _) = start(&install).await;
+        let (unreadable, decrypted) =
+            unreadable_with_stats(&install.database_path, &install.app_data_dir, &ent)
+                .await
+                .unwrap();
+        assert!(!unreadable);
+        assert_eq!(decrypted, ENCRYPTED_ROWS.len() + 1);
+        let (unreadable, decrypted) =
+            unreadable_with_stats(&install.database_path, &install.app_data_dir, &ent)
+                .await
+                .unwrap();
+        assert!(!unreadable);
+        assert_eq!(decrypted, 0);
+
+        insert_legacy_row(&install, 20, "brokers: []").await;
+        let (unreadable, decrypted) =
+            unreadable_with_stats(&install.database_path, &install.app_data_dir, &ent)
+                .await
+                .unwrap();
+        assert!(!unreadable);
+        assert_eq!(decrypted, 1);
+    });
+}
+
+async fn delete_row(install: &Install, id: i64) {
+    let mut db = connect(&install.database_path).await;
+    sqlx::query("DELETE FROM configuration WHERE id = ?")
+        .bind(id)
+        .execute(&mut db)
+        .await
+        .unwrap();
+    db.close().await.unwrap();
+}
+
+/// Review P1: the key is committed, but the journal could not be removed (for
+/// example antivirus holds it on Windows). The app keeps running with writes
+/// blocked; a delete that bypassed the gates must not stop every later start.
+#[test]
+fn a_row_deleted_after_the_key_commit_does_not_stop_the_next_start() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        let ent = Ent::new();
+        ent.set_key(LEGACY_ENCRYPTION_KEY.to_string()).unwrap();
+        let outcome = migrate_with_failpoint(
+            &install.database_path,
+            &install.app_data_dir,
+            &ent,
+            MigrationFailpoint::Rotation(RotationFailpoint::DuringJournalUnlink),
+        )
+        .await;
+        assert!(
+            matches!(outcome, DeviceKeyMigration::RecoveryRequired(_)),
+            "{outcome:?}"
+        );
+        assert!(ent.writes_blocked());
+        assert!(install.app_data_dir.join(".ent-key-rotation.json").exists());
+
+        // The backend refuses the delete while the journal is pending.
+        assert_eq!(
+            delete_configuration_row(&install.database_path, &ent, 994).await,
+            Err(RECOVERY_REQUIRED_MESSAGE.to_string())
+        );
+        assert!(configuration(&install).await.contains_key(&994));
+
+        // A delete that bypassed both gates: removing the AI provider, a sync pull deleting 994, and a chat delete.
+        delete_row(&install, 994).await;
+        fs::remove_file(install.session_path()).unwrap();
+        drop(ent);
+
+        let (restarted, outcome) = start(&install).await;
+        assert_eq!(outcome, DeviceKeyMigration::NotNeeded);
+        let key = device_key_on_disk(&install);
+        assert_eq!(restarted.current_key().unwrap(), key);
+        assert!(!restarted.writes_blocked());
+        let rows = configuration(&install).await;
+        assert!(!rows.contains_key(&994), "the deleted row came back");
+        assert!(
+            !install.session_path().exists(),
+            "the deleted chat came back"
+        );
+        for (id, _, plaintext) in ENCRYPTED_ROWS.iter().filter(|row| row.0 != 994) {
+            assert_eq!(
+                Ent::new().decrypt_with_key(rows[id].clone(), &key).unwrap(),
+                *plaintext,
+                "row {id}"
+            );
+        }
+        assert_no_artifacts(&install);
+
+        // With the journal finished, deletes work again.
+        delete_configuration_row(&install.database_path, &restarted, 997)
+            .await
+            .unwrap();
+        assert!(!configuration(&install).await.contains_key(&997));
+    });
+}
+
+/// The database transaction committed but the journal still says
+/// `FilesReplaced` and the rollback failed. A row deleted in that session is
+/// restored from the journal (nothing is lost) and the app opens.
+#[test]
+fn a_row_deleted_before_the_commit_is_recorded_is_restored_and_the_app_opens() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        let ent = Ent::new();
+        ent.set_key(LEGACY_ENCRYPTION_KEY.to_string()).unwrap();
+        let outcome = migrate_with_failpoint(
+            &install.database_path,
+            &install.app_data_dir,
+            &ent,
+            MigrationFailpoint::Rotation(RotationFailpoint::DuringRollback),
+        )
+        .await;
+        assert!(
+            matches!(outcome, DeviceKeyMigration::RecoveryRequired(_)),
+            "{outcome:?}"
+        );
+        delete_row(&install, 994).await;
+        drop(ent);
+
+        let (restarted, outcome) = start(&install).await;
+        assert_eq!(outcome, DeviceKeyMigration::NotNeeded);
+        let key = device_key_on_disk(&install);
+        assert_eq!(restarted.current_key().unwrap(), key);
+        assert_data_uses_key(&install, &key).await;
+        assert_no_artifacts(&install);
     });
 }

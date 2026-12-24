@@ -1172,8 +1172,9 @@ fn rotation_waits_for_the_process_lock() {
     ));
 
     drop(rotation_guard);
+    // Other tests queue on the same global mutex, each for up to seconds.
     let error = result_rx
-        .recv_timeout(Duration::from_secs(10))
+        .recv_timeout(Duration::from_secs(60))
         .unwrap()
         .unwrap_err();
     assert!(error.contains("at least 8 characters"));

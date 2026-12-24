@@ -3,7 +3,7 @@ use std::path::Path;
 use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
 
 use super::{
-    journal::{ConfigurationRotation, RotationJournal},
+    journal::{ConfigurationRotation, RotationJournal, RotationPhase},
     ExecutionError,
 };
 
@@ -38,7 +38,8 @@ pub(super) async fn replace_configuration_rows(
         .map_err(|error| ExecutionError::operational(format!("database begin failed: {error}")))?;
 
     for configuration in &journal.configurations {
-        normalize_configuration_row(&mut transaction, configuration, use_new).await?;
+        normalize_configuration_row(&mut transaction, configuration, journal.phase, use_new)
+            .await?;
     }
     transaction
         .commit()
@@ -49,6 +50,19 @@ pub(super) async fn replace_configuration_rows(
         .await
         .map_err(|error| ExecutionError::operational(format!("database close failed: {error}")))?;
     Ok(())
+}
+
+pub(super) async fn delete_configuration_row(database_path: &Path, id: i64) -> Result<(), String> {
+    let mut connection = connect(database_path).await?;
+    sqlx::query("DELETE FROM configuration WHERE id = ?")
+        .bind(id)
+        .execute(&mut connection)
+        .await
+        .map_err(|error| format!("configuration delete failed for row {id}: {error}"))?;
+    connection
+        .close()
+        .await
+        .map_err(|error| format!("configuration delete close failed: {error}"))
 }
 
 pub(super) async fn current_configuration_value(
@@ -69,6 +83,7 @@ pub(super) async fn open(database_path: &Path) -> Result<SqliteConnection, Strin
 async fn normalize_configuration_row(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     configuration: &ConfigurationRotation,
+    phase: RotationPhase,
     use_new: bool,
 ) -> Result<(), ExecutionError> {
     let (expected, replacement) = if use_new {
@@ -85,13 +100,29 @@ async fn normalize_configuration_row(
                 "database read failed for configuration row {}: {error}",
                 configuration.id
             ))
-        })?
-        .ok_or_else(|| {
-            ExecutionError::operational(format!(
-                "configuration row {} disappeared during rotation",
-                configuration.id
-            ))
         })?;
+    let Some(current) = current else {
+        // The app keeps running while a journal is pending, so a row can be
+        // deleted before the next start. Neither case may stop startup.
+        if phase >= RotationPhase::DatabaseCommitted {
+            // The row already held the new value: the user removed it.
+            return Ok(());
+        }
+        // Not known to be committed: put the journaled value back rather
+        // than lose it. The user can delete it again.
+        sqlx::query("INSERT INTO configuration (id, data) VALUES (?, ?)")
+            .bind(configuration.id)
+            .bind(replacement)
+            .execute(&mut **transaction)
+            .await
+            .map_err(|error| {
+                ExecutionError::operational(format!(
+                    "database restore failed for configuration row {}: {error}",
+                    configuration.id
+                ))
+            })?;
+        return Ok(());
+    };
     if current == *replacement {
         return Ok(());
     }

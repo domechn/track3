@@ -674,6 +674,7 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
           {keyState && <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t(encryptionKeyStatusLabel(keyState.kind))}</span>}
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
+          {keyState?.recoveryRequired && <p className="text-destructive" role="alert">{t("data.encryption.key.recovery.required")}</p>}
           {keyState?.unreadable && <p className="text-destructive" role="alert">{t("data.encryption.key.unreadable")}</p>}
           {keyState?.kind === "default" && <p className="text-muted-foreground">{t("data.encryption.key.sharedDefault")}</p>}
           {keyState?.kind === "device" && <p className="text-muted-foreground">{t("data.encryption.key.deviceDescription")}</p>}

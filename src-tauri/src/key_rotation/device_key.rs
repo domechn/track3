@@ -2,11 +2,15 @@
 //! key. Design and failure handling: docs/device-key.md.
 
 use std::{
+    collections::HashMap,
     fs,
     io::ErrorKind,
-    path::Path,
+    path::{Path, PathBuf},
+    sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+
+use sha2::{Digest as _, Sha256};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
@@ -20,19 +24,22 @@ use super::{
         canonical_sessions_dir, read_optional_string, reject_link_or_reparse_point, sync_parent,
         write_restricted_new,
     },
-    journal::RotationJournal,
+    journal::{RotationJournal, MAX_JOURNAL_BYTES},
     preflight, recover_locked, rotate_locked, validate_journal, RotationFailpoint, RotationFailure,
     ROTATION_MUTEX,
 };
 
+/// Holds one directory per backup, named `<unix seconds>-<random>`, so a
+/// later backup never replaces an earlier one. See docs/device-key.md.
 pub const BACKUP_DIR_NAME: &str = "device-key-backup";
 const BACKUP_DATABASE_NAME: &str = "track3.db";
 const BACKUP_SESSIONS_DIR: &str = "sessions";
 const BACKUP_MANIFEST_NAME: &str = "backup.json";
-const STAGING_MARKER: &str = ".staging.";
-const ASIDE_SUFFIX: &str = ".old";
+const STAGING_PREFIX: &str = ".staging.";
 /// The backup holds secrets under the public key, so it is not kept forever.
 pub const BACKUP_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// Results of the unreadable-data check, keyed by SHA-256 of key and value.
+const READABILITY_CACHE_LIMIT: usize = 4096;
 
 #[derive(Debug, PartialEq)]
 pub enum DeviceKeyMigration {
@@ -55,7 +62,6 @@ pub(super) enum MigrationFailpoint {
     None,
     CrashDuringBackupStaging,
     FailBackupVerification,
-    CrashAfterOldBackupMovedAside,
     CrashAfterBackupInstalled,
     Rotation(RotationFailpoint),
 }
@@ -65,6 +71,8 @@ struct BackupManifest {
     created_at_unix: u64,
     configuration_rows: usize,
     session_files: usize,
+    /// SHA-256 of the backed-up ciphertexts; an identical state is not copied twice.
+    content_sha256: String,
 }
 
 /// Runs once at desktop startup, after the pending-rotation recovery and the
@@ -117,10 +125,19 @@ pub(super) async fn migrate_locked(
         Ok(_) => return DeviceKeyMigration::NotNeeded,
         Err(error) => return DeviceKeyMigration::Failed(error),
     }
-    // Put back a backup an interrupted install moved aside, even if this
-    // attempt stops at the dry run.
-    if let Err(error) = remove_stale_backup_artifacts(app_data_dir) {
-        return DeviceKeyMigration::Failed(error);
+    // Best effort: a staging directory that cannot be removed (for example
+    // one held open on Windows) has a unique name and never blocks a backup.
+    remove_stale_backup_staging(app_data_dir);
+    // Every old ciphertext goes into the journal, so this lower bound skips an
+    // install that can never fit before the dry run and the backup.
+    match estimated_journal_bytes(database_path, app_data_dir).await {
+        Ok(bytes) if bytes > MAX_JOURNAL_BYTES as u64 => {
+            return DeviceKeyMigration::Skipped(format!(
+                "rotation journal is too large: at least {bytes} bytes"
+            ))
+        }
+        Ok(_) => {}
+        Err(error) => return DeviceKeyMigration::Failed(error),
     }
 
     let new_key = match generate_device_key() {
@@ -190,14 +207,46 @@ async fn create_backup(
     plan: &RotationJournal,
     failpoint: MigrationFailpoint,
 ) -> Result<(), BackupError> {
-    remove_stale_backup_artifacts(app_data_dir)?;
-    let staging = app_data_dir.join(format!(
-        "{BACKUP_DIR_NAME}{STAGING_MARKER}{}",
-        Uuid::new_v4()
-    ));
+    let digest = content_digest(plan);
+    if list_backups(app_data_dir)?
+        .iter()
+        .any(|(_, manifest)| manifest.content_sha256 == digest)
+    {
+        // An earlier attempt already saved exactly this state.
+        return Ok(());
+    }
+    let root = app_data_dir.join(BACKUP_DIR_NAME);
+    reject_link_or_reparse_point(&root)?;
+    if !path_exists(&root)? {
+        create_private_dir(&root)?;
+    } else {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o700))
+                .map_err(|error| format!("failed to restrict {}: {error}", root.display()))?;
+        }
+    }
+    let staging = root.join(format!("{STAGING_PREFIX}{}", Uuid::new_v4()));
     create_private_dir(&staging)?;
 
-    let result = fill_backup(database_path, &staging, plan, failpoint).await;
+    let created_at_unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default();
+    let result = fill_backup(
+        database_path,
+        &staging,
+        plan,
+        BackupManifest {
+            created_at_unix,
+            configuration_rows: plan.configurations.len(),
+            session_files: plan.sessions.len(),
+            content_sha256: digest,
+        },
+        failpoint,
+    )
+    .await;
     match result {
         Ok(()) => {}
         Err(BackupError::Crash(error)) => return Err(BackupError::Crash(error)),
@@ -206,13 +255,128 @@ async fn create_backup(
             return Err(BackupError::Failed(error));
         }
     }
-    install_backup(app_data_dir, &staging, failpoint)
+    // A fresh name: the rename never replaces an existing backup.
+    let simple = Uuid::new_v4().simple().to_string();
+    let live = root.join(format!("{created_at_unix}-{}", &simple[..8]));
+    if path_exists(&live)? {
+        let _ = remove_dir_if_real(&staging);
+        return Err(BackupError::Failed("backup name already in use".into()));
+    }
+    if let Err(error) = fs::rename(&staging, &live) {
+        let _ = remove_dir_if_real(&staging);
+        return Err(BackupError::Failed(format!(
+            "failed to install the backup: {error}"
+        )));
+    }
+    sync_parent(&live)?;
+    Ok(())
+}
+
+fn content_digest(plan: &RotationJournal) -> String {
+    let mut hasher = Sha256::new();
+    let mut field = |value: &[u8]| {
+        hasher.update((value.len() as u64).to_le_bytes());
+        hasher.update(value);
+    };
+    for row in &plan.configurations {
+        field(&row.id.to_le_bytes());
+        field(row.old_ciphertext.as_bytes());
+    }
+    field(b"sessions");
+    for session in &plan.sessions {
+        field(session.file_name.as_bytes());
+        field(session.old_ciphertext.as_bytes());
+    }
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Installed backups (directories with a valid manifest), oldest first.
+fn list_backups(app_data_dir: &Path) -> Result<Vec<(PathBuf, BackupManifest)>, String> {
+    let root = app_data_dir.join(BACKUP_DIR_NAME);
+    reject_link_or_reparse_point(&root)?;
+    let entries = match fs::read_dir(&root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("failed to inspect backups: {error}")),
+    };
+    let mut backups = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("failed to inspect backups: {error}"))?;
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(STAGING_PREFIX)
+        {
+            continue;
+        }
+        let path = entry.path();
+        // Never follow a link; a stray one must not stop the migration.
+        if reject_link_or_reparse_point(&path).is_err() {
+            continue;
+        }
+        if !fs::symlink_metadata(&path)
+            .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+            .is_dir()
+        {
+            continue;
+        }
+        let Some(manifest) = read_optional_string(&path.join(BACKUP_MANIFEST_NAME))? else {
+            continue;
+        };
+        let Ok(manifest) = serde_json::from_str::<BackupManifest>(&manifest) else {
+            continue;
+        };
+        backups.push((path, manifest));
+    }
+    backups.sort_by(|left, right| {
+        (left.1.created_at_unix, &left.0).cmp(&(right.1.created_at_unix, &right.0))
+    });
+    Ok(backups)
+}
+
+/// Lower bound of the journal size: it stores each old ciphertext, and a
+/// `v2` value re-encrypted as `v2` has the same length again.
+async fn estimated_journal_bytes(database_path: &Path, app_data_dir: &Path) -> Result<u64, String> {
+    let mut connection = connect(database_path, true).await?;
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB)) * \
+         CASE WHEN data LIKE '!ent:v2:%' THEN 2 ELSE 1 END), 0) \
+         FROM configuration WHERE data LIKE '!ent:%'",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .map_err(|error| format!("failed to size configuration: {error}"))?;
+    connection
+        .close()
+        .await
+        .map_err(|error| format!("failed to close configuration: {error}"))?;
+    let mut total = rows.max(0) as u64;
+    if let Some(sessions) = canonical_sessions_dir(app_data_dir)? {
+        for entry in fs::read_dir(&sessions)
+            .map_err(|error| format!("failed to inspect sessions: {error}"))?
+        {
+            let entry = entry.map_err(|error| format!("failed to inspect sessions: {error}"))?;
+            if entry.file_name().to_string_lossy().ends_with(".json.ent") {
+                let metadata = fs::symlink_metadata(entry.path())
+                    .map_err(|error| format!("failed to inspect sessions: {error}"))?;
+                if metadata.is_file() {
+                    total = total.saturating_add(metadata.len().saturating_mul(2));
+                }
+            }
+        }
+    }
+    Ok(total)
 }
 
 async fn fill_backup(
     database_path: &Path,
     staging: &Path,
     plan: &RotationJournal,
+    manifest: BackupManifest,
     failpoint: MigrationFailpoint,
 ) -> Result<(), BackupError> {
     let database_copy = staging.join(BACKUP_DATABASE_NAME);
@@ -259,15 +423,8 @@ async fn fill_backup(
     }
     sync_parent(&sessions.join("x"))?;
 
-    let manifest = serde_json::to_vec(&BackupManifest {
-        created_at_unix: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_secs())
-            .unwrap_or_default(),
-        configuration_rows: plan.configurations.len(),
-        session_files: plan.sessions.len(),
-    })
-    .map_err(|error| format!("backup manifest failed: {error}"))?;
+    let manifest = serde_json::to_vec(&manifest)
+        .map_err(|error| format!("backup manifest failed: {error}"))?;
     write_restricted_new(&staging.join(BACKUP_MANIFEST_NAME), &manifest)
         .map_err(|error| format!("backup manifest failed: {error}"))?;
     sync_parent(&staging.join("x"))?;
@@ -304,104 +461,64 @@ async fn verify_database_copy(copy: &Path, plan: &RotationJournal) -> Result<(),
     Ok(())
 }
 
-fn install_backup(
-    app_data_dir: &Path,
-    staging: &Path,
-    failpoint: MigrationFailpoint,
-) -> Result<(), BackupError> {
-    let live = app_data_dir.join(BACKUP_DIR_NAME);
-    let aside = app_data_dir.join(format!("{BACKUP_DIR_NAME}{ASIDE_SUFFIX}"));
-    reject_link_or_reparse_point(&live)?;
-    let had_previous = path_exists(&live)?;
-    if had_previous {
-        fs::rename(&live, &aside)
-            .map_err(|error| format!("failed to move the previous backup aside: {error}"))?;
-        sync_parent(&live)?;
+/// Removes staging directories left by an interrupted backup. Failures are
+/// ignored: the names are never reused, and the next start tries again.
+fn remove_stale_backup_staging(app_data_dir: &Path) {
+    let root = app_data_dir.join(BACKUP_DIR_NAME);
+    if reject_link_or_reparse_point(&root).is_err() {
+        return;
     }
-    if failpoint == MigrationFailpoint::CrashAfterOldBackupMovedAside {
-        return Err(BackupError::Crash(
-            "simulated crash after the previous backup was moved aside".into(),
-        ));
-    }
-    if let Err(error) = fs::rename(staging, &live) {
-        if had_previous {
-            let _ = fs::rename(&aside, &live);
-        }
-        let _ = remove_dir_if_real(staging);
-        return Err(BackupError::Failed(format!(
-            "failed to install the backup: {error}"
-        )));
-    }
-    sync_parent(&live)?;
-    if had_previous {
-        remove_dir_if_real(&aside)?;
-    }
-    Ok(())
-}
-
-/// Removes staging directories left by a crash, and puts back a previous
-/// backup that an interrupted install had moved aside.
-fn remove_stale_backup_artifacts(app_data_dir: &Path) -> Result<(), String> {
-    let staging_prefix = format!("{BACKUP_DIR_NAME}{STAGING_MARKER}");
-    let aside = format!("{BACKUP_DIR_NAME}{ASIDE_SUFFIX}");
-    let entries = match fs::read_dir(app_data_dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("failed to inspect backup artifacts: {error}")),
+    let Ok(entries) = fs::read_dir(&root) else {
+        return;
     };
-    let live = app_data_dir.join(BACKUP_DIR_NAME);
-    for entry in entries {
-        let entry =
-            entry.map_err(|error| format!("failed to inspect backup artifacts: {error}"))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(&staging_prefix) {
-            remove_dir_if_real(&entry.path())?;
-        } else if name == aside {
-            // An interrupted install: restore the previous backup if the new
-            // one never made it into place, otherwise drop it.
-            if path_exists(&live)? {
-                remove_dir_if_real(&entry.path())?;
-            } else {
-                fs::rename(entry.path(), &live)
-                    .map_err(|error| format!("failed to restore the previous backup: {error}"))?;
-                sync_parent(&live)?;
-            }
+    for entry in entries.flatten() {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(STAGING_PREFIX)
+        {
+            let _ = remove_dir_if_real(&entry.path());
         }
     }
-    Ok(())
 }
 
-/// Deletes the migration backup once it is older than `BACKUP_RETENTION` and
-/// the active key (with the legacy fallback) reads every encrypted value, so
-/// the backup is never the only readable copy. Returns whether it was removed.
+/// Deletes each migration backup once it is older than `BACKUP_RETENTION`,
+/// counted from its own creation, and only while the active key (with the
+/// legacy fallback) reads every encrypted value, so a backup is never the
+/// only readable copy. Returns how many were removed.
 pub async fn remove_expired_device_key_backup(
     database_path: &Path,
     app_data_dir: &Path,
     ent: &Ent,
     now: SystemTime,
-) -> Result<bool, String> {
+) -> Result<usize, String> {
     let _rotation_guard = ROTATION_MUTEX.lock().await;
-    let live = app_data_dir.join(BACKUP_DIR_NAME);
-    reject_link_or_reparse_point(&live)?;
-    if !path_exists(&live)? {
-        return Ok(false);
+    remove_stale_backup_staging(app_data_dir);
+    let expired = list_backups(app_data_dir)?
+        .into_iter()
+        .filter(|(_, manifest)| {
+            let created = UNIX_EPOCH + Duration::from_secs(manifest.created_at_unix);
+            now.duration_since(created).unwrap_or_default() >= BACKUP_RETENTION
+        })
+        .map(|(path, _)| path)
+        .collect::<Vec<_>>();
+    if expired.is_empty() {
+        return Ok(0);
     }
     if ent.current_key()? == LEGACY_ENCRYPTION_KEY || ent.writes_blocked() {
-        return Ok(false);
-    }
-    let manifest = read_optional_string(&live.join(BACKUP_MANIFEST_NAME))?
-        .ok_or_else(|| "device key backup has no manifest".to_string())?;
-    let manifest: BackupManifest = serde_json::from_str(&manifest)
-        .map_err(|error| format!("device key backup manifest is invalid: {error}"))?;
-    let created = UNIX_EPOCH + Duration::from_secs(manifest.created_at_unix);
-    if now.duration_since(created).unwrap_or_default() < BACKUP_RETENTION {
-        return Ok(false);
+        return Ok(0);
     }
     if unreadable_locked(database_path, app_data_dir, ent).await? {
-        return Ok(false);
+        return Ok(0);
     }
-    remove_dir_if_real(&live)?;
-    Ok(true)
+    for path in &expired {
+        remove_dir_if_real(path)?;
+    }
+    let root = app_data_dir.join(BACKUP_DIR_NAME);
+    if fs::read_dir(&root).is_ok_and(|mut entries| entries.next().is_none()) {
+        let _ = fs::remove_dir(&root);
+    }
+    Ok(expired.len())
 }
 
 /// True when an encrypted configuration row or session file cannot be read
@@ -412,9 +529,26 @@ pub async fn unreadable_encrypted_data(
     app_data_dir: &Path,
     ent: &Ent,
 ) -> Result<bool, String> {
-    // Waits for a running rotation, so a half-rotated state is never reported.
-    let _rotation_guard = ROTATION_MUTEX.lock().await;
-    unreadable_locked(database_path, app_data_dir, ent).await
+    Ok(unreadable_with_stats(database_path, app_data_dir, ent)
+        .await?
+        .0)
+}
+
+/// Returns the result and how many values had to be decrypted (the rest came
+/// from the cache).
+pub(super) async fn unreadable_with_stats(
+    database_path: &Path,
+    app_data_dir: &Path,
+    ent: &Ent,
+) -> Result<(bool, usize), String> {
+    // The lock is held only to read a consistent snapshot (a running rotation
+    // finishes first); decryption, which can take seconds for many `v4`
+    // values, runs after it is released.
+    let (key, values) = {
+        let _rotation_guard = ROTATION_MUTEX.lock().await;
+        encrypted_snapshot(database_path, app_data_dir, ent).await?
+    };
+    check_readable(key, values).await
 }
 
 async fn unreadable_locked(
@@ -422,6 +556,15 @@ async fn unreadable_locked(
     app_data_dir: &Path,
     ent: &Ent,
 ) -> Result<bool, String> {
+    let (key, values) = encrypted_snapshot(database_path, app_data_dir, ent).await?;
+    Ok(check_readable(key, values).await?.0)
+}
+
+async fn encrypted_snapshot(
+    database_path: &Path,
+    app_data_dir: &Path,
+    ent: &Ent,
+) -> Result<(String, Vec<String>), String> {
     let key = ent.current_key()?;
     let mut connection = connect(database_path, true).await?;
     let mut values: Vec<String> =
@@ -445,12 +588,53 @@ async fn unreadable_locked(
             }
         }
     }
+    Ok((key, values))
+}
+
+static READABILITY_CACHE: Mutex<Option<HashMap<[u8; 32], bool>>> = Mutex::new(None);
+
+fn readability_cache_key(key: &str, value: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update((key.len() as u64).to_le_bytes());
+    hasher.update(key.as_bytes());
+    hasher.update(value.as_bytes());
+    hasher.finalize().into()
+}
+
+/// Each value costs one or two decryptions (about 30 ms each for `v4`), so
+/// results are cached per key and ciphertext: a later visit only decrypts
+/// values that changed.
+async fn check_readable(key: String, values: Vec<String>) -> Result<(bool, usize), String> {
     tokio::task::spawn_blocking(move || {
         let ent = Ent::new();
-        values.into_iter().any(|value| {
-            ent.decrypt_with_key(value.clone(), &key).is_err()
-                && ent.decrypt_with_key(value, LEGACY_ENCRYPTION_KEY).is_err()
-        })
+        let mut decrypted = 0;
+        for value in values {
+            let cache_key = readability_cache_key(&key, &value);
+            let cached = READABILITY_CACHE
+                .lock()
+                .ok()
+                .and_then(|cache| cache.as_ref()?.get(&cache_key).copied());
+            let readable = match cached {
+                Some(readable) => readable,
+                None => {
+                    decrypted += 1;
+                    let readable = ent.decrypt_with_key(value.clone(), &key).is_ok()
+                        || ent.decrypt_with_key(value, LEGACY_ENCRYPTION_KEY).is_ok();
+                    if let Ok(mut cache) = READABILITY_CACHE.lock() {
+                        let cache = cache.get_or_insert_with(HashMap::new);
+                        if cache.len() >= READABILITY_CACHE_LIMIT {
+                            cache.clear();
+                        }
+                        cache.insert(cache_key, readable);
+                    }
+                    readable
+                }
+            };
+            if !readable {
+                return (true, decrypted);
+            }
+        }
+        (false, decrypted)
     })
     .await
     .map_err(|error| format!("key check task failed: {error}"))
