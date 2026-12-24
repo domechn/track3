@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Connect an exchange safely — Track3 Docs</title>
-    <meta name="description" content="Create a read-only exchange API key for Track3, understand where it is stored, and find Binance and OKX setup guides." />
+    <meta name="description" content="Create a read-only exchange API key for Track3, understand where it is stored, and find setup guides for every supported exchange and Interactive Brokers." />
     <meta property="og:title" content="Connect an exchange safely — Track3 Docs" />
     <meta property="og:description" content="A practical guide to read-only exchange keys, IP restrictions, and supported exchanges in Track3." />
     <meta property="og:type" content="article" />
@@ -53,7 +53,8 @@
           <p class="kicker">Track3 Docs · Exchanges</p>
           <h1>Connect an exchange safely</h1>
           <p>Create a read-only exchange API key so Track3 can read your balances. Give the key only the access it needs.</p>
-          <p class="meta">Last checked: 2026-10-29</p>
+          <p>Connecting Interactive Brokers? Follow the <a href="./ibkr.html">Flex Query guide</a>.</p>
+          <p class="meta">Last checked: 2026-12-24</p>
         </div>
       </section>
       <section class="page-section tint" id="permissions">
@@ -88,27 +89,41 @@
       <section class="page-section tint" id="exchanges">
         <div class="wrap doc-content">
           <h2>Supported exchanges</h2>
-          <p>Start with a detailed guide for Binance or OKX. Guides for the other supported exchanges are coming.</p>
+          <p>Each guide covers key creation, the read-only permissions Track3 needs, IP restrictions, and troubleshooting.</p>
           <div class="doc-table-wrap">
             <table class="doc-table">
               <thead><tr><th scope="col">Exchange</th><th scope="col">Guide</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Binance</th><td><a href="./binance.html">Create a Binance key</a></td></tr>
                 <tr><th scope="row">OKX</th><td><a href="./okx.html">Create an OKX key</a></td></tr>
-                <tr><th scope="row">Bybit</th><td>Guide coming</td></tr>
-                <tr><th scope="row">Bitget</th><td>Guide coming</td></tr>
-                <tr><th scope="row">Gate</th><td>Guide coming</td></tr>
-                <tr><th scope="row">HTX</th><td>Guide coming</td></tr>
-                <tr><th scope="row">Kraken</th><td>Guide coming</td></tr>
-                <tr><th scope="row">MEXC</th><td>Guide coming</td></tr>
-                <tr><th scope="row">Coinbase</th><td>Guide coming</td></tr>
-                <tr><th scope="row">Backpack</th><td>Guide coming</td></tr>
+                <tr><th scope="row">Bybit</th><td><a href="./bybit.html">Create a Bybit key</a></td></tr>
+                <tr><th scope="row">Bitget</th><td><a href="./bitget.html">Create a Bitget key</a></td></tr>
+                <tr><th scope="row">Gate</th><td><a href="./gate.html">Create a Gate key</a></td></tr>
+                <tr><th scope="row">HTX</th><td><a href="./htx.html">Create a HTX key</a></td></tr>
+                <tr><th scope="row">Kraken</th><td><a href="./kraken.html">Create a Kraken key</a></td></tr>
+                <tr><th scope="row">MEXC</th><td><a href="./mexc.html">Create a MEXC key</a></td></tr>
+                <tr><th scope="row">Coinbase</th><td><a href="./coinbase.html">Create a Coinbase key</a></td></tr>
+                <tr><th scope="row">Backpack</th><td><a href="./backpack.html">Create a Backpack key</a></td></tr>
               </tbody>
             </table>
           </div>
         </div>
       </section>
-      <section class="page-section" id="limits">
+      <section class="page-section" id="brokers">
+        <div class="wrap doc-content">
+          <h2>Supported brokers</h2>
+          <p>Track3 reads Interactive Brokers through a Flex Query: a read-only report fetched with its own Flex Web Service token, not an exchange API key.</p>
+          <div class="doc-table-wrap">
+            <table class="doc-table">
+              <thead><tr><th scope="col">Broker</th><th scope="col">Guide</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Interactive Brokers</th><td><a href="./ibkr.html">Set up a Flex Query</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section class="page-section tint" id="limits">
         <div class="wrap doc-content">
           <h2>Known limits</h2>
           <ul>

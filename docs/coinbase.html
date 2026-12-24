@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Create a read-only Coinbase API key — Track3 Docs</title>
+    <meta name="description" content="Create a Coinbase Developer Platform secret API key with ECDSA and View permission, and enter its key name and private key in Track3." />
+    <meta property="og:title" content="Create a read-only Coinbase API key — Track3 Docs" />
+    <meta property="og:description" content="Coinbase CDP key creation, ECDSA signature, View permission, private key format, and Track3 setup." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://track3.dev/docs/coinbase.html" />
+    <meta property="og:image" content="https://track3.dev/images/social-overview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Create a read-only Coinbase API key — Track3 Docs" />
+    <meta name="twitter:description" content="Coinbase CDP key creation, ECDSA signature, View permission, private key format, and Track3 setup." />
+    <meta name="twitter:image" content="https://track3.dev/images/social-overview.jpg" />
+    <link rel="canonical" href="https://track3.dev/docs/coinbase.html" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: light)" data-icon-theme="light" href="../images/favicon-light.svg" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: dark)" data-icon-theme="dark" href="../images/favicon-dark.svg" />
+    <link rel="icon" type="image/png" href="../images/app-icon.png" />
+    <link rel="apple-touch-icon" href="../images/app-icon.png" />
+    <script src="../theme.js"></script>
+    <link rel="preload" href="../fonts/hanken-grotesk-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../site.css" />
+  </head>
+  <body class="docs-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="../index.html"><svg class="brand-mark" viewBox="0 0 28 28" width="30" height="30" aria-hidden="true"><polygon class="mark-primary" points="3.7,21.4 9.7,6.1 14.6,21.4" stroke-width="1.15" stroke-linejoin="round"/><polygon class="mark-tint" points="14.6,21.4 18.5,10 24.3,21.4" stroke-width="1.15" stroke-linejoin="round"/></svg>Track3</a>
+        <nav aria-label="Primary">
+          <a href="../index.html#features">Features</a><a href="../index.html#sources">Sources</a><a href="../index.html#privacy">Privacy</a><a href="../index.html#pro">Pro</a><a href="./index.html">Docs</a>
+        </nav>
+        <details class="mobile-menu">
+          <summary><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</summary>
+          <div class="menu-links">
+            <a href="../index.html#features">Features</a><a href="../index.html#sources">Sources</a><a href="../index.html#privacy">Privacy</a><a href="../index.html#pro">Pro</a><a href="./index.html">Docs</a>
+          </div>
+        </details>
+        <button class="theme-control" type="button" aria-label="Theme: Auto" title="Theme: Auto" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <g class="theme-icon theme-icon--auto"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></g>
+            <g class="theme-icon theme-icon--light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
+            <path class="theme-icon theme-icon--dark" d="M20.2 15.5A8.5 8.5 0 0 1 8.5 3.8 8.5 8.5 0 1 0 20.2 15.5Z"/>
+          </svg>
+        </button>
+        <a class="btn primary" href="../download.html">Download</a>
+      </div>
+    </header>
+    <main id="main">
+      <section class="page-intro">
+        <div class="wrap">
+          <p class="kicker"><a href="./index.html">Track3 Docs</a> · Coinbase</p>
+          <h1>Create a read-only Coinbase API key</h1>
+          <p>Use a Coinbase Developer Platform (CDP) secret API key with the ECDSA signature algorithm and View permission.</p>
+          <p class="meta">Last checked: 2026-12-24</p>
+        </div>
+      </section>
+      <section class="page-section tint" id="before">
+        <div class="wrap doc-content">
+          <h2>Before you start</h2>
+          <p>Coinbase keys are created in the Coinbase Developer Platform. Track3 signs Coinbase requests with ES256, so the key must use the <strong>ECDSA</strong> signature algorithm. Coinbase makes Ed25519 the default for new keys, and Track3 cannot use an Ed25519 key.</p>
+          <p>Coinbase scopes each API key to one portfolio. A key can view only data that belongs to its own portfolio, and Coinbase asks you to create a dedicated key for each portfolio.</p>
+        </div>
+      </section>
+      <section class="page-section" id="create">
+        <div class="wrap doc-content">
+          <h2>Create the key</h2>
+          <ol>
+          <li>Open the Coinbase Developer Platform and select <strong>Secret API Keys</strong> under the <strong>API Keys</strong> tab.</li>
+          <li>Select <strong>Create API key</strong>, enter a nickname, and expand <strong>API restrictions</strong> and <strong>Advanced Settings</strong>.</li>
+          <li>Set the portfolio and the permissions below.</li>
+          <li>Change the signature algorithm to <strong>ECDSA</strong>.</li>
+          <li>Select <strong>Create API key</strong>. Download the key or copy its details and keep them safe.</li>
+          </ol>
+        </div>
+      </section>
+      <section class="page-section tint" id="permissions">
+        <div class="wrap doc-content">
+          <h2>Permissions: tick this, do not tick that</h2>
+          <div class="doc-callout">
+          <p><strong>Tick:</strong> View.</p>
+          <p><strong>Do not tick:</strong> Trade or Transfer. Track3 only reads balances and cannot check the key's permissions for you.</p>
+          </div>
+          <p>Every Coinbase endpoint Track3 calls needs only the View permission. Track3 lists the key's portfolios and reads the spot positions of default and consumer portfolios.</p>
+        </div>
+      </section>
+      <section class="page-section" id="ip">
+        <div class="wrap doc-content">
+          <h2>IP allowlist (optional)</h2>
+          <p>Coinbase offers an IP allowlist under API restrictions and recommends it, but it is not required. If you have a stable public IP, you can allow it. Home IPs change, and a VPN or proxy changes the IP Coinbase sees, so an outdated allowlist stops requests.</p>
+          <p>On iPhone and iPad, switching between Wi-Fi and cellular makes an IP allowlist impractical. A read-only key without IP binding is the practical choice on mobile.</p>
+        </div>
+      </section>
+      <section class="page-section tint" id="copy">
+        <div class="wrap doc-content">
+          <h2>Copy the values</h2>
+          <p>Track3 needs two values:</p>
+          <ul>
+          <li><strong>API key:</strong> the key name, in the form <code>organizations/…/apiKeys/…</code>.</li>
+          <li><strong>API secret:</strong> the private key, in PKCS#8 PEM form. It starts with <code>-----BEGIN PRIVATE KEY-----</code>.</li>
+          </ul>
+          <div class="doc-callout">
+          <p><strong>Private key format:</strong> Coinbase documents the private key as an EC key that starts with <code>-----BEGIN EC PRIVATE KEY-----</code>. Track3 currently cannot read that form. Convert it on your own computer with OpenSSL, then paste the result:</p>
+          <p><code>openssl pkcs8 -topk8 -nocrypt -in coinbase-key.pem -out coinbase-key-pkcs8.pem</code></p>
+          <p>Save the private key in <code>coinbase-key.pem</code> first, with real line breaks. If your copy shows line breaks as the two characters <code>\n</code>, as in Coinbase's documented example, replace them with real line breaks: Track3 cannot read <code>\n</code>. Delete both files when you are done.</p>
+          </div>
+        </div>
+      </section>
+      <section class="page-section" id="track3">
+        <div class="wrap doc-content">
+          <h2>Enter them in Track3</h2>
+          <ol>
+          <li>Open <strong>Settings → Data sources</strong> and select the <strong>Exchanges</strong> tab.</li>
+          <li>Add an exchange and choose <strong>Coinbase</strong>. Depending on window width, select <strong>Add exchange</strong>, pick Coinbase, and select <strong>Continue with Coinbase</strong>, or select <strong>Add Exchange Configuration</strong> and choose Coinbase under <strong>Type → Select CEX</strong>.</li>
+          <li>Paste the API key into <strong>API key</strong> (or <strong>Api Key</strong>) and the secret into <strong>API secret</strong> (or <strong>Api Secret</strong>). Then select <strong>Save and test</strong> (or <strong>Save changes</strong>).</li>
+          </ol>
+          <p>If Coinbase rejects the key, Track3 shows “The exchange rejected these credentials. Check the key and try again.” Track3 checks the key by listing your Coinbase portfolios.</p>
+        </div>
+      </section>
+      <section class="page-section tint" id="troubleshooting">
+        <div class="wrap doc-content">
+          <h2>Troubleshooting</h2>
+          <ul>
+          <li><strong>The key is rejected:</strong> Check that the key uses ECDSA, not Ed25519, and that the secret is the PKCS#8 private key, starting with <code>-----BEGIN PRIVATE KEY-----</code>.</li>
+          <li><strong>A portfolio is missing:</strong> Coinbase keys are scoped to one portfolio. We have not verified how a portfolio-scoped key lists other portfolios.</li>
+          <li><strong>Not read:</strong> perpetuals, futures, prediction market, and equity positions, and Coinbase's futures balance summary. Coinbase supplies no prices to Track3, so an asset that Track3's other price sources do not cover may be unpriced.</li>
+          <li><strong>INTX:</strong> Track3 still asks for INTX portfolio balances, but Coinbase has retired INTX perpetuals trading through the Advanced Trade API.</li>
+          </ul>
+          <p>Use Coinbase's <a href="https://docs.cdp.coinbase.com/coinbase-app/authentication-authorization/api-key-authentication">API key authentication guide</a>, the <a href="https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/rest-scopes">API key permissions reference</a>, and the <a href="https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/guides/portfolios">portfolio guide</a> as the source of truth if the exchange screens change.</p>
+        </div>
+      </section>
+    </main>
+    <footer><div class="wrap footer-inner"><span><svg class="footer-mark" viewBox="0 0 28 28" width="18" height="18" aria-hidden="true"><polygon class="mark-primary" points="3.7,21.4 9.7,6.1 14.6,21.4" stroke-width="1.15" stroke-linejoin="round"/><polygon class="mark-tint" points="14.6,21.4 18.5,10 24.3,21.4" stroke-width="1.15" stroke-linejoin="round"/></svg>© 2026 Track3 · <span class="nowrap">Built by <a href="https://ackalabs.xyz" rel="noopener">AckaLabs</a></span> · <a href="https://github.com/domechn/track3">Source available</a> · <a href="https://github.com/domechn/track3/blob/master/LICENSE">License</a></span><a href="../download.html">Download</a><a href="../docs/index.html">Docs</a><a href="../index.html#privacy">Privacy</a><a href="https://github.com/domechn/track3">GitHub</a></div></footer>
+  </body>
+</html>

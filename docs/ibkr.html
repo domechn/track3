@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connect Interactive Brokers with a Flex Query — Track3 Docs</title>
+    <meta name="description" content="Enable the IBKR Flex Web Service, create an Activity Flex Query with the sections Track3 reads, and enter the Query ID and Flex token in Track3." />
+    <meta property="og:title" content="Connect Interactive Brokers with a Flex Query — Track3 Docs" />
+    <meta property="og:description" content="IBKR Flex Web Service token, Activity Flex Query sections and fields, Track3 setup, and troubleshooting." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://track3.dev/docs/ibkr.html" />
+    <meta property="og:image" content="https://track3.dev/images/social-overview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Connect Interactive Brokers with a Flex Query — Track3 Docs" />
+    <meta name="twitter:description" content="IBKR Flex Web Service token, Activity Flex Query sections and fields, Track3 setup, and troubleshooting." />
+    <meta name="twitter:image" content="https://track3.dev/images/social-overview.jpg" />
+    <link rel="canonical" href="https://track3.dev/docs/ibkr.html" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: light)" data-icon-theme="light" href="../images/favicon-light.svg" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: dark)" data-icon-theme="dark" href="../images/favicon-dark.svg" />
+    <link rel="icon" type="image/png" href="../images/app-icon.png" />
+    <link rel="apple-touch-icon" href="../images/app-icon.png" />
+    <script src="../theme.js"></script>
+    <link rel="preload" href="../fonts/hanken-grotesk-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../site.css" />
+  </head>
+  <body class="docs-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="../index.html"><svg class="brand-mark" viewBox="0 0 28 28" width="30" height="30" aria-hidden="true"><polygon class="mark-primary" points="3.7,21.4 9.7,6.1 14.6,21.4" stroke-width="1.15" stroke-linejoin="round"/><polygon class="mark-tint" points="14.6,21.4 18.5,10 24.3,21.4" stroke-width="1.15" stroke-linejoin="round"/></svg>Track3</a>
+        <nav aria-label="Primary">
+          <a href="../index.html#features">Features</a><a href="../index.html#sources">Sources</a><a href="../index.html#privacy">Privacy</a><a href="../index.html#pro">Pro</a><a href="./index.html">Docs</a>
+        </nav>
+        <details class="mobile-menu">
+          <summary><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</summary>
+          <div class="menu-links">
+            <a href="../index.html#features">Features</a><a href="../index.html#sources">Sources</a><a href="../index.html#privacy">Privacy</a><a href="../index.html#pro">Pro</a><a href="./index.html">Docs</a>
+          </div>
+        </details>
+        <button class="theme-control" type="button" aria-label="Theme: Auto" title="Theme: Auto" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <g class="theme-icon theme-icon--auto"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></g>
+            <g class="theme-icon theme-icon--light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
+            <path class="theme-icon theme-icon--dark" d="M20.2 15.5A8.5 8.5 0 0 1 8.5 3.8 8.5 8.5 0 1 0 20.2 15.5Z"/>
+          </svg>
+        </button>
+        <a class="btn primary" href="../download.html">Download</a>
+      </div>
+    </header>
+    <main id="main">
+      <section class="page-intro">
+        <div class="wrap">
+          <p class="kicker"><a href="./index.html">Track3 Docs</a> · Interactive Brokers</p>
+          <h1>Connect Interactive Brokers with a Flex Query</h1>
+          <p>Track3 reads Interactive Brokers (IBKR) positions and cash from an Activity Flex Query report. You need two values from IBKR Client Portal: a Flex Web Service token and the Query ID.</p>
+          <p class="meta">Last checked: 2026-12-24</p>
+        </div>
+      </section>
+      <section class="page-section tint" id="before">
+        <div class="wrap doc-content">
+          <h2>Before you start</h2>
+          <p>IBKR's Flex Web Service lets a program fetch your saved Flex Query reports over HTTPS without logging in to Client Portal. Track3 sends two requests: one asks IBKR to generate the report, the next downloads it. Track3 never asks for your IBKR username or password.</p>
+          <p>You will set up two things in Client Portal, in either order:</p>
+          <ul>
+          <li>a <strong>Flex Web Service token</strong>, which lets Track3 request reports;</li>
+          <li>an <strong>Activity Flex Query</strong>, the report template that decides what Track3 can see. Its <strong>Query ID</strong> is a number.</li>
+          </ul>
+          <p>With linked accounts, IBKR shows the Flex Web Service token only on the master account. The Flex Web Service Configuration may not be visible when an advisor views a sub-account.</p>
+        </div>
+      </section>
+      <section class="page-section" id="token">
+        <div class="wrap doc-content">
+          <h2>1. Enable Flex Web Service and get a token</h2>
+          <ol>
+          <li>Log in to Client Portal. Open <strong>Performance &amp; Reports → Flex Queries</strong>, or <strong>Menu → Reporting → Flex Queries</strong>.</li>
+          <li>Open <strong>Flex Web Service Configuration</strong>.</li>
+          <li>Turn on <strong>Flex Web Service Status</strong> and save. IBKR's guides describe this control either as a checkbox followed by <strong>Save</strong>, or as a toggle behind a gear icon. The page then shows the service as active and a <strong>Current Token</strong>.</li>
+          <li>To control expiry and IP restriction, generate a new token. In <strong>Should Expire After</strong>, choose the longest period offered. IBKR lets a token stay active for between 6 hours and 1 year, and the default is 6 hours.</li>
+          <li>Leave <strong>Valid For IP Address</strong> blank. If you leave it blank, the token has no IP restriction.</li>
+          <li>Select <strong>Generate New Token</strong> and copy the new token.</li>
+          </ol>
+          <div class="doc-callout">
+          <p><strong>Why no IP restriction:</strong> Track3 sends Flex requests from your own device, so IBKR sees your current public IP. Home IPs change, and a VPN, a proxy, or switching between Wi-Fi and cellular changes it as well. A token bound to one IP stops working when the IP changes.</p>
+          <p><strong>A new token replaces the old one:</strong> When you generate a new token, IBKR invalidates the current one. Update the token in Track3 on every device where you use it.</p>
+          </div>
+        </div>
+      </section>
+      <section class="page-section tint" id="query">
+        <div class="wrap doc-content">
+          <h2>2. Create the Activity Flex Query</h2>
+          <ol>
+          <li>On the same <strong>Flex Queries</strong> page, select the <strong>+</strong> icon in the <strong>Activity Flex Query</strong> section. If you manage several accounts, IBKR first opens the Account Selector.</li>
+          <li>Enter a query name, for example “Track3”.</li>
+          <li>Under <strong>Sections</strong>, select each section in the table below. Each section opens a list of fields: select the fields shown, then select <strong>Save</strong>. Extra fields do no harm, and Track3 ignores fields it does not use.</li>
+          <li>Under <strong>Delivery Configuration</strong>, set <strong>Format</strong> to <strong>XML</strong> and <strong>Period</strong> to <strong>Last Business Day</strong>.</li>
+          <li>Leave <strong>General Configuration</strong> at its defaults. Select <strong>Continue</strong>, review the query, then select <strong>Create</strong>.</li>
+          </ol>
+          <div class="doc-table-wrap">
+          <table class="doc-table">
+          <thead><tr><th scope="col">Section</th><th scope="col">Fields Track3 reads</th><th scope="col">Used for</th></tr></thead>
+          <tbody>
+          <tr><th scope="row">Open Positions</th><td>Asset Class, Symbol, Quantity, Currency, Listing Exchange</td><td>Stocks, ETFs, funds, and supported crypto. Required.</td></tr>
+          <tr><th scope="row">Cash Report</th><td>Currency, Ending Cash</td><td>Cash balance in each currency.</td></tr>
+          <tr><th scope="row">Account Information</th><td>Currency (your base currency)</td><td>Cash when the Cash Report has only a base-currency total.</td></tr>
+          </tbody>
+          </table>
+          </div>
+          <ul>
+          <li><strong>Format must be XML.</strong> Track3 reads only the XML report. A CSV or text report cannot be read.</li>
+          <li><strong>Open Positions:</strong> If the section offers a level of detail, choose <strong>Summary</strong> and do not add <strong>Lot</strong> rows. Track3 adds up every open position row, so a position listed by lot as well could be counted twice.</li>
+          <li><strong>Listing Exchange:</strong> Track3 uses it to look up the right market for non-US stocks, for example a SEHK listing becomes a Hong Kong symbol. Without it, Track3 falls back to the position currency. IBKR's published field list for Open Positions does not show this field. Select it if your query editor offers it.</li>
+          <li><strong>Cash in several currencies:</strong> If the Cash Report section offers a per-currency breakout, turn it on. Track3 then reads each currency separately. Without the breakout, Track3 reads the base-currency total and needs <strong>Account Information → Currency</strong> to know which currency it is in.</li>
+          <li><strong>Period:</strong> Positions and ending cash are read as of the end of the period. <strong>Last Business Day</strong> keeps the report small, so IBKR can generate it within the time Track3 waits.</li>
+          </ul>
+        </div>
+      </section>
+      <section class="page-section" id="query-id">
+        <div class="wrap doc-content">
+          <h2>3. Find the Query ID</h2>
+          <p>On the <strong>Flex Queries</strong> page, select the <strong>Info</strong> icon to the left of your Activity Flex Query. The <strong>Query ID</strong> is the number at the top of the pop-over. It is a number, for example <code>912406</code>; Track3 rejects a Query ID with other characters.</p>
+          <p>IBKR shows a Flex Query only when you view the same selection of accounts it was created for. If the query is missing, check the account selection.</p>
+        </div>
+      </section>
+      <section class="page-section tint" id="track3">
+        <div class="wrap doc-content">
+          <h2>4. Enter them in Track3</h2>
+          <ol>
+          <li>Open <strong>Settings → Data sources</strong> and select the <strong>Brokers</strong> tab.</li>
+          <li>Add a broker and choose <strong>Interactive Brokers</strong>. Depending on window width, the button is <strong>Add broker</strong> or <strong>Add Stock Broker</strong>.</li>
+          <li>Paste the Query ID into <strong>Flex Query ID</strong> (or <strong>Query ID</strong>) and the token into <strong>Flex token</strong> (or <strong>Token</strong>). The label is optional.</li>
+          <li>Select <strong>Save and test</strong> (or <strong>Save changes</strong>), then refresh.</li>
+          </ol>
+          <p>On iPhone and iPad, the fields are also named <strong>Flex Query ID</strong> and <strong>Flex token</strong>. Track3 encrypts the token locally on your device. We have not verified whether optional multi-device sync includes broker tokens.</p>
+        </div>
+      </section>
+      <section class="page-section" id="fetched">
+        <div class="wrap doc-content">
+          <h2>What Track3 reads and what it skips</h2>
+          <div class="doc-table-wrap">
+          <table class="doc-table">
+          <thead><tr><th scope="col">In the report</th><th scope="col">In Track3</th></tr></thead>
+          <tbody>
+          <tr><th scope="row">Stocks and ETFs (STK)</th><td>Included. Track3 values them with its own latest stock prices, not the report's prices.</td></tr>
+          <tr><th scope="row">Funds (FUND)</th><td>Included when Track3 finds a price for the fund. Otherwise listed as not included.</td></tr>
+          <tr><th scope="row">Crypto (CRYPTO)</th><td>BTC, ETH, LTC, and BCH only.</td></tr>
+          <tr><th scope="row">Cash</th><td>One entry per currency, converted with Track3's currency rates. Negative ending cash is kept as a negative amount.</td></tr>
+          <tr><th scope="row">Options, futures, bonds, and other classes</th><td>Not included. Source status shows a count, for example “IBKR: 2 positions not included (OPT x2)”.</td></tr>
+          </tbody>
+          </table>
+          </div>
+          <p>If the report covers several accounts, Track3 adds their positions and cash together into one source.</p>
+        </div>
+      </section>
+      <section class="page-section tint" id="delay">
+        <div class="wrap doc-content">
+          <h2>Data delay</h2>
+          <p>A Flex Query is a statement, not a live feed. IBKR fills the report with data for its period: with <strong>Last Business Day</strong>, positions and cash are as of that day. Trades made since then may not appear yet. We have not verified at what time IBKR makes each business day's data available.</p>
+          <p>IBKR generates the report after Track3's first request, and larger reports take longer. After the first request, Track3 waits 5 seconds, then checks for the report several times before it reports that the statement is not ready. Track3 keeps to IBKR's limit of one request per second and 10 requests per minute for each token.</p>
+        </div>
+      </section>
+      <section class="page-section" id="troubleshooting">
+        <div class="wrap doc-content">
+          <h2>Troubleshooting</h2>
+          <p>After a refresh, open <strong>Source status</strong> to see the message for Interactive Brokers.</p>
+          <ul>
+          <li><strong>Rate limit, IBKR code 1018</strong> — “IBKR is rate limiting, try again in a minute.” IBKR allows one request per second and 10 per minute for each token. Track3 waits a minute and retries once when it has time. Other tools that use the same token count toward the same limit. Wait a minute before you refresh again.</li>
+          <li><strong>IBKR code 1020</strong> — IBKR's message is “Invalid request or unable to validate request.” Track3 has no dedicated message for this code, and Source status currently shows it as a network or timeout failure. Check that you copied the whole current token and the right Query ID, and that the query and the token belong to the same account login. If it persists, generate a new token and enter it in Track3.</li>
+          <li><strong>Token expired, IBKR code 1012</strong> — “Needs attention: token expired. Generate a new token in Client Portal &gt; Performance &amp; Reports &gt; Flex Queries and choose the longest expiry.” Paste the new token into Track3 on each device.</li>
+          <li><strong>Invalid token, IBKR code 1015</strong> — “IBKR token is invalid. Copy the current Flex Web Service token from Client Portal and save it again.” This also happens after you generate a newer token, which invalidates the previous one.</li>
+          <li><strong>Invalid query, IBKR codes 1010 and 1014</strong> — “IBKR Flex Query ID is invalid. Check the Activity Flex Query ID in Client Portal.” Code 1010 means a legacy Flex Query, which IBKR no longer supports: create an Activity Flex Query instead.</li>
+          <li><strong>IP restriction, IBKR code 1013</strong> — “IBKR IP restriction: clear Valid For IP Address in Flex Web Service settings, or use the allowed IP.” Generate a new token with <strong>Valid For IP Address</strong> left blank.</li>
+          <li><strong>No permission, IBKR codes 1011 and 1016</strong> — “IBKR account cannot use this Flex query. Check the account and enable Flex Web Service in Client Portal.” IBKR describes these codes as an inactive service account and an invalid account.</li>
+          <li><strong>HTTP 403 Access Denied</strong> — “IBKR refused the request (403 Access Denied). Your IP or network may be blocked or rate limited. Try another network or wait a while.” It can mean that IBKR blocks or rate limits your IP or network. It can also mean a request was sent without a User-Agent header, which IBKR requires; Track3 sends one. Try another network, or wait before you retry.</li>
+          <li><strong>Statement not ready</strong> — “IBKR statement is not ready. Try refreshing again shortly.” IBKR was still generating the report, or was busy. A shorter period makes the report faster.</li>
+          <li><strong>No positions appear</strong> — Check that the query includes <strong>Open Positions</strong> with <strong>Asset Class</strong>, <strong>Symbol</strong>, and <strong>Quantity</strong>, and that <strong>Format</strong> is <strong>XML</strong>. Without Asset Class, every position is listed as not included (OTHER). Positions opened after the report period do not appear yet. With several accounts, check that the query includes the account that holds the positions.</li>
+          <li><strong>Cash is missing</strong> — “IBKR cash not included: enable Account Information or Currency Breakout in the Flex query.” Add the <strong>Cash Report</strong> section with Currency and Ending Cash, and either the per-currency breakout or <strong>Account Information → Currency</strong>.</li>
+          <li><strong>Cash in one currency is missing</strong> — “IBKR cash not included: currency rate unavailable. Refresh rates and try again.” Track3 skips a cash currency it has no rate for. The rest of the source is kept.</li>
+          </ul>
+          <p>IBKR's own pages are the source of truth if Client Portal changes: <a href="https://www.interactivebrokers.com/docs/web-api/flex-web-service/client-portal-configuration/enable-and-create-access-token">Enable and create access token</a>, <a href="https://www.ibkrguides.com/clientportal/performanceandstatements/flex3.htm">Flex Web Service Configuration</a>, <a href="https://www.ibkrguides.com/clientportal/performanceandstatements/activityflex.htm">Create an Activity Flex Query</a>, <a href="https://www.interactivebrokers.com/docs/web-api/flex-web-service/client-portal-configuration/create-a-flex-query">find the Query ID</a>, <a href="https://www.ibkrguides.com/reportingreference/reportguide/activity%20flex%20query%20reference.htm">Activity Flex Query field reference</a>, and <a href="https://www.interactivebrokers.com/docs/web-api/flex-web-service/error-codes">Flex Web Service error codes</a>.</p>
+        </div>
+      </section>
+    </main>
+    <footer><div class="wrap footer-inner"><span><svg class="footer-mark" viewBox="0 0 28 28" width="18" height="18" aria-hidden="true"><polygon class="mark-primary" points="3.7,21.4 9.7,6.1 14.6,21.4" stroke-width="1.15" stroke-linejoin="round"/><polygon class="mark-tint" points="14.6,21.4 18.5,10 24.3,21.4" stroke-width="1.15" stroke-linejoin="round"/></svg>© 2026 Track3 · <span class="nowrap">Built by <a href="https://ackalabs.xyz" rel="noopener">AckaLabs</a></span> · <a href="https://github.com/domechn/track3">Source available</a> · <a href="https://github.com/domechn/track3/blob/master/LICENSE">License</a></span><a href="../download.html">Download</a><a href="../docs/index.html">Docs</a><a href="../index.html#privacy">Privacy</a><a href="https://github.com/domechn/track3">GitHub</a></div></footer>
+  </body>
+</html>

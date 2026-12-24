@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
 const root = new URL(".", import.meta.url);
-const pages = ["docs/index.html", "docs/binance.html", "docs/okx.html"];
+const guides = ["binance", "okx", "bybit", "bitget", "gate", "htx", "kraken", "mexc", "coinbase", "backpack", "ibkr"];
+const pages = ["docs/index.html", ...guides.map((name) => `docs/${name}.html`)];
+const checkedOn = { "docs/binance.html": "2026-10-29", "docs/okx.html": "2026-10-29" };
 const read = (file) => readFileSync(new URL(file, root), "utf8");
 
 test("exchange docs have one heading, page metadata, and a checked date", () => {
@@ -22,7 +24,7 @@ test("exchange docs have one heading, page metadata, and a checked date", () => 
     assert.match(html, /name="twitter:title" content="[^"]+"/, file);
     assert.match(html, /name="twitter:description" content="[^"]+"/, file);
     assert.match(html, /name="twitter:image" content="https:\/\/track3\.dev\/images\/social-overview\.jpg"/, file);
-    assert.match(html, /Last checked: 2026-10-29/, file);
+    assert.ok(html.includes(`Last checked: ${checkedOn[file] ?? "2026-12-24"}`), file);
     assert.match(html, /class="skip-link" href="#main"/, file);
   }
 });
@@ -82,6 +84,20 @@ test("exchange docs exclude old domain and unreleased distribution terms", () =>
     const html = read(file);
     assert.doesNotMatch(html, /domc\.me/i, file);
     assert.doesNotMatch(html, /App Store|TestFlight|AltStore|sideload/i, file);
+  }
+});
+
+test("docs index links every guide and none are still coming", () => {
+  const html = read("docs/index.html");
+  for (const name of guides) assert.ok(html.includes(`href="./${name}.html"`), name);
+  assert.doesNotMatch(html, /Guide coming/);
+});
+
+test("guides cite official sources and never ask for trade or withdrawal access", () => {
+  for (const name of guides) {
+    const html = read(`docs/${name}.html`).replace(/\s+/g, " ");
+    assert.match(html, /source of truth/, name);
+    assert.doesNotMatch(html, /<strong>(?:Tick|Select):<\/strong>[^<]*(?:trad|withdraw|transfer)/i, name);
   }
 });
 
