@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { SHARE_LOGO_HSL, drawShareCard, logoPolygon } from "./render"
 import { trackLogoPeaks, trackLogoStrokeWidth } from "@/components/brand/track-logo-paths"
-import { buildShareCardModel, defaultShareOptions, type ShareInput, type ShareOptions } from "./model"
+import { SHARE_CARD_SIZE, buildShareCardModel, defaultShareOptions, type ShareInput, type ShareOptions } from "./model"
 import { fakeCanvas } from "./test-canvas"
 import en from "@/i18n/locales/en.json"
+import zh from "@/i18n/locales/zh.json"
 
 const t = (key: string) => (en as Record<string, string>)[key] ?? key
 const input: ShareInput = {
@@ -109,5 +110,68 @@ describe("drawShareCard", () => {
     // No rounded tile behind the mark.
     const tile = ops.find((op) => op.op === "roundRect" && op.args[0] >= x0 - 1 && op.args[0] <= x0 + 1 && op.args[1] < 140)
     expect(tile).toBeUndefined()
+  })
+})
+
+// Large CNY/JPY/VND-size amounts: money and percentages shrink to fit, never end in an ellipsis.
+describe("drawShareCard with large amounts", () => {
+  const zhT = (key: string) => (zh as Record<string, string>)[key] ?? (en as Record<string, string>)[key] ?? key
+  const symbols = ["BTC", "ETH", "SOL", "VERYLONGTOKENNAME", "BNB", "USDT", "AAPL", "NVDA", "DOGE", "XRP", "ADA", "TRX"]
+  const big: ShareInput = {
+    holdings: symbols.map((symbol, index) => ({ key: `crypto:${symbol}`, symbol, assetType: "crypto", amount: 12_345.678_9 / (index + 1),
+      value: 40_000_000_000 / (index + 1), percentage: 32.4 / (index + 1) })),
+    totalValue: 123_456_789_012.34,
+    partial: false,
+    asOf: new Date(2026, 9, 31),
+    returns: { status: "ok", percentage: -1234.56, pnl: -12_345_678_901.23,
+      coins: Object.fromEntries(symbols.map((symbol, index) => [`crypto:${symbol}`, { percentage: index % 2 ? -987.65 : 1234.56, value: (index % 2 ? -1 : 1) * 1_234_567_890.12 }])) },
+  }
+  const cny = { currency: "CNY", alias: "CNY", symbol: "¥", rate: 1 }
+  const cases: { locale: "en" | "zh"; options: Partial<ShareOptions> }[] = []
+  for (const locale of ["en", "zh"] as const)
+    for (const orientation of ["portrait", "landscape"] as const)
+      for (const allocationStyle of ["pie", "bars"] as const)
+        for (const showReturn of [true, false]) cases.push({ locale, options: { orientation, allocationStyle, showReturn } })
+
+  const render = ({ locale, options }: typeof cases[number]) => {
+    const model = buildShareCardModel({ input: big, options: { ...defaultShareOptions("light", "portrait"), topN: 10, showTotal: true, showPnl: true, showCoinDetails: true, ...options },
+      currency: cny, quoteColor: "green-up-red-down", t: locale === "zh" ? zhT : t, locale })
+    const { ctx, texts } = fakeCanvas()
+    drawShareCard(ctx, model)
+    return { model, texts }
+  }
+  const size = (font: string) => Number(/(\d+(?:\.\d+)?)px/.exec(font)![1])
+  const span = (entry: { x: number; width: number; align: string }) =>
+    entry.align === "right" ? [entry.x - entry.width, entry.x] : entry.align === "center" ? [entry.x - entry.width / 2, entry.x + entry.width / 2] : [entry.x, entry.x + entry.width]
+
+  it.each(cases)("draws every amount, percentage and the date in full (%o)", (item) => {
+    const { model, texts } = render(item)
+    const drawn = texts.map(({ text }) => text)
+    const numbers = [model.asOf, ...model.metrics.map((metric) => metric.value),
+      ...model.rows.flatMap((row) => [row.share, row.returnText, row.pnlText, row.details])].filter((text): text is string => !!text)
+    expect(numbers).toEqual(expect.arrayContaining(["¥123,456,789,012.34", "−¥12,345,678,901.23"]))
+    for (const text of numbers) expect(drawn).toContain(text)
+    for (const text of drawn) if (/\d/.test(text)) expect(text).not.toContain("…")
+  })
+
+  it.each(cases)("keeps amounts inside the card, apart from each other and readable (%o)", (item) => {
+    const { model, texts } = render(item)
+    const { width } = SHARE_CARD_SIZE[model.orientation]
+    for (const entry of texts) {
+      const [left, right] = span(entry)
+      expect(left, entry.text).toBeGreaterThanOrEqual(0)
+      expect(right, entry.text).toBeLessThanOrEqual(width)
+    }
+    const metricValues = new Set(model.metrics.map((metric) => metric.value))
+    for (const entry of texts) if (metricValues.has(entry.text)) expect(size(entry.font), entry.text).toBeGreaterThanOrEqual(30)
+    const rowValues = new Set(model.rows.flatMap((row) => [row.share, row.returnText, row.pnlText, row.details]).filter(Boolean))
+    for (const entry of texts) if (rowValues.has(entry.text)) expect(size(entry.font), entry.text).toBeGreaterThanOrEqual(14)
+    // Texts on one baseline never overlap.
+    for (const [index, a] of texts.entries()) for (const b of texts.slice(index + 1)) {
+      if (Math.abs(a.y - b.y) > 1) continue
+      const [al, ar] = span(a)
+      const [bl, br] = span(b)
+      expect(ar <= bl + 0.5 || br <= al + 0.5, `${a.text} / ${b.text}`).toBe(true)
+    }
   })
 })
