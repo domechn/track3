@@ -681,7 +681,7 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
           <p className="text-muted-foreground">
             {t("data.encryption.key.description")}
           </p>
-          <p className="text-muted-foreground">{t("data.encryption.key.storageWarning")}</p>
+          {keyState?.kind === "custom" && <p className="text-muted-foreground">{t("data.encryption.key.storageWarning")}</p>}
           <Input
             type="password"
             placeholder={t("data.encryption.key.newPlaceholder")}
