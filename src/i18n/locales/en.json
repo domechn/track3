@@ -3645,5 +3645,11 @@
   "share.status.copied": "Image copied",
   "share.status.exported": "PNG saved",
   "share.status.failed": "Could not finish. Try again.",
-  "share.status.loadFailed": "Could not load portfolio data"
+  "share.status.loadFailed": "Could not load portfolio data",
+  "privacy.settings.title": "Privacy and updates",
+  "privacy.settings.description": "These choices are stored on this device only.",
+  "privacy.analytics.label": "Share usage analytics",
+  "privacy.analytics.description": "Off by default. When on, Track3 sends app start, refresh and subscription events to Aptabase (eu.aptabase.com) with the app version, OS, locale and a random install ID. Balances, addresses and keys are never sent.",
+  "privacy.updates.label": "Install updates automatically",
+  "privacy.updates.description": "Track3 checks GitHub for a new version at launch. When on, an available update downloads and installs after 30 seconds unless you dismiss it. When off, Track3 only tells you about it."
 }

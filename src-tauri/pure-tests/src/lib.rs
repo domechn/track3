@@ -2,6 +2,8 @@
 pub mod edit_log;
 #[path = "../../src/ent.rs"]
 pub mod ent;
+#[path = "../../src/http_scope.rs"]
+pub mod http_scope;
 #[path = "../../src/info.rs"]
 pub mod info;
 #[path = "../../src/ios_backup_path.rs"]
@@ -32,55 +34,67 @@ mod partial_tests;
 
 #[cfg(test)]
 mod backup_folder_tests {
-    use super::startup_security::validate_saved_backup_folder;
+    use super::startup_security::saved_backup_folder_grants;
     use std::fs;
 
     #[test]
-    fn saved_backup_folder_grants_only_existing_subdirectories_outside_home_root() {
+    fn saved_backup_folder_grants_only_track3_paths_inside_an_existing_directory() {
         let home = std::env::temp_dir().join(format!("track3-home-{}", uuid::Uuid::new_v4()));
         let folder = home.join("backups");
         let file = home.join("ordinary-file");
         fs::create_dir_all(&folder).unwrap();
         fs::write(&file, "data").unwrap();
+        let canonical = folder.canonicalize().unwrap();
 
+        let grants = saved_backup_folder_grants(folder.to_str().unwrap()).unwrap();
+        assert_eq!(grants.backup_directory, canonical.join("track3-backup"));
         assert_eq!(
-            validate_saved_backup_folder(folder.to_str().unwrap(), &home).unwrap(),
-            folder.canonicalize().unwrap()
+            grants.legacy_file,
+            canonical.join("track3-auto-backup.json")
         );
         assert_eq!(
-            validate_saved_backup_folder(
+            saved_backup_folder_grants(
                 home.join("backups")
                     .join("..")
                     .join("backups")
                     .to_str()
-                    .unwrap(),
-                &home
+                    .unwrap()
             )
             .unwrap(),
-            folder.canonicalize().unwrap()
+            grants
         );
+        // Only Track3's own entries are granted, so a backup folder saved as the home directory
+        // (which worked through the old `$HOME/**` scope) keeps working without exposing home.
+        let home_grants = saved_backup_folder_grants(home.to_str().unwrap()).unwrap();
+        assert_eq!(
+            home_grants.backup_directory,
+            home.canonicalize().unwrap().join("track3-backup")
+        );
+        #[cfg(unix)]
+        {
+            let link = home.join("home-link");
+            std::os::unix::fs::symlink(&folder, &link).unwrap();
+            assert_eq!(
+                saved_backup_folder_grants(link.to_str().unwrap()).unwrap(),
+                grants
+            );
+        }
         for candidate in [
             "",
             ".",
-            home.to_str().unwrap(),
+            "backups",
             file.to_str().unwrap(),
             home.join("missing").to_str().unwrap(),
         ] {
             assert!(
-                validate_saved_backup_folder(candidate, &home).is_err(),
+                saved_backup_folder_grants(candidate).is_err(),
                 "{candidate}"
             );
         }
         #[cfg(unix)]
-        assert!(validate_saved_backup_folder("/", &home).is_err());
+        assert!(saved_backup_folder_grants("/").is_err());
         #[cfg(windows)]
-        assert!(validate_saved_backup_folder(r"C:\", &home).is_err());
-        #[cfg(unix)]
-        {
-            let link = home.join("home-link");
-            std::os::unix::fs::symlink(&home, &link).unwrap();
-            assert!(validate_saved_backup_folder(link.to_str().unwrap(), &home).is_err());
-        }
+        assert!(saved_backup_folder_grants(r"C:\").is_err());
         fs::remove_dir_all(home).unwrap();
     }
 }
@@ -1483,5 +1497,86 @@ mod backup_folder_path_tests {
         assert!(is_document_location(&documents.join("backups"), &documents));
         assert!(!is_document_location(&root.join("Other"), &documents));
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod user_http_endpoint_tests {
+    use super::http_scope::user_endpoint_pattern;
+
+    #[test]
+    fn https_endpoints_on_any_host_and_port_become_origin_patterns() {
+        for (url, pattern) in [
+            ("https://api.openai.com/v1", "https://api.openai.com/*"),
+            ("https://API.Example.com", "https://api.example.com/*"),
+            (
+                "https://minio.lan:9000/bucket/prefix",
+                "https://minio.lan:9000/*",
+            ),
+            (
+                "https://bucket.s3.eu-west-1.amazonaws.com/",
+                "https://bucket.s3.eu-west-1.amazonaws.com/*",
+            ),
+            (
+                "https://10.0.0.5:8443/v1/chat/completions?x=1",
+                "https://10.0.0.5:8443/*",
+            ),
+            (
+                "https://[2001:db8::1]:8443/v1",
+                "https://[2001:db8::1]:8443/*",
+            ),
+            (
+                "  https://my-host.example.com:443/v1  ",
+                "https://my-host.example.com/*",
+            ),
+        ] {
+            assert_eq!(user_endpoint_pattern(url).as_deref(), Ok(pattern), "{url}");
+        }
+    }
+
+    #[test]
+    fn plain_http_is_limited_to_loopback() {
+        for (url, pattern) in [
+            ("http://localhost:11434/v1", "http://localhost:11434/*"),
+            ("http://127.0.0.1:1234", "http://127.0.0.1:1234/*"),
+            ("http://LOCALHOST:9000/", "http://localhost:9000/*"),
+            ("http://localhost/v1", "http://localhost/*"),
+            ("http://localhost:80/v1", "http://localhost/*"),
+        ] {
+            assert_eq!(user_endpoint_pattern(url).as_deref(), Ok(pattern), "{url}");
+        }
+        for url in [
+            "http://192.168.1.10:11434/v1",
+            "http://example.com/v1",
+            "http://localhost.example.com/v1",
+            "http://127.0.0.2:80/",
+        ] {
+            assert!(user_endpoint_pattern(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn malformed_or_pattern_like_urls_are_rejected() {
+        for url in [
+            "",
+            "api.openai.com",
+            "ftp://example.com",
+            "file:///etc/passwd",
+            "https://",
+            "https:///v1",
+            "https://user:pass@example.com/",
+            "https://example.com:0/",
+            "https://example.com:65536/",
+            "https://example.com:12ab/",
+            "https://*.example.com/",
+            "https://exa mple.com/",
+            "https://example.com\\@evil.com/",
+            "https://[::1/",
+            "https://exa(.)mple.com/",
+            "https://example..com/",
+            "https://.example.com/",
+        ] {
+            assert!(user_endpoint_pattern(url).is_err(), "{url}");
+        }
     }
 }

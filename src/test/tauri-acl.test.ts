@@ -241,9 +241,64 @@ describe("Tauri ACL", () => {
     const desktop = readFileSync(join(root, "src/components/data-management.tsx"), "utf8");
     expect(desktop).toMatch(/directory: true,\s*recursive: true/);
     expect(app).toContain("SELECT data FROM configuration WHERE id = 3");
-    expect(app).toContain("if path.is_dir()");
-    expect(app).toMatch(/\.fs_scope\(\)\s*\.allow_directory\(path, true\)/);
+    // The saved folder is SQL-writable data, so startup grants only Track3's own entries in it.
+    expect(app).toMatch(/\.allow_directory\(&grants\.backup_directory, true\)/);
+    expect(app).toMatch(/\.allow_file\(&grants\.legacy_file\)/);
+    expect(app).not.toMatch(/\.fs_scope\(\)\s*\.allow_directory\(path, true\)/);
     expect(app).toMatch(/run_migrations\([\s\S]*?grant_saved_backup_folder\(\s*app\.handle\(\),\s*&database_path/);
+    const security = readFileSync(join(root, "src-tauri/src/startup_security.rs"), "utf8");
+    expect(security).toContain('BACKUP_DIRECTORY_NAME: &str = "track3-backup"');
+    expect(security).toContain('LEGACY_BACKUP_FILE_NAME: &str = "track3-auto-backup.json"');
+    expect(readFileSync(join(root, "src/middlelayers/backup-v2.ts"), "utf8")).toContain("${directory}/track3-backup");
+    expect(readFileSync(join(root, "src/middlelayers/data.ts"), "utf8")).toContain('"track3-auto-backup.json"');
+  });
+
+  it("keeps the home directory out of the static desktop fs scope and denies credential folders", () => {
+    const desktop = capabilities.find((cap) => cap.identifier === "migrated")!;
+    const fsScope = desktop.permissions.find((permission) => typeof permission !== "string" && permission.identifier === "fs:scope") as unknown as { allow: string[]; deny: string[] };
+    expect(fsScope.allow).toEqual(["$APPDATA/**", "$APPCACHE/**", "$APPCONFIG/**"]);
+    expect(JSON.stringify(desktop)).not.toContain('"$HOME/**"');
+    expect(fsScope.deny).toEqual(expect.arrayContaining(["$HOME/.ssh", "$HOME/.ssh/**", "$HOME/.aws/**"]));
+  });
+
+  it.each(["migrated", "mobile"])("allows every host the %s data fetchers call", (identifier) => {
+    const http = capabilities.find((cap) => cap.identifier === identifier)!.permissions
+      .find((permission) => typeof permission !== "string" && permission.identifier === "http:default");
+    const allowed = new Set((typeof http === "string" ? [] : http?.allow ?? []).map(({ url }) => url));
+    const files = [
+      ...sourceFiles(join(root, "src/middlelayers/datafetch")),
+      join(root, "src/middlelayers/configuration.ts"),
+      join(root, "src/middlelayers/license.ts"),
+      join(root, "src/middlelayers/public-ip.ts"),
+    ];
+    const hosts = new Set<string>();
+    for (const file of files) {
+      const code = readFileSync(file, "utf8").split("\n").filter((line) => !/^\s*(\/\/|\*)/.test(line)).join("\n");
+      for (const [, host] of code.matchAll(/https:\/\/([a-z0-9.-]+\.[a-z0-9]+)/g)) hosts.add(host);
+      for (const [, host] of code.matchAll(/(?:spot|futures)Host = "([a-z0-9.-]+)"/g)) hosts.add(host);
+    }
+    // The opt-in analytics endpoint (src/utils/app.ts) uses the EU host of its app key.
+    hosts.add("eu.aptabase.com");
+    expect(hosts.size).toBeGreaterThan(20);
+    for (const host of hosts) expect(allowed.has(`https://${host}/*`), `${identifier} does not allow ${host}`).toBe(true);
+  });
+
+  it("lists only fixed HTTPS hosts statically and grants user endpoints at runtime", () => {
+    for (const capability of capabilities) {
+      const http = capability.permissions.find((permission) => typeof permission !== "string" && permission.identifier === "http:default");
+      if (!http || typeof http === "string") continue;
+      for (const { url } of http.allow ?? []) {
+        expect(url, `${capability.identifier}: ${url}`).toMatch(/^https:\/\/[a-z0-9.-]+\/\*$/);
+      }
+    }
+    for (const [name, list] of Object.entries(handlerLists())) {
+      expect(list.includes("allow_user_http_endpoint"), `allow_user_http_endpoint is missing from the ${name} handler list`).toBe(true);
+    }
+    expect(appCommandsUsed().filter((use) => use.command === "allow_user_http_endpoint").map((use) => use.file))
+      .toEqual(["src/middlelayers/user-endpoint-fetch.ts"]);
+    for (const file of ["src/middlelayers/ai/provider.ts", "src/middlelayers/ai/orchestrator/llm.ts", "src/middlelayers/sync/s3-client.ts"]) {
+      expect(readFileSync(join(root, file), "utf8"), file).toContain('import { userEndpointFetch as fetch } from "@/middlelayers/user-endpoint-fetch"');
+    }
   });
 
   it("targets a window or webview in every capability", () => {

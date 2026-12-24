@@ -5,6 +5,7 @@ pub mod app;
 pub mod database_path;
 pub mod edit_log;
 pub mod ent;
+pub mod http_scope;
 pub mod info;
 #[cfg(target_os = "ios")]
 pub mod ios_backup;
@@ -24,3 +25,4 @@ pub mod startup_state;
 pub mod sync_biometric;
 pub mod sync_persistence;
 pub mod types;
+pub mod user_http_scope;

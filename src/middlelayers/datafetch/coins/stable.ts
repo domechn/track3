@@ -1,6 +1,5 @@
 import { PRO_API_ENDPOINT } from '@/middlelayers/configuration'
 import { sendHttpRequest } from '../utils/http'
-import { getClientID } from '@/utils/app'
 
 export interface StableCoinsQuerier {
 	listAllStableCoins(): Promise<string[]>
@@ -12,7 +11,8 @@ export class StableCoinsQuery implements StableCoinsQuerier {
 	}
 }
 
-// no need license
+// No licence needed. Sent on every refresh. The server rejects requests without x-track3-client-id,
+// so each request sends a fresh random UUID, never the persistent install ID (see README "Network requests").
 export class RemoteStableCoinsQuery implements StableCoinsQuerier {
 	private readonly queryUrl = PRO_API_ENDPOINT + "/api/coins/listStableCoins"
 
@@ -20,7 +20,7 @@ export class RemoteStableCoinsQuery implements StableCoinsQuerier {
 		const resp = await sendHttpRequest<{
 			data: { symbol: string }[]
 		}>("GET", this.queryUrl, 10000, {
-			"x-track3-client-id": await getClientID(),
+			"x-track3-client-id": globalThis.crypto.randomUUID(),
 		})
 		return resp.data.map(d => d.symbol)
 	}

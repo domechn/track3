@@ -1,4 +1,4 @@
-import { fetch } from "@tauri-apps/plugin-http";
+import { userEndpointFetch as fetch } from "@/middlelayers/user-endpoint-fetch";
 import { S3Error, SyncTimeoutError, listResponseBytes, type ListOptions, type ListPage, type S3Store, type StoreRetry, type WriteConditions } from "./object-store";
 
 // Metadata requests are small; encrypted object transfers can be much larger.

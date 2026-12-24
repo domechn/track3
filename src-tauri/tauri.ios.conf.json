@@ -6,5 +6,12 @@
     "iOS": {
       "minimumSystemVersion": "15.0"
     }
+  },
+  "app": {
+    "security": {
+      "csp": {
+        "script-src": "'self' 'wasm-unsafe-eval' 'unsafe-eval'"
+      }
+    }
   }
 }

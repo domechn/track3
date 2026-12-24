@@ -2,8 +2,14 @@
   "identifier": "migrated",
   "description": "permissions that were migrated from v1",
   "local": true,
-  "platforms": ["macOS", "windows", "linux"],
-  "windows": ["main"],
+  "platforms": [
+    "macOS",
+    "windows",
+    "linux"
+  ],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "fs:allow-stat",
@@ -24,10 +30,21 @@
     {
       "identifier": "fs:scope",
       "allow": [
-        "$HOME/**",
         "$APPDATA/**",
         "$APPCACHE/**",
         "$APPCONFIG/**"
+      ],
+      "deny": [
+        "$HOME/.ssh",
+        "$HOME/.ssh/**",
+        "$HOME/.gnupg",
+        "$HOME/.gnupg/**",
+        "$HOME/.aws",
+        "$HOME/.aws/**",
+        "$HOME/.kube",
+        "$HOME/.kube/**",
+        "$HOME/.docker",
+        "$HOME/.docker/**"
       ]
     },
     "dialog:allow-open",
@@ -36,16 +53,82 @@
       "identifier": "http:default",
       "allow": [
         {
-          "url": "https://**/"
+          "url": "https://api.track3.dev/*"
         },
         {
-          "url": "https://*:*/*"
+          "url": "https://currency-rate-api.track3.dev/*"
         },
         {
-          "url": "http://localhost:*/*"
+          "url": "https://eu.aptabase.com/*"
         },
         {
-          "url": "http://127.0.0.1:*/*"
+          "url": "https://api.ipify.org/*"
+        },
+        {
+          "url": "https://1.1.1.1/*"
+        },
+        {
+          "url": "https://api.binance.com/*"
+        },
+        {
+          "url": "https://fapi.binance.com/*"
+        },
+        {
+          "url": "https://dapi.binance.com/*"
+        },
+        {
+          "url": "https://www.okx.com/*"
+        },
+        {
+          "url": "https://api.gateio.ws/*"
+        },
+        {
+          "url": "https://api.kraken.com/*"
+        },
+        {
+          "url": "https://api.bybit.com/*"
+        },
+        {
+          "url": "https://api.bitget.com/*"
+        },
+        {
+          "url": "https://api.coinbase.com/*"
+        },
+        {
+          "url": "https://api.huobi.pro/*"
+        },
+        {
+          "url": "https://api.hbdm.com/*"
+        },
+        {
+          "url": "https://api.mexc.com/*"
+        },
+        {
+          "url": "https://api.backpack.exchange/*"
+        },
+        {
+          "url": "https://ethereum-rpc.publicnode.com/*"
+        },
+        {
+          "url": "https://bsc-dataseed.bnbchain.org/*"
+        },
+        {
+          "url": "https://blockchain.info/*"
+        },
+        {
+          "url": "https://api.blockcypher.com/*"
+        },
+        {
+          "url": "https://lite-api.jup.ag/*"
+        },
+        {
+          "url": "https://api.getnimbus.io/*"
+        },
+        {
+          "url": "https://toncenter.com/*"
+        },
+        {
+          "url": "https://ndcdyn.interactivebrokers.com/*"
         }
       ]
     },

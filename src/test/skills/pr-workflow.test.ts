@@ -29,6 +29,10 @@ const workflowPath = resolve(
   process.cwd(),
   ".github/workflows/test-on-pr.yaml",
 );
+// Actions are pinned to commit SHAs; the trailing comment in the workflow names the tag.
+const pinnedCache = "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830";
+const pinnedSetupNode = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020";
+const pinnedRustToolchain = "dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1";
 const pinnedTauriAction =
   "tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5";
 
@@ -44,7 +48,7 @@ describe("pull request workflow", () => {
       expect(aptStep.run).toContain("Acquire::Retries=3");
       expect(aptStep.run).toContain("Acquire::http::Timeout=30");
       expect(job.steps?.some(({ uses, with: options }) =>
-        uses === "actions/cache@v4" && String(options?.path).includes("apt-archives"),
+        uses === pinnedCache && String(options?.path).includes("apt-archives"),
       )).toBe(true);
     }
   });
@@ -62,11 +66,11 @@ describe("pull request workflow", () => {
     expect(qualitySteps).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          uses: "actions/setup-node@v4",
+          uses: pinnedSetupNode,
           with: expect.objectContaining({ "node-version": 24 }),
         }),
         expect.objectContaining({
-          uses: "dtolnay/rust-toolchain@stable",
+          uses: pinnedRustToolchain,
           with: expect.objectContaining({ toolchain: "1.94.1" }),
         }),
       ]),

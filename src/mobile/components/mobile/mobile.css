@@ -3862,6 +3862,14 @@ body:has(.fidelity-history, .fidelity-history-detail) {
     min-width: 64px; border: 1px solid #3a3a3e; color: #9b9da3; background: transparent;
   }
   .fidelity-b-about-row > svg { width: 16px; height: 16px; flex: none; color: #9b9da3; }
+  .fidelity-b-about-privacy > h2 { margin-bottom: 4px; }
+  .fidelity-b-privacy-note { margin: 0 0 8px; color: #b4b6bc; font-size: 12px; line-height: 16px; }
+  .fidelity-b-privacy-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 55px; padding: 10px 0; border-top: 1px solid #1b1a1f;
+  }
+  .fidelity-b-privacy-row strong { display: block; font-size: 13px; font-weight: 500; line-height: 18px; }
+  .fidelity-b-privacy-row small { display: block; color: #b4b6bc; font-size: 12px; line-height: 16px; }
   #app-main-content .fidelity-b-about-help button.fidelity-b-about-row {
     border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; font-size: 13px;
   }

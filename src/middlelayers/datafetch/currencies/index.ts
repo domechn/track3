@@ -1,6 +1,5 @@
 import { CurrencyRate } from '../types'
 import { sendHttpRequest } from '../utils/http'
-import { getClientID } from '../../../utils/app'
 
 export interface CurrencyRateQuerier {
 	listAllCurrencyRates(): Promise<CurrencyRate[]>
@@ -8,6 +7,8 @@ export interface CurrencyRateQuerier {
 
 export class ExchangeRate implements CurrencyRateQuerier {
 
+	// Always-on rate refresh. The server rejects requests without x-track3-client-id, so each
+	// request sends a fresh random UUID, never the persistent install ID (see README "Network requests").
 	private readonly queryUrl = "https://currency-rate-api.track3.dev/api/currency-rate/"
 	async listAllCurrencyRates(): Promise<CurrencyRate[]> {
 		const currentDate = new Date().toISOString().split('T')[0]
@@ -18,7 +19,7 @@ export class ExchangeRate implements CurrencyRateQuerier {
 				[key: string]: number
 			}
 		}>("GET", this.queryUrl + currentDate, 10000, {
-			"x-track3-client-id": await getClientID(),
+			"x-track3-client-id": globalThis.crypto.randomUUID(),
 		})
 		if (!resp.success) {
 			throw new Error("Failed to fetch currency rates")

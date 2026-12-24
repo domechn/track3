@@ -421,6 +421,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
       throw new Error(`Desktop-only Tauri command on iPhone: ${cmd}`);
     }
     if (cmd === "get_database_url") return "sqlite:e2e.db";
+    if (cmd === "allow_user_http_endpoint") return null;
     if (cmd === "ios_startup_failure") return lockedStartup ? "Protected key unavailable" : null;
     if (cmd === "ios_retry_startup") return false;
     if (cmd === "ios_backup_folder_status") return { path: null, failure: backupFolderFailure ?? null };
