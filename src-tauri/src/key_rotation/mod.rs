@@ -1,4 +1,5 @@
 mod database;
+mod device_key;
 mod files;
 mod journal;
 mod preflight;
@@ -8,9 +9,9 @@ use std::{collections::HashSet, path::Path};
 use tokio::sync::Mutex;
 
 use crate::ent::Ent;
-use crate::startup_security::validate_encryption_key_material;
 #[cfg(not(target_os = "ios"))]
-use crate::startup_security::LEGACY_ENCRYPTION_KEY;
+use crate::startup_security::{encryption_key_kind, generate_device_key, EncryptionKeyKind};
+use crate::startup_security::{validate_encryption_key_material, LEGACY_ENCRYPTION_KEY};
 
 use files::{
     cleanup_file_artifacts, install_contents, install_key_contents, read_optional_string,
@@ -23,7 +24,14 @@ static ROTATION_MUTEX: Mutex<()> = Mutex::const_new(());
 const MAX_CIPHERTEXT_BYTES: usize = 16 * 1024 * 1024;
 pub use crate::ent::RECOVERY_REQUIRED_MESSAGE;
 
+pub use device_key::{
+    migrate_to_device_key, remove_expired_device_key_backup, unreadable_encrypted_data,
+    DeviceKeyMigration,
+};
 pub use journal::RotationPhase;
+
+pub(crate) const PUBLIC_KEY_REFUSED: &str =
+    "the shared default key cannot be used as a new encryption key";
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
@@ -135,6 +143,9 @@ pub async fn rotate_encryption_key(
     ent: &Ent,
     new_key: String,
 ) -> Result<(), String> {
+    if new_key == LEGACY_ENCRYPTION_KEY {
+        return Err(PUBLIC_KEY_REFUSED.to_string());
+    }
     let _rotation_guard = ROTATION_MUTEX.lock().await;
     rotate_locked(
         database_path,
@@ -153,6 +164,13 @@ pub async fn rotate_encryption_key_for_command(
     ent: &Ent,
     new_key: String,
 ) -> Result<(), RotationCommandError> {
+    // Only the explicit entry points refuse the public key: a journal left by
+    // 0.9.29 may still target it, and recovery must be able to finish it.
+    if new_key == LEGACY_ENCRYPTION_KEY {
+        return Err(RotationCommandError::Failed {
+            message: PUBLIC_KEY_REFUSED.to_string(),
+        });
+    }
     let _rotation_guard = ROTATION_MUTEX.lock().await;
     let result = rotate_locked(
         database_path,
@@ -177,6 +195,9 @@ pub async fn reset_encryption_key_for_command(
     gate_writes(ent, result)
 }
 
+/// "Use a device key" in Settings. Never returns to the public key: a custom
+/// key is replaced by a new random device key, a device key is kept, and an
+/// install still on the public key runs the startup migration (with backup).
 #[cfg(not(target_os = "ios"))]
 async fn reset_locked(
     database_path: &Path,
@@ -194,23 +215,45 @@ async fn reset_locked(
             message: RECOVERY_REQUIRED_MESSAGE.to_string(),
         });
     }
-    if ent
+    let current = ent
         .current_key()
-        .map_err(|message| RotationCommandError::Failed { message })?
-        != LEGACY_ENCRYPTION_KEY
-    {
-        rotate_locked(
-            database_path,
-            app_data_dir,
-            ent,
-            LEGACY_ENCRYPTION_KEY.to_string(),
-            RotationFailpoint::None,
-        )
-        .await
-        .map_err(RotationFailure::into_command_error)?;
+        .map_err(|message| RotationCommandError::Failed { message })?;
+    match encryption_key_kind(&current) {
+        EncryptionKeyKind::Device => Ok(()),
+        EncryptionKeyKind::Custom => {
+            let device_key = generate_device_key()
+                .map_err(|message| RotationCommandError::Failed { message })?;
+            rotate_locked(
+                database_path,
+                app_data_dir,
+                ent,
+                device_key,
+                RotationFailpoint::None,
+            )
+            .await
+            .map_err(RotationFailure::into_command_error)
+        }
+        EncryptionKeyKind::Default => {
+            match device_key::migrate_locked(
+                database_path,
+                app_data_dir,
+                ent,
+                device_key::MigrationFailpoint::None,
+            )
+            .await
+            {
+                DeviceKeyMigration::Migrated | DeviceKeyMigration::NotNeeded => Ok(()),
+                DeviceKeyMigration::Skipped(message) | DeviceKeyMigration::Failed(message) => {
+                    Err(RotationCommandError::Failed { message })
+                }
+                DeviceKeyMigration::RecoveryRequired(_) => {
+                    Err(RotationCommandError::RecoveryRequired {
+                        message: RECOVERY_REQUIRED_MESSAGE.to_string(),
+                    })
+                }
+            }
+        }
     }
-    remove_default_key_file(app_data_dir)
-        .map_err(|message| RotationCommandError::Failed { message })
 }
 
 #[cfg(not(target_os = "ios"))]
@@ -691,4 +734,23 @@ fn validate_ciphertext(ciphertext: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
+mod device_key_tests;
+#[cfg(test)]
 mod tests;
+
+/// One multi-threaded Tokio runtime for the tests, like Tauri's global one.
+#[cfg(test)]
+mod test_runtime {
+    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+
+    pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
+        RUNTIME
+            .get_or_init(|| {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                    .expect("test runtime")
+            })
+            .block_on(future)
+    }
+}

@@ -5,6 +5,20 @@ import ConfirmDeleteDialog from "@/components/common/confirm-delete-dialog";
 import { SyncRecoveryExport } from "@/components/settings/sync-recovery";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+export type EncryptionKeyKind = "default" | "device" | "custom";
+/** Result of the `encryption_key_kind` command; see docs/device-key.md. */
+export type EncryptionKeyState = { kind: EncryptionKeyKind; unreadable: boolean };
+
+const keyStatusLabel: Record<EncryptionKeyKind, string> = {
+  default: "data.encryption.key.defaultStatus",
+  device: "data.encryption.key.deviceStatus",
+  custom: "data.encryption.key.customStatus",
+};
+
+export function encryptionKeyStatusLabel(kind: EncryptionKeyKind) {
+  return keyStatusLabel[kind];
+}
+
 type Props = {
   syncReady: boolean;
   encKeyInput: string;
@@ -13,7 +27,7 @@ type Props = {
   setEncKeyConfirm: (value: string) => void;
   encKeySaving: boolean;
   keyRotated: boolean;
-  customKey: boolean | undefined;
+  keyState: EncryptionKeyState | undefined;
   secretInventory?: { exchanges: string[]; brokers: string[]; assistant?: string; sync?: string };
   onRotate: () => Promise<boolean>;
   onReset: () => void;
@@ -26,8 +40,11 @@ export function SecurityDesign(p: Props) {
   return <div className="t3-b-security t3-b-grid">
     {p.keyRotated && <div className="t3-b-banner positive"><CheckIcon /><div><b>{t("fidelity.settingsB.security.rotated")}</b><span>{t("fidelity.settingsB.security.rotatedDesc")}</span></div></div>}
     <section className="t3-b-card t3-b-security-key">
-      <div className="t3-b-card-head"><div><h3>{t("fidelity.settingsB.security.key")}</h3><p>{t("fidelity.settingsB.security.keyDesc")}</p><p>{t("data.encryption.key.sharedDefault")}</p></div>
-        {p.customKey !== undefined && <span className={`t3-b-pill ${p.customKey ? "connected" : "testing"}`}>{t(p.customKey ? "data.encryption.key.customStatus" : "data.encryption.key.defaultStatus")}</span>}</div>
+      <div className="t3-b-card-head"><div><h3>{t("fidelity.settingsB.security.key")}</h3><p>{t("fidelity.settingsB.security.keyDesc")}</p>
+        {p.keyState?.kind === "default" && <p>{t("data.encryption.key.sharedDefault")}</p>}
+        {p.keyState?.kind === "device" && <p>{t("data.encryption.key.deviceDescription")}</p>}</div>
+        {p.keyState && <span className={`t3-b-pill ${p.keyState.kind === "default" ? "testing" : "connected"}`}>{t(encryptionKeyStatusLabel(p.keyState.kind))}</span>}</div>
+      {p.keyState?.unreadable && <div className="t3-b-banner warning" role="alert"><ExclamationTriangleIcon /><div><span>{t("data.encryption.key.unreadable")}</span></div></div>}
       <div className="t3-b-kpis">
         <div><small>{t("fidelity.settingsB.security.keyId")}</small><strong>—</strong></div>
         <div><small>{t("fidelity.settingsB.security.created")}</small><strong>—</strong></div>
@@ -48,7 +65,7 @@ export function SecurityDesign(p: Props) {
         <button className="t3-b-button" onClick={() => setRotateOpen(true)} disabled={p.encKeySaving}>
           {p.encKeySaving ? <ReloadIcon className="animate-spin" /> : <ReloadIcon />}
           {t(p.encKeySaving ? "data.encryption.key.saving" : "fidelity.settingsB.security.rotate")}</button>
-        {p.customKey && <button className="t3-b-button small" onClick={p.onReset} disabled={p.encKeySaving}>{t("data.encryption.key.remove")}</button>}
+        {p.keyState && p.keyState.kind !== "device" && <button className="t3-b-button small" onClick={p.onReset} disabled={p.encKeySaving}>{t("data.encryption.key.useDevice")}</button>}
         <small>{t("fidelity.settingsB.security.rotateHint")}</small>
       </div>
       <ConfirmDeleteDialog open={rotateOpen} onOpenChange={setRotateOpen}

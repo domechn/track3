@@ -8,7 +8,7 @@ vi.mock("@/components/settings/sync-recovery", () => ({ SyncRecoveryExport: () =
 it("shows stored secret categories and opens key rotation", () => {
   render(<SecurityDesign syncReady encKeyInput="" setEncKeyInput={vi.fn()} encKeyConfirm=""
     setEncKeyConfirm={vi.fn()} encKeySaving={false} keyRotated={false}
-    customKey={false} onReset={vi.fn()}
+    keyState={{ kind: "default", unreadable: false }} onReset={vi.fn()}
     secretInventory={{ exchanges: ["Binance"], brokers: [], assistant: "openrouter.ai" }} onRotate={vi.fn()} />);
   expect(screen.getByText("Binance")).toBeInTheDocument();
   expect(screen.getByText("Default key")).toBeInTheDocument();
@@ -18,14 +18,33 @@ it("shows stored secret categories and opens key rotation", () => {
   expect(screen.getByText(/Losing it makes encrypted data unrecoverable/)).toBeInTheDocument();
 });
 
-it("shows a custom-key badge and allows removal after confirmation", () => {
+it("shows a custom-key badge and offers switching to a device key", () => {
   const onReset = vi.fn();
   render(<SecurityDesign syncReady encKeyInput="" setEncKeyInput={vi.fn()} encKeyConfirm=""
     setEncKeyConfirm={vi.fn()} encKeySaving={false} keyRotated={false}
-    customKey onReset={onReset} onRotate={vi.fn()} />);
+    keyState={{ kind: "custom", unreadable: false }} onReset={onReset} onRotate={vi.fn()} />);
   expect(screen.getByText("Custom key")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Remove custom key" }));
+  expect(screen.queryByText(/Default key is shared by all Track3 installs/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Use a device key" }));
   expect(onReset).toHaveBeenCalledOnce();
+});
+
+it("shows a device key without the shared-key warning or a switch action", () => {
+  render(<SecurityDesign syncReady encKeyInput="" setEncKeyInput={vi.fn()} encKeyConfirm=""
+    setEncKeyConfirm={vi.fn()} encKeySaving={false} keyRotated={false}
+    keyState={{ kind: "device", unreadable: false }} onReset={vi.fn()} onRotate={vi.fn()} />);
+  expect(screen.getByText("Device key")).toBeInTheDocument();
+  expect(screen.getByText(/Track3 created a random key for this device/)).toBeInTheDocument();
+  expect(screen.queryByText(/Default key is shared by all Track3 installs/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Use a device key" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("tells the user what to do when saved secrets cannot be decrypted", () => {
+  render(<SecurityDesign syncReady encKeyInput="" setEncKeyInput={vi.fn()} encKeyConfirm=""
+    setEncKeyConfirm={vi.fn()} encKeySaving={false} keyRotated={false}
+    keyState={{ kind: "default", unreadable: true }} onReset={vi.fn()} onRotate={vi.fn()} />);
+  expect(screen.getByRole("alert")).toHaveTextContent(/put the original \.ent-key file back/);
 });
 
 // Mirrors the page binding: saving goes true then false around every attempt, the banner flag is set only on success.
@@ -33,7 +52,7 @@ function RotationHarness({ rotated = false, rotate }: { rotated?: boolean; rotat
   const [saving, setSaving] = useState(false);
   const [keyRotated, setKeyRotated] = useState(rotated);
   return <SecurityDesign syncReady encKeyInput="" setEncKeyInput={vi.fn()} encKeyConfirm="" setEncKeyConfirm={vi.fn()}
-    encKeySaving={saving} keyRotated={keyRotated} customKey={false} onReset={vi.fn()}
+    encKeySaving={saving} keyRotated={keyRotated} keyState={{ kind: "default", unreadable: false }} onReset={vi.fn()}
     onRotate={async () => {
       setSaving(true);
       const ok = await rotate();

@@ -1,6 +1,6 @@
 # App startup (desktop and iOS)
 
-Startup runs once inside the Tauri setup closure in `src-tauri/src/app.rs` (`run`). The steps, in order: instance lock → (iOS: native install, backup bookmark restore, key artifact exclusion) → resolve database path → load key → initialise database → set key → recover a pending key rotation → migrate → (desktop: grant the saved backup folder) → manage `DatabasePath`.
+Startup runs once inside the Tauri setup closure in `src-tauri/src/app.rs` (`run`). The steps, in order: instance lock → (iOS: native install, backup bookmark restore, key artifact exclusion) → resolve database path → load key → initialise database → set key → recover a pending key rotation → migrate → (desktop: move off the public default key, see [../device-key.md](../device-key.md)) → (desktop: grant the saved backup folder) → manage `DatabasePath`.
 
 On iOS the result is an explicit state in `src-tauri/src/startup_state.rs`, held in one static (`IOS_STARTUP_STATE`, `app.rs:45`). On desktop there is no state: setup returns the error and the process ends.
 
@@ -90,6 +90,8 @@ stateDiagram-v2
 |---|---|---|
 | setup ok | Starting | Ready (`DatabasePath` managed at `app.rs:730`, key set at `app.rs:738`) |
 | any setup error | Starting | process exit, no window |
+
+The device key migration (`migrate_to_device_key`) is the one desktop step that never returns an error to setup. Every outcome (`NotNeeded`, `Migrated`, `Skipped`, `Failed`, `RecoveryRequired`) is logged and startup continues. `RecoveryRequired` closes the encrypt write gate until the next start. A failure of the pending-rotation recovery that runs before it still ends the process, as before.
 
 Nothing pins the desktop table.
 

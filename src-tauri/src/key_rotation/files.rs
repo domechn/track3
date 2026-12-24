@@ -401,7 +401,7 @@ pub(super) fn write_random_restricted(
     ))
 }
 
-fn write_restricted_new(path: &Path, data: &[u8]) -> Result<(), std::io::Error> {
+pub(super) fn write_restricted_new(path: &Path, data: &[u8]) -> Result<(), std::io::Error> {
     #[cfg(not(windows))]
     let mut file = {
         let mut options = OpenOptions::new();

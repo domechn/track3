@@ -109,7 +109,7 @@ See the [iOS feature inventory](docs/ios/FEATURE_PARITY.md),
 
 ### Notice
 
-**Privacy and storage:** Track3 stores portfolio assets and transactions locally in a standard SQLite database; these records are not encrypted by the application. Sensitive configuration values, including exchange credentials and wallet addresses, and chat message content are encrypted by the application before storage. Track3 does not automatically sync configuration data to a Track3 cloud service. Backups, exports, and requests to user-configured services leave the device only when you choose or configure those features.
+**Privacy and storage:** Track3 stores portfolio assets and transactions locally in a standard SQLite database; these records are not encrypted by the application. Sensitive configuration values, including exchange credentials and wallet addresses, and chat message content are encrypted by the application before storage. On desktop the key is a random key created for each device and kept in the app data folder (`.ent-key`); see [docs/device-key.md](docs/device-key.md). Track3 does not automatically sync configuration data to a Track3 cloud service. Backups, exports, and requests to user-configured services leave the device only when you choose or configure those features.
 
 ## Sponsor
 

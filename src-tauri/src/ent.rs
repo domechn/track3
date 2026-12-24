@@ -98,6 +98,10 @@ impl Ent {
         self.writes_blocked.store(false, Ordering::SeqCst);
     }
 
+    pub fn writes_blocked(&self) -> bool {
+        self.writes_blocked.load(Ordering::SeqCst)
+    }
+
     /// Set the encryption key (first-time initialisation).  Returns an error
     /// if the key has already been set.  Must be called before any
     /// encrypt/decrypt operation.
@@ -158,7 +162,12 @@ impl Ent {
         data: String,
         key: &str,
     ) -> Result<String, Box<dyn std::error::Error>> {
-        if cfg!(target_os = "ios") || key == crate::startup_security::LEGACY_ENCRYPTION_KEY {
+        // A device key is 256 random bits, so the Argon2id stretching of v4
+        // adds cost without security; v2 is what iOS uses for its random key.
+        if cfg!(target_os = "ios")
+            || key == crate::startup_security::LEGACY_ENCRYPTION_KEY
+            || crate::startup_security::is_device_key(key)
+        {
             self.encrypt_v2_with_key(data, key)
         } else {
             self.encrypt_salted(data, key, SaltedVersion::LocalV4)
@@ -495,6 +504,30 @@ mod tests {
         let encrypted = ent.encrypt("default install".into()).unwrap();
         assert!(encrypted.starts_with("!ent:v2:"));
         assert_eq!(ent.decrypt(encrypted).unwrap(), "default install");
+    }
+
+    #[test]
+    fn device_key_uses_v2_and_decrypts_with_the_decrypt_rules_of_0_9_29() {
+        let key = crate::startup_security::generate_device_key().unwrap();
+        let ent = super::Ent::new();
+        ent.set_key(key.clone()).unwrap();
+        let encrypted = ent.encrypt("exchange secret".into()).unwrap();
+        assert!(encrypted.starts_with("!ent:v2:"), "{encrypted}");
+        // 0.9.29 reads .ent-key as a custom key and dispatches on the prefix.
+        let downgraded = super::Ent::new();
+        downgraded.set_key(key.clone()).unwrap();
+        assert_eq!(
+            downgraded.decrypt(encrypted.clone()).unwrap(),
+            "exchange secret"
+        );
+        assert!(ent
+            .decrypt_with_key(encrypted, crate::startup_security::LEGACY_ENCRYPTION_KEY)
+            .is_err());
+        // A value 0.9.29 writes under the same key (v4) stays readable here.
+        let written_by_old_version = ent
+            .encrypt_salted("from 0.9.29".into(), &key, super::SaltedVersion::LocalV4)
+            .unwrap();
+        assert_eq!(ent.decrypt(written_by_old_version).unwrap(), "from 0.9.29");
     }
 
     #[test]

@@ -44,8 +44,11 @@ pub(super) async fn prepare(
         let worker_new_key = new_key.clone();
         let new_ciphertext = tokio::task::spawn_blocking(move || {
             let ent = Ent::new();
+            // A row restored from an older database may still use the legacy
+            // key; the AEAD tag proves which key it was written with.
             let plaintext = ent
-                .decrypt_with_key(worker_ciphertext, &worker_old_key)
+                .decrypt_with_key(worker_ciphertext.clone(), &worker_old_key)
+                .or_else(|_| ent.decrypt_with_key(worker_ciphertext, LEGACY_ENCRYPTION_KEY))
                 .map_err(|_| format!("configuration preflight decryption failed for row {id}"))?;
             let new_ciphertext = ent
                 .encrypt_with_key(plaintext.clone(), &worker_new_key)
