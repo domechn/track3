@@ -176,7 +176,7 @@ stateDiagram-v2
 
 ## Share image dialog
 
-State: `useShareCard()` in `src/components/share-card/use-share-card.ts` (data phase) and the `action` state in `src/components/share-card/share-dialog.tsx` and `src/mobile/components/share-sheet.tsx`. The options are component state that is mounted only while the dialog or sheet is open, so every opening starts from `defaultShareOptions()` with the money options off. Nothing is persisted.
+State: `useShareCard()` in `src/components/share-card/use-share-card.ts` (data phase) and the `action` state in `src/components/share-card/share-dialog.tsx` and `src/mobile/components/share-sheet.tsx`. The options are component state that is mounted only while the dialog or sheet is open, so every opening starts from `defaultShareOptions()` with the money options off and Allocation and Return on. Nothing is persisted.
 
 ```mermaid
 stateDiagram-v2

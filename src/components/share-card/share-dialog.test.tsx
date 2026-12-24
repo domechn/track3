@@ -76,6 +76,23 @@ describe("ShareDialog", () => {
     expect(within(dialog).getByRole("img").getAttribute("aria-label")).not.toMatch(/\$/);
   });
 
+  // Owner report: a card with Allocation and Return off. They default ON on every opening and
+  // nothing is persisted, so turning them off only lasts until the dialog closes.
+  it("opens with Allocation and Return on, and turns them back on after a reopen", async () => {
+    localStorage.clear();
+    render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
+    let dialog = await open();
+    const contentSwitches = ["Allocation percentages", "Return %"];
+    for (const name of contentSwitches) expect(within(dialog).getByRole("switch", { name })).toHaveAttribute("aria-checked", "true");
+    for (const name of contentSwitches) fireEvent.click(within(dialog).getByRole("switch", { name }));
+    for (const name of contentSwitches) expect(within(dialog).getByRole("switch", { name })).toHaveAttribute("aria-checked", "false");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    dialog = await open();
+    for (const name of contentSwitches) expect(within(dialog).getByRole("switch", { name })).toHaveAttribute("aria-checked", "true");
+    expect(Object.keys(localStorage).filter((key) => /share/i.test(key))).toEqual([]);
+  });
+
   it("saves and copies the current card and reports the result", async () => {
     render(<ShareDialog currency={currency} quoteColor="green-up-red-down" />);
     const dialog = await open();

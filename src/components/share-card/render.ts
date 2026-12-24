@@ -287,17 +287,81 @@ const COLUMN_GAP = 24
 const columnText = (row: ShareRow, key: ColumnKey) => key === "share" ? row.share : key === "ret" ? row.returnText : row.pnlText
 const columnWeight = (key: ColumnKey) => key === "share" ? 500 : 600
 
+const ROW_SCALE_MAX = 1.6
+
+// A list with nothing but coin names: a grid of tinted tiles filling the box, as many columns
+// as keep each tile close to a 2.6 : 1 shape. The last row's tiles stretch to the full width.
+export function namesOnly(model: ShareCardModel) {
+  return !model.columns.share && !model.columns.ret && !model.columns.pnl && !model.allocation
+    && model.rows.length > 0 && !model.rows.some((row) => row.details)
+}
+
+export function chipGrid(count: number, width: number, height: number, gap: number) {
+  let best = { columns: 1, rows: count, score: -1 }
+  for (let columns = 1; columns <= Math.min(4, count); columns++) {
+    const rows = Math.ceil(count / columns)
+    const tileWidth = (width - gap * (columns - 1)) / columns
+    const tileHeight = (height - gap * (rows - 1)) / rows
+    const score = Math.min(tileWidth / 2.6, tileHeight)
+    if (score > best.score) best = { columns, rows, score }
+  }
+  return { columns: best.columns, rows: best.rows }
+}
+
+function drawChips(ctx: ShareCanvas, model: ShareCardModel, box: Box, palette: Palette) {
+  const rows = model.rows
+  const gap = 20
+  const grid = chipGrid(rows.length, box.width, box.height, gap)
+  const tileHeight = (box.height - gap * (grid.rows - 1)) / grid.rows
+  const size = Math.round(Math.max(30, Math.min(84, tileHeight * 0.34)))
+  ctx.textBaseline = "alphabetic"
+  rows.forEach((row, index) => {
+    const line = Math.floor(index / grid.columns)
+    const inLine = line === grid.rows - 1 ? rows.length - line * grid.columns : grid.columns
+    const tileWidth = (box.width - gap * (inLine - 1)) / inLine
+    const x = box.x + (index % grid.columns) * (tileWidth + gap)
+    const y = box.y + line * (tileHeight + gap)
+    ctx.fillStyle = row.others ? palette.panel : `${row.color}1f`
+    roundRect(ctx, x, y, tileWidth, tileHeight, 24)
+    ctx.fillStyle = row.color
+    roundRect(ctx, x + 22, y + tileHeight * 0.22, 10, tileHeight * 0.56, 5)
+    drawText(ctx, row.symbol, x + 58, y + tileHeight / 2 + size * 0.36, {
+      size: row.others ? Math.round(size * 0.8) : size, weight: row.others ? 500 : 700,
+      color: row.others ? palette.muted : palette.text, maxWidth: tileWidth - 58 - 24, overflow: "ellipsis",
+    })
+  })
+}
+
+// Metrics in a panel filling the box, centred vertically; or top-aligned without the panel
+// when they do not fit inside it.
+function drawMetricPanel(ctx: ShareCanvas, model: ShareCardModel, box: Box, palette: Palette, sizes: MetricLayout) {
+  const inset = 36
+  // A lone metric gets a larger value; it has the panel to itself.
+  if (model.metrics.length === 1) sizes = { ...sizes, primary: 100 }
+  const inner = { x: box.x + inset, y: box.y, width: box.width - inset * 2 }
+  const height = drawMetricStack(ctx, model, inner, palette, sizes, true)
+  if (height > box.height - inset * 2) {
+    drawMetricStack(ctx, model, { x: box.x, y: box.y, width: box.width }, palette, sizes)
+    return
+  }
+  ctx.fillStyle = palette.panel
+  roundRect(ctx, box.x, box.y, box.width, box.height, 28)
+  drawMetricStack(ctx, model, { ...inner, y: box.y + (box.height - height) / 2 }, palette, sizes)
+}
+
 function drawRows(ctx: ShareCanvas, model: ShareCardModel, box: Box, palette: Palette) {
   const rows = model.rows
   const headerHeight = 40
   ctx.textBaseline = "alphabetic"
   const empty = model.emptyNote && rows.length <= 1
   const listTop = box.y + headerHeight + (empty ? 80 : 0)
-  const rowHeight = Math.min(84, (box.y + box.height - listTop) / Math.max(rows.length, 1))
+  // Rows share the whole box, so a short list is spread over the body instead of leaving the
+  // bottom blank; type grows with the row up to ROW_SCALE_MAX.
+  const rowHeight = empty ? Math.min(84, box.y + box.height - listTop) : (box.y + box.height - listTop) / Math.max(rows.length, 1)
   // Details sit under the symbol when there is room, otherwise on the same line.
   const hasDetails = rows.some((row) => row.details)
   const twoLine = hasDetails && rowHeight >= 56
-  const scale = Math.max(0.5, Math.min(1, rowHeight / (twoLine ? 80 : 72)))
+  const scale = Math.max(0.5, Math.min(ROW_SCALE_MAX, rowHeight / (twoLine ? 80 : 72)))
   const valueSize = Math.round(30 * scale)
   const bars = model.allocation === "bars"
   const minName = 170 + (bars ? 60 : 0)
@@ -323,11 +387,14 @@ function drawRows(ctx: ShareCanvas, model: ShareCardModel, box: Box, palette: Pa
   const numbersLeft = cursor
   const available = numbersLeft - box.x - 24
   const symbolSize = Math.round(32 * scale)
+  // The dot grows a little with the type; the name starts after it.
+  const dot = 9 * Math.max(0.8, Math.min(1.3, scale))
+  const indent = Math.round(dot * 2 + 12)
   const detailSize = twoLine ? Math.round(21 * scale) : Math.max(14, Math.round(24 * scale))
   // Amount × price is never cut: in bars mode the bar gives up width so it fits.
   const detailsNeed = hasDetails ? Math.max(...rows.filter((row) => row.details).map((row) => {
     const text = textWidth(ctx, row.details!, 400, detailSize)
-    return 30 + text + (twoLine ? 0 : Math.min(textWidth(ctx, row.symbol, 650, symbolSize), 240) + 12)
+    return indent + text + (twoLine ? 0 : Math.min(textWidth(ctx, row.symbol, 650, symbolSize), 240) + 12)
   })) : 0
   const nameWidth = bars ? Math.min(available - 60, Math.max(170, Math.min(320, available * 0.5), detailsNeed)) : available
   const barX = box.x + nameWidth + 12
@@ -346,20 +413,20 @@ function drawRows(ctx: ShareCanvas, model: ShareCardModel, box: Box, palette: Pa
     const nameY = row.details && twoLine ? center - 2 * scale : center + 11 * scale
     ctx.fillStyle = row.color
     ctx.beginPath()
-    ctx.arc(box.x + 9, nameY - 11 * scale, 9 * Math.max(scale, 0.8), 0, Math.PI * 2)
+    ctx.arc(box.x + dot, nameY - 11 * scale, dot, 0, Math.PI * 2)
     ctx.fill()
     const symbolStyle = { size: symbolSize, weight: row.others ? 500 : 650, color: row.others ? palette.muted : palette.text, overflow: "ellipsis" as const }
     if (row.details && twoLine) {
-      drawText(ctx, row.symbol, box.x + 30, nameY, { ...symbolStyle, maxWidth: nameWidth - 30 })
-      drawText(ctx, row.details, box.x + 30, nameY + 28 * scale, { size: detailSize, color: palette.muted, maxWidth: nameWidth - 30 })
+      drawText(ctx, row.symbol, box.x + indent, nameY, { ...symbolStyle, maxWidth: nameWidth - indent })
+      drawText(ctx, row.details, box.x + indent, nameY + 28 * scale, { size: detailSize, color: palette.muted, maxWidth: nameWidth - indent })
     } else if (row.details) {
       // The coin name may be cut, the amount × price after it may not.
-      const detailsWidth = Math.min(textWidth(ctx, row.details, 400, detailSize), nameWidth - 30 - 12 - 40)
-      const symbolWidth = Math.min(textWidth(ctx, row.symbol, 650, symbolSize), nameWidth - 30 - 12 - detailsWidth)
-      drawText(ctx, row.symbol, box.x + 30, nameY, { ...symbolStyle, maxWidth: symbolWidth })
-      drawText(ctx, row.details, box.x + 30 + symbolWidth + 12, nameY, { size: detailSize, color: palette.muted, maxWidth: nameWidth - 30 - symbolWidth - 12 })
+      const detailsWidth = Math.min(textWidth(ctx, row.details, 400, detailSize), nameWidth - indent - 12 - 40)
+      const symbolWidth = Math.min(textWidth(ctx, row.symbol, 650, symbolSize), nameWidth - indent - 12 - detailsWidth)
+      drawText(ctx, row.symbol, box.x + indent, nameY, { ...symbolStyle, maxWidth: symbolWidth })
+      drawText(ctx, row.details, box.x + indent + symbolWidth + 12, nameY, { size: detailSize, color: palette.muted, maxWidth: nameWidth - indent - symbolWidth - 12 })
     } else {
-      drawText(ctx, row.symbol, box.x + 30, nameY, { ...symbolStyle, maxWidth: nameWidth - 30 })
+      drawText(ctx, row.symbol, box.x + indent, nameY, { ...symbolStyle, maxWidth: nameWidth - indent })
     }
     if (bars && row.barRatio !== undefined && barWidth > 24) {
       const height = 12 * Math.max(scale, 0.8)
@@ -377,7 +444,7 @@ function drawRows(ctx: ShareCanvas, model: ShareCardModel, box: Box, palette: Pa
     }
     if (index < rows.length - 1) {
       ctx.fillStyle = palette.line
-      ctx.fillRect(box.x + 30, top + rowHeight - 1, box.width - 30, 1)
+      ctx.fillRect(box.x + indent, top + rowHeight - 1, box.width - indent, 1)
     }
   })
 }
@@ -413,21 +480,28 @@ export function drawShareCard(ctx: ShareCanvas, model: ShareCardModel) {
   if (model.orientation === "portrait") {
     const inner = width - pad * 2
     let listTop = contentTop + 24
+    const bodyBottom = footerTop - 44
     if (pie) {
-      const radius = 150
       const hasMetrics = model.metrics.length > 0
+      // The donut takes the room the list does not need (about 84 px a row).
+      const spare = bodyBottom - (contentTop + 20) - 40 - 24 - (model.rows.length || 1) * 84 - 40
+      const radius = Math.round(Math.max(150, Math.min(hasMetrics ? 180 : 240, spare / 2)))
       const sizes = { primary: 76, secondary: 44 }
       const stackBox = { x: pad, y: contentTop + 20, width: inner - radius * 2 - 48 }
-      const heroHeight = Math.max(radius * 2 + 40, hasMetrics ? drawMetricStack(ctx, model, stackBox, palette, sizes, true) + 40 : 0)
+      const stackHeight = hasMetrics ? drawMetricStack(ctx, model, stackBox, palette, sizes, true) : 0
+      const heroHeight = Math.max(radius * 2 + 40, stackHeight + 40)
       drawDonut(ctx, model.rows, hasMetrics ? width - pad - radius : width / 2, contentTop + 20 + radius, radius, palette)
-      if (hasMetrics) drawMetricStack(ctx, model, stackBox, palette, sizes)
+      // Metrics shorter than the donut are centred beside it rather than leaving a gap below.
+      if (hasMetrics) drawMetricStack(ctx, model, { ...stackBox, y: stackBox.y + Math.max(0, (radius * 2 - stackHeight) / 2) }, palette, sizes)
       listTop = contentTop + heroHeight + 24
     } else if (model.metrics.length) {
       const tilesHeight = metricTilesHeight(ctx, model, inner, 220)
       drawMetricTiles(ctx, model, { x: pad, y: contentTop + 20, width: inner, height: tilesHeight }, palette)
       listTop = contentTop + 20 + tilesHeight + 40
     }
-    drawRows(ctx, model, { x: pad, y: listTop, width: inner, height: footerTop - listTop - 44 }, palette)
+    const listBox = { x: pad, y: listTop, width: inner, height: bodyBottom - listTop }
+    if (namesOnly(model)) drawChips(ctx, model, { ...listBox, y: listBox.y + 16, height: listBox.height - 16 }, palette)
+    else drawRows(ctx, model, listBox, palette)
   } else {
     const wide = !!model.columns.pnl
     const leftWidth = wide ? 470 : 540
@@ -445,16 +519,19 @@ export function drawShareCard(ctx: ShareCanvas, model: ShareCardModel) {
       drawMetricStack(ctx, model, stackBox, palette, sizes)
     } else {
       let stackEnd = contentTop
-      if (hasMetrics) stackEnd += 10 + drawMetricStack(ctx, model, stackBox, palette, sizes)
+      if (hasMetrics && !pie) drawMetricPanel(ctx, model, { x: pad, y: contentTop + 10, width: leftWidth, height: bottom - contentTop - 10 }, palette, sizes)
+      else if (hasMetrics) stackEnd += 10 + drawMetricStack(ctx, model, stackBox, palette, sizes)
       if (pie) {
-        const radius = Math.max(minRadius, Math.min(hasMetrics ? 150 : 190, (bottom - stackEnd - 40) / 2))
+        const radius = Math.max(minRadius, Math.min(hasMetrics ? 150 : 220, (bottom - stackEnd - 40) / 2))
         const cy = hasMetrics ? Math.max(stackEnd + 30 + radius, (stackEnd + bottom) / 2) : (contentTop + bottom) / 2
         drawDonut(ctx, model.rows, pad + leftWidth / 2, Math.min(cy, bottom - radius), radius, palette)
       }
     }
     const hasLeft = pie || hasMetrics
     const listX = hasLeft ? rightX : pad
-    drawRows(ctx, model, { x: listX, y: contentTop + 10, width: width - pad - listX, height: bottom - contentTop - 10 }, palette)
+    const listBox = { x: listX, y: contentTop + 10, width: width - pad - listX, height: bottom - contentTop - 10 }
+    if (namesOnly(model)) drawChips(ctx, model, { ...listBox, y: listBox.y + 16, height: listBox.height - 16 }, palette)
+    else drawRows(ctx, model, listBox, palette)
   }
 
   // Footer: always present.

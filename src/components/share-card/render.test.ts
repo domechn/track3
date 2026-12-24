@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { SHARE_LOGO_HSL, drawShareCard, logoPolygon } from "./render"
+import { SHARE_LOGO_HSL, chipGrid, drawShareCard, logoPolygon, namesOnly } from "./render"
 import { trackLogoPeaks, trackLogoStrokeWidth } from "@/components/brand/track-logo-paths"
 import { SHARE_CARD_SIZE, buildShareCardModel, defaultShareOptions, type ShareInput, type ShareOptions } from "./model"
 import { fakeCanvas } from "./test-canvas"
@@ -24,6 +24,13 @@ function draw(options: Partial<ShareOptions>) {
   const { ctx, texts } = fakeCanvas()
   drawShareCard(ctx, model)
   return texts
+}
+
+function drawFull(options: Partial<ShareOptions>) {
+  const model = buildShareCardModel({ input, options: { ...defaultShareOptions("light", "portrait"), ...options }, currency: { currency: "USD", alias: "USD", symbol: "$", rate: 1 }, quoteColor: "green-up-red-down", t, locale: "en" })
+  const { ctx, texts, ops } = fakeCanvas()
+  drawShareCard(ctx, model)
+  return { model, texts, ops }
 }
 
 function drawOps(theme: "light" | "dark") {
@@ -173,5 +180,49 @@ describe("drawShareCard with large amounts", () => {
       const [bl, br] = span(b)
       expect(ar <= bl + 0.5 || br <= al + 0.5, `${a.text} / ${b.text}`).toBe(true)
     }
+  })
+})
+
+// Owner report: with every option off the card was a short list of names over a blank third.
+describe("drawShareCard fills the body for every option combination", () => {
+  const sizeOf = (font: string) => Number(/(\d+(?:\.\d+)?)px/.exec(font)![1])
+  const off = { showAllocation: false, showReturn: false } as const
+
+  it.each(["portrait", "landscape"] as const)("draws names only as tiles filling the body (%s)", (orientation) => {
+    const { model, texts, ops } = drawFull({ ...off, orientation, topN: 3 })
+    expect(namesOnly(model)).toBe(true)
+    const footer = texts.find(({ text }) => text === "track3.dev")!
+    const names = texts.filter(({ text }) => ["BTC", "ETH", "SOL", "Others (8)"].includes(text))
+    expect(names).toHaveLength(4)
+    for (const name of names) expect(sizeOf(name.font)).toBeGreaterThanOrEqual(44)
+    // One tinted tile per name; together they reach down to the footer.
+    const tiles = ops.filter((op) => op.op === "roundRect" && op.args[2] > 100 && op.args[3] > 80 && op.args[1] > 200)
+    expect(tiles).toHaveLength(4)
+    const lowest = Math.max(...tiles.map((tile) => tile.args[1] + tile.args[3]))
+    expect(footer.y - lowest).toBeLessThan(110)
+    // No number is drawn: no share, return, amount or anything derived from them.
+    for (const { text } of texts) if (text !== model.asOf && !/^Track3/.test(text) && text !== "track3.dev") expect(text).not.toMatch(/\d(?![^(]*\))/)
+  })
+
+  it("spreads a short list over the body and grows its type", () => {
+    const { texts } = drawFull({ showAllocation: false, topN: 3 })
+    const footer = texts.find(({ text }) => text === "track3.dev")!
+    const others = texts.find(({ text }) => text === "Others (8)")!
+    expect(footer.y - others.y).toBeLessThan(160)
+    const btc = texts.find(({ text }) => text === "BTC")!
+    expect(sizeOf(btc.font)).toBeGreaterThan(40)
+  })
+
+  it("keeps the colour dot clear of the coin name at large sizes", () => {
+    const { texts } = drawFull({ showAllocation: false, topN: 3 })
+    const btc = texts.find(({ text }) => text === "BTC")!
+    // The fake canvas does not record arcs; the widest dot is 2 × 11.7 px, plus a 12 px gap.
+    expect(btc.x - 72).toBeGreaterThanOrEqual(35)
+  })
+
+  it("picks a tile grid close to 2.6 : 1 tiles", () => {
+    expect(chipGrid(4, 936, 900, 20)).toEqual({ columns: 1, rows: 4 })
+    expect(chipGrid(11, 936, 900, 20)).toEqual({ columns: 2, rows: 6 })
+    expect(chipGrid(6, 1456, 470, 20)).toEqual({ columns: 3, rows: 2 })
   })
 })
