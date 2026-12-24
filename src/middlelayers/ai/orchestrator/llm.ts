@@ -2,7 +2,7 @@
 // The orchestrator makes short, discrete LLM calls (analyze, synthesize,
 // refine) that don't need streaming — this keeps the integration simple.
 
-import { fetch } from "@tauri-apps/plugin-http";
+import { userEndpointFetch as fetch } from "@/middlelayers/user-endpoint-fetch";
 import { getCurrentUA } from "@/middlelayers/datafetch/utils/http";
 import { RESERVED_HEADERS } from "@/middlelayers/configuration";
 import { estimateMessages, estimateTokens, parseUsage } from "../budget";

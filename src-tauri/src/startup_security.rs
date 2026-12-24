@@ -11,10 +11,23 @@ pub const LEGACY_ENCRYPTION_KEY: &str = "#t.3eis@hck,btr!a";
 const INSTANCE_LOCK_NAME: &str = ".track3-instance.lock";
 const MAX_ENCRYPTION_KEY_BYTES: usize = 4096;
 
-pub(crate) fn validate_saved_backup_folder(
-    path: &str,
-    home: &Path,
-) -> Result<std::path::PathBuf, String> {
+/// Names the desktop app reads and writes inside a saved automatic backup folder
+/// (`src/middlelayers/backup-v2.ts` and the legacy single-file backup in `data.ts`).
+pub(crate) const BACKUP_DIRECTORY_NAME: &str = "track3-backup";
+pub(crate) const LEGACY_BACKUP_FILE_NAME: &str = "track3-auto-backup.json";
+
+/// File system paths granted at startup for the automatic backup folder saved in configuration id 3.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SavedBackupGrants {
+    /// `<folder>/track3-backup`, granted recursively.
+    pub backup_directory: std::path::PathBuf,
+    /// `<folder>/track3-auto-backup.json`, the pre-0.9 single-file backup, granted as one file.
+    pub legacy_file: std::path::PathBuf,
+}
+
+/// Configuration id 3 is plain data the webview can write, so the startup grant covers only the
+/// two Track3 entries inside the saved folder, never the folder itself.
+pub(crate) fn saved_backup_folder_grants(path: &str) -> Result<SavedBackupGrants, String> {
     let selected = Path::new(path);
     if path.is_empty() || !selected.is_absolute() {
         return Err("backup folder must be an absolute path".into());
@@ -25,12 +38,13 @@ pub(crate) fn validate_saved_backup_folder(
     if !canonical.is_dir() {
         return Err("backup folder is not a directory".into());
     }
-    if canonical.parent().is_none()
-        || canonical == home.canonicalize().map_err(|error| error.to_string())?
-    {
-        return Err("backup folder cannot be a filesystem root or home".into());
+    if canonical.parent().is_none() {
+        return Err("backup folder cannot be a filesystem root".into());
     }
-    Ok(canonical)
+    Ok(SavedBackupGrants {
+        backup_directory: canonical.join(BACKUP_DIRECTORY_NAME),
+        legacy_file: canonical.join(LEGACY_BACKUP_FILE_NAME),
+    })
 }
 
 #[derive(Debug)]

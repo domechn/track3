@@ -22,7 +22,7 @@ use crate::{
     migration::run_migrations,
     refresh_persistence::persist_refresh as persist_refresh_atomically,
     startup_security::{
-        acquire_app_instance_lock, validate_saved_backup_folder, LEGACY_ENCRYPTION_KEY,
+        acquire_app_instance_lock, saved_backup_folder_grants, LEGACY_ENCRYPTION_KEY,
     },
     sync_biometric::{
         availability, keychain_result, prompt_reason, supported, wipe_string, BiometricError,
@@ -563,6 +563,13 @@ async fn sync_biometric_delete() -> Result<(), BiometricError> {
     .map_err(|error| error.at(BiometricStep::Delete, crate::sync_biometric::TASK_FAILED))
 }
 
+/// Adds one user-configured endpoint origin (AI endpoint, S3 sync endpoint) to the HTTP scope of
+/// the main window. The static capabilities only list the hosts Track3 calls itself.
+#[tauri::command]
+fn allow_user_http_endpoint(handle: tauri::AppHandle, url: String) -> Result<(), String> {
+    crate::user_http_scope::allow_user_http_endpoint(&handle, &url)
+}
+
 #[cfg(target_os = "ios")]
 fn allow_backup_folder(handle: &tauri::AppHandle, path: &str) -> Result<(), String> {
     let selected = std::path::Path::new(path);
@@ -590,26 +597,20 @@ async fn grant_saved_backup_folder(
         .map_err(|error| error.to_string())?;
     database.close().await.map_err(|error| error.to_string())?;
     if let Some(folder) = folder {
-        let home = handle
-            .path()
-            .home_dir()
-            .map_err(|error| error.to_string())?;
-        let path = match validate_saved_backup_folder(&folder, &home) {
-            Ok(path) => path,
+        let grants = match saved_backup_folder_grants(&folder) {
+            Ok(grants) => grants,
             Err(error) => {
                 log::warn!("Rejected saved backup folder: {error}");
                 return Ok(());
             }
         };
-        let path = path.as_path();
-        if path.is_dir() {
-            handle
-                .fs_scope()
-                .allow_directory(path, true)
-                .map_err(|error| error.to_string())?;
-        } else {
-            log::warn!("Rejected saved backup folder: no longer a directory");
-        }
+        let scope = handle.fs_scope();
+        scope
+            .allow_directory(&grants.backup_directory, true)
+            .map_err(|error| error.to_string())?;
+        scope
+            .allow_file(&grants.legacy_file)
+            .map_err(|error| error.to_string())?;
     }
     Ok(())
 }
@@ -961,6 +962,7 @@ pub fn run() {
         sync_biometric_store,
         sync_biometric_load,
         sync_biometric_delete,
+        allow_user_http_endpoint,
         ios_key_recovery_needed,
         ios_startup_failure,
         ios_startup_status,
@@ -1008,6 +1010,7 @@ pub fn run() {
         sync_biometric_store,
         sync_biometric_load,
         sync_biometric_delete,
+        allow_user_http_endpoint,
         ios_key_recovery_needed,
         ios_startup_failure,
         ios_startup_status,
@@ -1055,6 +1058,7 @@ pub fn run() {
         sync_biometric_store,
         sync_biometric_load,
         sync_biometric_delete,
+        allow_user_http_endpoint,
         mark_frontend_ready,
         record_frontend_error,
     ]);
@@ -1087,6 +1091,7 @@ pub fn run() {
         sync_biometric_store,
         sync_biometric_load,
         sync_biometric_delete,
+        allow_user_http_endpoint,
     ]);
     builder
         .run(tauri::generate_context!())

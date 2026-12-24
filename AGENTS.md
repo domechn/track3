@@ -222,5 +222,6 @@ The user-facing language switcher lives in the **Appearance** tab of Settings (`
 
 - Never log API keys, secrets, passphrases, or decrypted config payloads.
 - Preserve encryption flow when touching `configuration.ts`, `src-tauri/src/ent.rs`, or `license.ts`.
-- Capability scope is broad (`src-tauri/capabilities/migrated.json`); avoid adding new permissions unless required.
+- Capability scopes are narrow (`src-tauri/capabilities/migrated.json`, `mobile.json`): the HTTP scope lists fixed HTTPS hosts, and user-configured endpoints go through `userEndpointFetch()` (runtime grant via `allow_user_http_endpoint`). A new fixed host must be added to both capability files; `src/test/tauri-acl.test.ts` checks this. The desktop fs scope has no `$HOME/**`; user folders come from dialogs or the saved backup folder grant. See `docs/tauri-acl-audit.md`. Avoid adding new permissions unless required.
+- The webview runs under the CSP in `src-tauri/tauri.conf.json` (`app.security.csp`); iOS adds `'unsafe-eval'` in `tauri.ios.conf.json` because iOS 15 WebKit has no `'wasm-unsafe-eval'`. Do not load remote scripts, styles, images or fonts.
 - Keep `PRO_API_ENDPOINT` and license verification behavior intact unless task explicitly changes licensing.

@@ -1,4 +1,4 @@
-import { fetch } from "@tauri-apps/plugin-http";
+import { userEndpointFetch as fetch } from "@/middlelayers/user-endpoint-fetch";
 import { getCurrentUA } from "../datafetch/utils/http";
 import { RESERVED_HEADERS } from "../configuration";
 import { parseUsage } from "./budget";
