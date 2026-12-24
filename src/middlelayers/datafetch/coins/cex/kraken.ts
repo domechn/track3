@@ -161,6 +161,8 @@ const krakenAliases: Record<string, string> = {
 	XBT: "BTC", XXBT: "BTC", XETH: "ETH", XXRP: "XRP", XLTC: "LTC",
 	XXLM: "XLM", XXDG: "DOGE", XDG: "DOGE", XXMR: "XMR", XZEC: "ZEC",
 	XETC: "ETC", XREP: "REP", XMLN: "MLN",
+	// Kraken's asset code for Nano is NANO; price lookups by symbol know it as XNO.
+	NANO: "XNO",
 	ZUSD: "USD", ZEUR: "EUR", ZGBP: "GBP", ZCAD: "CAD", ZJPY: "JPY", ZAUD: "AUD",
 }
 const knownKrakenZAssets = new Set(["ZEUS", "ZETA", "ZORA"])
