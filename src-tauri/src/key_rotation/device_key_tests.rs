@@ -125,6 +125,7 @@ impl Install {
             .map(|entry| entry.unwrap())
             .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
             .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
             .collect::<Vec<_>>();
         backups.sort();
         backups
@@ -1000,6 +1001,59 @@ fn each_backup_expires_from_its_own_creation() {
         .await
         .unwrap();
         assert_eq!(removed, 1);
+        assert!(!install.backup().exists());
+    });
+}
+
+/// Review P2: a backup reused from an attempt that failed for weeks must
+/// still be kept for the full retention after the migration succeeds.
+#[test]
+fn retention_counts_from_the_successful_migration_not_the_backup() {
+    tauri::async_runtime::block_on(async {
+        let install = old_install().await;
+        let legacy = Ent::new();
+        legacy.set_key(LEGACY_ENCRYPTION_KEY.to_string()).unwrap();
+        let failed = migrate_with_failpoint(
+            &install.database_path,
+            &install.app_data_dir,
+            &legacy,
+            MigrationFailpoint::CrashAfterBackupInstalled,
+        )
+        .await;
+        assert!(matches!(failed, DeviceKeyMigration::Failed(_)));
+        // The backup was taken 40 days before the migration finally succeeds.
+        let backup = install.only_backup();
+        let manifest_path = backup.join("backup.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        let created = manifest["created_at_unix"].as_u64().unwrap();
+        manifest["created_at_unix"] = (created - 40 * 24 * 60 * 60).into();
+        fs::write(&manifest_path, manifest.to_string()).unwrap();
+
+        let (ent, outcome) = start(&install).await;
+        assert_eq!(outcome, DeviceKeyMigration::Migrated);
+        assert_eq!(install.backups(), vec![backup.clone()], "backup reused");
+        let now = SystemTime::now();
+        let days = |n: u64| now + Duration::from_secs(n * 24 * 60 * 60);
+        let remove = |when| {
+            remove_expired_device_key_backup(
+                &install.database_path,
+                &install.app_data_dir,
+                &ent,
+                when,
+            )
+        };
+        assert_eq!(remove(days(1)).await.unwrap(), 0);
+        assert_eq!(remove(days(29)).await.unwrap(), 0);
+        assert_eq!(install.backups(), vec![backup.clone()]);
+
+        // A migration finished by the startup recovery leaves no record; the
+        // first cleanup records it and keeps the backup for the full period.
+        fs::remove_file(install.backup().join("migrated.json")).unwrap();
+        assert_eq!(remove(days(29)).await.unwrap(), 0);
+        assert_eq!(remove(days(58)).await.unwrap(), 0);
+        assert_eq!(install.backups(), vec![backup.clone()]);
+        assert_eq!(remove(days(59)).await.unwrap(), 1);
         assert!(!install.backup().exists());
     });
 }

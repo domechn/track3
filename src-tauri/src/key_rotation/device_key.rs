@@ -35,6 +35,10 @@ pub const BACKUP_DIR_NAME: &str = "device-key-backup";
 const BACKUP_DATABASE_NAME: &str = "track3.db";
 const BACKUP_SESSIONS_DIR: &str = "sessions";
 const BACKUP_MANIFEST_NAME: &str = "backup.json";
+/// In the backup root: when the migration last succeeded. Retention counts
+/// from the later of this and a backup's own creation, because a backup can
+/// be reused by attempts that keep failing for weeks.
+const MIGRATED_MARKER_NAME: &str = "migrated.json";
 const STAGING_PREFIX: &str = ".staging.";
 /// The backup holds secrets under the public key, so it is not kept forever.
 pub const BACKUP_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
@@ -67,6 +71,11 @@ pub(super) enum MigrationFailpoint {
 }
 
 #[derive(Deserialize, Serialize)]
+struct MigratedMarker {
+    migrated_at_unix: u64,
+}
+
+#[derive(Serialize, Deserialize)]
 struct BackupManifest {
     created_at_unix: u64,
     configuration_rows: usize,
@@ -181,7 +190,12 @@ pub(super) async fn migrate_locked(
     )
     .await
     {
-        Ok(()) => DeviceKeyMigration::Migrated,
+        Ok(()) => {
+            // Best effort: without a record the next cleanup writes one and
+            // deletes nothing, so the retention only starts later.
+            let _ = record_migration(app_data_dir, SystemTime::now());
+            DeviceKeyMigration::Migrated
+        }
         Err(RotationFailure::Failed(error)) => DeviceKeyMigration::Failed(error),
         Err(RotationFailure::RecoveryRequired(error)) => {
             DeviceKeyMigration::RecoveryRequired(error)
@@ -482,8 +496,44 @@ fn remove_stale_backup_staging(app_data_dir: &Path) {
     }
 }
 
-/// Deletes each migration backup once it is older than `BACKUP_RETENTION`,
-/// counted from its own creation, and only while the active key (with the
+fn unix_seconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default()
+}
+
+/// Writes the migration time into an existing backup root (atomic replace).
+fn record_migration(app_data_dir: &Path, now: SystemTime) -> Result<u64, String> {
+    let root = app_data_dir.join(BACKUP_DIR_NAME);
+    reject_link_or_reparse_point(&root)?;
+    let migrated_at_unix = unix_seconds(now);
+    if !path_exists(&root)? {
+        return Ok(migrated_at_unix);
+    }
+    let contents = serde_json::to_vec(&MigratedMarker { migrated_at_unix })
+        .map_err(|error| format!("migration marker failed: {error}"))?;
+    let marker = root.join(MIGRATED_MARKER_NAME);
+    let staged = root.join(format!("{MIGRATED_MARKER_NAME}.{}.tmp", Uuid::new_v4()));
+    fs::write(&staged, contents).map_err(|error| format!("migration marker failed: {error}"))?;
+    if let Err(error) = fs::rename(&staged, &marker) {
+        let _ = fs::remove_file(&staged);
+        return Err(format!("migration marker failed: {error}"));
+    }
+    sync_parent(&marker)?;
+    Ok(migrated_at_unix)
+}
+
+fn read_migration(app_data_dir: &Path) -> Result<Option<u64>, String> {
+    let marker = app_data_dir
+        .join(BACKUP_DIR_NAME)
+        .join(MIGRATED_MARKER_NAME);
+    Ok(read_optional_string(&marker)?
+        .and_then(|contents| serde_json::from_str::<MigratedMarker>(&contents).ok())
+        .map(|marker| marker.migrated_at_unix))
+}
+
+/// Deletes each migration backup once `BACKUP_RETENTION` has passed since
+/// both its own creation and the successful migration, and only while the active key (with the
 /// legacy fallback) reads every encrypted value, so a backup is never the
 /// only readable copy. Returns how many were removed.
 pub async fn remove_expired_device_key_backup(
@@ -494,18 +544,31 @@ pub async fn remove_expired_device_key_backup(
 ) -> Result<usize, String> {
     let _rotation_guard = ROTATION_MUTEX.lock().await;
     remove_stale_backup_staging(app_data_dir);
-    let expired = list_backups(app_data_dir)?
+    let backups = list_backups(app_data_dir)?;
+    if backups.is_empty() {
+        return Ok(0);
+    }
+    if ent.current_key()? == LEGACY_ENCRYPTION_KEY || ent.writes_blocked() {
+        return Ok(0);
+    }
+    let migrated_at = match read_migration(app_data_dir)? {
+        Some(migrated_at) => migrated_at,
+        // Finished by the startup recovery (or the record failed): the
+        // retention starts now.
+        None => {
+            record_migration(app_data_dir, now)?;
+            return Ok(0);
+        }
+    };
+    let expired = backups
         .into_iter()
         .filter(|(_, manifest)| {
-            let created = UNIX_EPOCH + Duration::from_secs(manifest.created_at_unix);
-            now.duration_since(created).unwrap_or_default() >= BACKUP_RETENTION
+            let start = UNIX_EPOCH + Duration::from_secs(manifest.created_at_unix.max(migrated_at));
+            now.duration_since(start).unwrap_or_default() >= BACKUP_RETENTION
         })
         .map(|(path, _)| path)
         .collect::<Vec<_>>();
     if expired.is_empty() {
-        return Ok(0);
-    }
-    if ent.current_key()? == LEGACY_ENCRYPTION_KEY || ent.writes_blocked() {
         return Ok(0);
     }
     if unreadable_locked(database_path, app_data_dir, ent).await? {
@@ -515,6 +578,9 @@ pub async fn remove_expired_device_key_backup(
         remove_dir_if_real(path)?;
     }
     let root = app_data_dir.join(BACKUP_DIR_NAME);
+    if list_backups(app_data_dir)?.is_empty() {
+        let _ = fs::remove_file(root.join(MIGRATED_MARKER_NAME));
+    }
     if fs::read_dir(&root).is_ok_and(|mut entries| entries.next().is_none()) {
         let _ = fs::remove_dir(&root);
     }
