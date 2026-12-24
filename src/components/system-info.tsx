@@ -36,6 +36,7 @@ import { requestOnboardingReplay } from "@/middlelayers/onboarding";
 import { useOutletContext } from "react-router-dom";
 import { ProDesign } from "./pro-design";
 import { AboutDesign } from "./about-design";
+import { PrivacyPreferencesCard } from "./privacy-preferences";
 import { updateDownloadEvent } from "@/components/auto-updater";
 import { useWideDesktop } from "./use-wide-desktop";
 
@@ -533,6 +534,7 @@ const App = ({
           <Button type="button" variant="outline" size="sm" data-testid="onboarding-replay" onClick={requestOnboardingReplay}>{t("onboarding.replay.action")}</Button>
         </CardContent>
       </Card>}
+      {showAbout && <PrivacyPreferencesCard />}
     </div>
   );
 

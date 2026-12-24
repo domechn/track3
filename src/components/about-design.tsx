@@ -12,6 +12,7 @@ import packageJson from "../../package.json";
 import { TrackLogo } from "@/components/brand/track-logo";
 import ReleaseNotes from "@/components/release-notes";
 import { updateDownloadEvent } from "@/components/auto-updater";
+import { PrivacyPreferencesCard } from "@/components/privacy-preferences";
 
 type Props = { version: string };
 
@@ -98,6 +99,7 @@ export function AboutDesign({ version }: Props) {
       {["sync", "backup", "pro", "security"].map((item) => <div className="t3-b-about-feature" key={item}><CheckIcon /><span>{t(`fidelity.settingsB.about.feature.${item}`)}</span></div>)}
       <button className="t3-b-about-release-link" onClick={() => { void openExternal("changelog"); }}>{t("fidelity.settingsB.about.fullNotes")} <ExternalLinkIcon /></button>
     </section>
+    <PrivacyPreferencesCard />
     <Dialog open={guideOpen} onOpenChange={setGuideOpen}><DialogContent className="t3-b-about-guide-dialog"><DialogHeader><DialogTitle>{t("fidelity.settingsB.about.guideTitle")}</DialogTitle>
       <DialogDescription>{t("fidelity.settingsB.about.guideConfirm")}</DialogDescription></DialogHeader>
       <DialogFooter><Button variant="outline" onClick={() => setGuideOpen(false)}>{t("common.cancel")}</Button>

@@ -6,6 +6,7 @@ import { useTranslation } from "@/i18n";
 import { redactSecrets } from "@/middlelayers/security/redact";
 import { openExternal } from "@/lib/external-links";
 import ReleaseNotes from "@/components/release-notes";
+import { getUpdateInstallMode, privacyPreferencesChangedEvent } from "@/middlelayers/privacy-preferences";
 import { initialUpdateState, updateReducer, type FailureReason } from "./auto-updater-state";
 
 const CHECK_TIMEOUT_MS = 15_000;
@@ -66,7 +67,8 @@ const AutoUpdater = () => {
       initialUpdate.current = update;
       setMetadata(update);
       dispatch({ type: "available" });
-      autoTimer.current = setTimeout(() => { void startDownload(false); }, 30_000);
+      // Settings → About → "Install updates automatically". Manual mode keeps the prompt until the user acts.
+      if (getUpdateInstallMode() === "automatic") autoTimer.current = setTimeout(() => { void startDownload(false); }, 30_000);
     }).catch(() => {
       if (active) { dispatch({ type: "none" }); console.warn("Automatic update check failed"); }
     });
@@ -79,6 +81,13 @@ const AutoUpdater = () => {
       close(initialUpdate.current);
       close(ownedUpdate.current);
     };
+  }, []);
+
+  useEffect(() => {
+    // Turning automatic install off while the 30 s countdown runs cancels the countdown.
+    const onPreferences = () => { if (getUpdateInstallMode() === "manual") clearTimer(autoTimer); };
+    window.addEventListener(privacyPreferencesChangedEvent, onPreferences);
+    return () => window.removeEventListener(privacyPreferencesChangedEvent, onPreferences);
   }, []);
 
   useEffect(() => {

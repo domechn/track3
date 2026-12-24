@@ -3642,5 +3642,11 @@
   "share.status.copied": "已复制图片",
   "share.status.exported": "已保存 PNG",
   "share.status.failed": "未能完成，请重试。",
-  "share.status.loadFailed": "无法加载投资组合数据"
+  "share.status.loadFailed": "无法加载投资组合数据",
+  "privacy.settings.title": "隐私与更新",
+  "privacy.settings.description": "这些选项仅保存在本设备上。",
+  "privacy.analytics.label": "共享使用统计",
+  "privacy.analytics.description": "默认关闭。开启后，Track3 会将应用启动、刷新和订阅事件发送到 Aptabase（eu.aptabase.com），内容包括应用版本、系统、语言和一个随机安装 ID。不会发送余额、地址或密钥。",
+  "privacy.updates.label": "自动安装更新",
+  "privacy.updates.description": "Track3 在启动时向 GitHub 检查新版本。开启后，发现更新 30 秒后会自动下载并安装，除非你关闭提示。关闭后，Track3 只会提示你有新版本。"
 }

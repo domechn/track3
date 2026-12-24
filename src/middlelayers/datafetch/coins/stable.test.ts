@@ -25,7 +25,7 @@ describe("stable coin queries", () => {
     expect(new Set(symbols).size).toBe(symbols.length);
   });
 
-  it("maps the remote catalog through the shared HTTP boundary", async () => {
+  it("maps the remote catalog through the shared HTTP boundary without the install ID", async () => {
     vi.mocked(sendHttpRequest).mockResolvedValue({
       data: [{ symbol: "USDT" }, { symbol: "USDC" }],
     });
@@ -37,7 +37,7 @@ describe("stable coin queries", () => {
       "GET",
       "https://api.track3.dev/api/coins/listStableCoins",
       10000,
-      { "x-track3-client-id": "client-id" },
     );
+    expect(getClientID).not.toHaveBeenCalled();
   });
 });

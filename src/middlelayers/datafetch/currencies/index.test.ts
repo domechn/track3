@@ -16,7 +16,7 @@ afterEach(() => {
 	vi.clearAllMocks()
 })
 
-it("requests daily currency rates from the Track3 currency API", async () => {
+it("requests daily currency rates from the Track3 currency API without the install ID", async () => {
 	vi.useFakeTimers()
 	vi.setSystemTime(new Date("2026-10-28T12:00:00Z"))
 	vi.mocked(getClientID).mockResolvedValue("client-id")
@@ -34,6 +34,6 @@ it("requests daily currency rates from the Track3 currency API", async () => {
 		"GET",
 		"https://currency-rate-api.track3.dev/api/currency-rate/2026-10-28",
 		10000,
-		{ "x-track3-client-id": "client-id" },
 	)
+	expect(getClientID).not.toHaveBeenCalled()
 })

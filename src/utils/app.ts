@@ -3,6 +3,7 @@ import { getClientIDConfiguration } from "../middlelayers/configuration";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { fetch } from "@tauri-apps/plugin-http";
 import { isIOSReadyProbeBuild } from "@/utils/ios-ready";
+import { isAnalyticsEnabled } from "@/middlelayers/privacy-preferences";
 
 const APTABASE_APP_KEY = "A-EU-6972874637";
 const APTABASE_HOSTS = {
@@ -23,11 +24,14 @@ export async function getClientID() {
   return getClientIDConfiguration();
 }
 
+// Anonymous usage analytics (Aptabase). Nothing is sent, and the install ID is not read,
+// unless the user turned on "Share usage analytics" in Settings. The event list is in README.md.
 export async function trackEventWithClientID(
   event: string,
   props?: AptabaseProps,
 ) {
   if (isIOSReadyProbeBuild()) return;
+  if (!isAnalyticsEnabled()) return;
 
   try {
     const [cid, appVersion, tauriVersion] = await Promise.all([

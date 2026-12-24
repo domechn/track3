@@ -39,7 +39,7 @@ stateDiagram-v2
 
 ## Auto updater
 
-State: `updateReducer` in `src/components/auto-updater-state.ts`, driven by `src/components/auto-updater.tsx`. Timers held by the component: 30 s auto-download after `available`, 20 s first-byte watchdog, 30 s progress watchdog, retry after 2 s, 5 s and 15 s.
+State: `updateReducer` in `src/components/auto-updater-state.ts`, driven by `src/components/auto-updater.tsx`. Timers held by the component: 30 s auto-download after `available` (only when Settings → About → "Install updates automatically" is on, the default; `getUpdateInstallMode()` in `src/middlelayers/privacy-preferences.ts`. In manual mode `available` stays until the user acts, and switching to manual clears a running countdown), 20 s first-byte watchdog, 30 s progress watchdog, retry after 2 s, 5 s and 15 s.
 
 ```mermaid
 stateDiagram-v2

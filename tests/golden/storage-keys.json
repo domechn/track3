@@ -1,6 +1,7 @@
 {
   "literals": [
     "track3-alerts-changed",
+    "track3-analytics-opt-in",
     "track3-assistant-app-action",
     "track3-assistant-comparison-dates",
     "track3-assistant-date-range",
@@ -33,6 +34,7 @@
     "track3-sync-v1",
     "track3-ui-locale",
     "track3-ui-theme",
+    "track3-update-install-mode",
     "track3-web@${appVersion}"
   ],
   "constants": {
@@ -49,6 +51,8 @@
     "src/middlelayers/configuration.ts:themeLocalStorageKey": "track3-ui-theme",
     "src/middlelayers/insights-service.ts:INSIGHT_QUESTION_STORAGE_KEY": "track3-insight-question",
     "src/middlelayers/onboarding-storage.ts:ONBOARDING_STORAGE_KEY": "track3-onboarding-v1",
+    "src/middlelayers/privacy-preferences.ts:analyticsOptInStorageKey": "track3-analytics-opt-in",
+    "src/middlelayers/privacy-preferences.ts:updateInstallModeStorageKey": "track3-update-install-mode",
     "src/middlelayers/refresh-retry-scheduler.ts:RETRY_ENABLED_KEY": "track3-auto-retry-failed-sources",
     "src/middlelayers/ui-state/assistant-panes.ts:assistantPanesStorageKey": "track3.ui.assistant.panes",
     "src/utils/app.ts:APTABASE_APP_KEY": "A-EU-6972874637",

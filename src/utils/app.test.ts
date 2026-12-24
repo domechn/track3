@@ -40,6 +40,7 @@ vi.mock("@tauri-apps/plugin-process", () => ({
 }));
 
 import { trackEventWithClientID } from "@/utils/app";
+import { analyticsOptInStorageKey } from "@/middlelayers/privacy-preferences";
 
 describe("trackEventWithClientID", () => {
   beforeEach(() => {
@@ -52,10 +53,32 @@ describe("trackEventWithClientID", () => {
       status: 202,
       text: vi.fn().mockResolvedValue(""),
     });
+    // The tests below describe an install that opted in to analytics.
+    localStorage.setItem(analyticsOptInStorageKey, "true");
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    localStorage.clear();
+  });
+
+  it("sends nothing and does not read the install ID until the user opts in", async () => {
+    localStorage.removeItem(analyticsOptInStorageKey);
+
+    await trackEventWithClientID("app_started");
+    await trackEventWithClientID("data_refreshed", { source: "manual" });
+
+    expect(getClientIDConfigurationMock).not.toHaveBeenCalled();
+    expect(getVersionMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stops sending as soon as the user opts out again", async () => {
+    await trackEventWithClientID("app_started");
+    localStorage.removeItem(analyticsOptInStorageKey);
+    await trackEventWithClientID("app_started");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("does not read the client ID or send telemetry in an iOS readiness-probe build", async () => {

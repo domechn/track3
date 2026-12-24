@@ -111,6 +111,28 @@ See the [iOS feature inventory](docs/ios/FEATURE_PARITY.md),
 
 **Privacy and storage:** Track3 stores portfolio assets and transactions locally in a standard SQLite database; these records are not encrypted by the application. Sensitive configuration values, including exchange credentials and wallet addresses, and chat message content are encrypted by the application before storage. Track3 does not automatically sync configuration data to a Track3 cloud service. Backups, exports, and requests to user-configured services leave the device only when you choose or configure those features.
 
+### Network requests and analytics
+
+**Usage analytics are off by default.** You can turn them on in **Settings → About → Privacy and updates → Share usage analytics** (desktop and iPhone). Until you do, Track3 sends no analytics events and does not read its install ID for analytics. When it is on, Track3 sends these events to Aptabase (`eu.aptabase.com`):
+
+- `app_started`: at launch.
+- `data_refreshed`: after each refresh, with the refresh outcome and the IDs of failed or partial sources (for example `cex:0`).
+- `subscription_*`: Pro checkout and subscription screen actions.
+
+Each event carries the app and Tauri version, OS name and user agent, locale, a random per-session ID and a random install ID. Balances, amounts, addresses and keys are never included. The choice is stored on the device only.
+
+Requests that run without any configuration:
+
+| Destination | When | What is sent |
+|---|---|---|
+| `github.com/domechn/track3/releases` (desktop only) | at launch, update check | a plain GET. By default an available update downloads and installs 30 seconds after it is found unless you dismiss it. Turn off **Install updates automatically** in **Settings → About** to only be told about it. |
+| `api.track3.dev/api/coins/listStableCoins` | each refresh | a plain GET, no install ID. A built-in list is used if it fails. |
+| `currency-rate-api.track3.dev` | rate refresh | a plain GET for the day's rates, no install ID. |
+| CoinGecko API (called from the Rust side) | each refresh without a Pro licence, and assistant price lookups | the CoinGecko IDs of the coins you hold. |
+| `api.ipify.org`, fallback `1.1.1.1` | when a screen shows your public IP for exchange allow-lists | a plain GET. |
+
+Requests that only happen after you configure a feature: exchange, broker and wallet APIs for the sources you add; `api.track3.dev` stock prices (stock symbols and install ID) when you hold stocks; Pro licence, price and balance APIs (licence key, install ID, held symbols and Pro wallet addresses) when you add a licence; your own AI endpoint; your own S3 endpoint when sync is on.
+
 ## Sponsor
 
 - Use this [referral link](https://accounts.binance.com/register?ref=123810997) to register on Binance, both you and i will get 20% discount on trading fees or reward.

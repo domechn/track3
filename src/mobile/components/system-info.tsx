@@ -36,6 +36,8 @@ import { requestOnboardingReplay } from "@/middlelayers/onboarding";
 import { isIOS } from "@/utils/platform";
 import { useSearchParams } from "react-router-dom";
 import { InsetGroup, ListRow } from "@/mobile/components/mobile";
+import { Switch } from "@/components/ui/switch";
+import { usePrivacyPreferences } from "@/components/privacy-preferences";
 
 const App = ({
   onProStatusChange,
@@ -341,6 +343,7 @@ const App = ({
         <p className="fidelity-b-result">{t("fidelity.b.about.updateHint")}</p>
       </div>
     </section>
+    <MobilePrivacyPreferences />
     <section className="fidelity-b-card fidelity-b-about-help">
       <h2>{t("fidelity.b.about.help")}</h2>
       <div className="fidelity-b-about-row">
@@ -665,3 +668,19 @@ const App = ({
 };
 
 export default App;
+
+// iPhone About section: analytics opt-in. The iOS build has no in-app updater.
+function MobilePrivacyPreferences() {
+  const { t } = useTranslation();
+  const { analytics, setAnalytics } = usePrivacyPreferences();
+  return <section className="fidelity-b-card fidelity-b-about-privacy" data-testid="privacy-preferences">
+    <h2>{t("privacy.settings.title")}</h2>
+    <p className="fidelity-b-privacy-note">{t("privacy.settings.description")}</p>
+    <div className="fidelity-b-privacy-row">
+      <div><strong><label htmlFor="privacy-analytics-switch">{t("privacy.analytics.label")}</label></strong>
+        <small id="privacy-analytics-desc">{t("privacy.analytics.description")}</small></div>
+      <Switch id="privacy-analytics-switch" data-testid="privacy-analytics-switch" aria-describedby="privacy-analytics-desc"
+        checked={analytics} onCheckedChange={setAnalytics} />
+    </div>
+  </section>;
+}

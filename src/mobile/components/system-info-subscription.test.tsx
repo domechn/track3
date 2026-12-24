@@ -152,6 +152,24 @@ describe("System Info subscription management", () => {
     }
   });
 
+  it("offers the analytics opt-in on the iPhone About page, off by default", async () => {
+    vi.mocked(isIOS).mockReturnValue(true);
+    window.location.hash = "#/settings/systemInfo?section=about";
+    mocks.getVersion.mockResolvedValue("0.9.29");
+    try {
+      render(<SystemInfo onProStatusChange={vi.fn()} />);
+      const toggle = await screen.findByRole("switch", { name: "Share usage analytics" });
+      expect(toggle).toHaveAttribute("data-state", "unchecked");
+      expect(screen.queryByRole("switch", { name: "Install updates automatically" })).not.toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(localStorage.getItem("track3-analytics-opt-in")).toBe("true");
+      expect(toggle).toHaveAttribute("data-state", "checked");
+    } finally {
+      localStorage.removeItem("track3-analytics-opt-in");
+      window.location.hash = "";
+    }
+  });
+
   it("does not show a stale app version while the native version is loading", async () => {
     vi.mocked(isIOS).mockReturnValue(true);
     window.location.hash = "#/settings/systemInfo?section=about";

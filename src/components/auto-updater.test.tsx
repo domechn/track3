@@ -8,6 +8,7 @@ import { reloadApp } from "@/utils/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { I18nProvider } from "@/i18n";
 import notes096 from "./release-notes.fixture.md?raw";
+import { setUpdateInstallMode } from "@/middlelayers/privacy-preferences";
 
 const mockCheck = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/plugin-updater", () => ({
@@ -53,6 +54,47 @@ describe("AutoUpdater", () => {
       expect(download).toHaveBeenCalledOnce();
       expect(screen.getByRole("dialog", { name: "Ready to restart" })).toBeVisible();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("checks at launch but waits for the user when automatic install is turned off", async () => {
+    vi.useFakeTimers();
+    setUpdateInstallMode("manual");
+    try {
+      const download = vi.fn().mockResolvedValue(undefined);
+      mockCheck.mockResolvedValueOnce({
+        available: true, version: "2.4.0", download,
+      } as unknown as Awaited<ReturnType<typeof check>>);
+      render(<AutoUpdater />);
+      await act(async () => {});
+      expect(check).toHaveBeenCalledOnce();
+      expect(screen.getByTestId("update-state")).toHaveAttribute("data-state", "available");
+      await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+      expect(download).not.toHaveBeenCalled();
+      expect(screen.getByTestId("update-state")).toHaveAttribute("data-state", "available");
+      fireEvent.click(screen.getByRole("button", { name: "Download and install" }));
+      await act(async () => {});
+      expect(download).toHaveBeenCalledOnce();
+    } finally {
+      setUpdateInstallMode("automatic");
+      vi.useRealTimers();
+    }
+  });
+  it("cancels the pending automatic download when the user switches to manual install", async () => {
+    vi.useFakeTimers();
+    try {
+      const download = vi.fn().mockResolvedValue(undefined);
+      mockCheck.mockResolvedValueOnce({
+        available: true, version: "2.4.0", download,
+      } as unknown as Awaited<ReturnType<typeof check>>);
+      render(<AutoUpdater />);
+      await act(async () => {});
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      act(() => setUpdateInstallMode("manual"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(download).not.toHaveBeenCalled();
+    } finally {
+      setUpdateInstallMode("automatic");
       vi.useRealTimers();
     }
   });

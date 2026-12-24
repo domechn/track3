@@ -2783,6 +2783,7 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-b-about-licenses, .t3-b-about-news { display: flex; flex-direction: column; grid-column: span 7; }
   .t3-b-about-package-count { margin-left: auto; color: hsl(var(--faint)); font-size: 12px; }
   .t3-b-about-news { grid-column: span 5; }
+  .t3-b-about-privacy { display: flex; flex-direction: column; grid-column: 1 / -1; }
   .t3-b-banner.info { color: hsl(var(--accent-data)); background: hsl(var(--accent-data) / .16); }
   .t3-b-banner.info .t3-b-button { margin-left: auto; }
   .t3-b-about-brand { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }

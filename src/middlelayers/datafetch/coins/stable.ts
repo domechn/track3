@@ -1,6 +1,5 @@
 import { PRO_API_ENDPOINT } from '@/middlelayers/configuration'
 import { sendHttpRequest } from '../utils/http'
-import { getClientID } from '@/utils/app'
 
 export interface StableCoinsQuerier {
 	listAllStableCoins(): Promise<string[]>
@@ -12,16 +11,14 @@ export class StableCoinsQuery implements StableCoinsQuerier {
 	}
 }
 
-// no need license
+// No licence needed. Sent on every refresh, so it carries no install ID (see README "Network requests").
 export class RemoteStableCoinsQuery implements StableCoinsQuerier {
 	private readonly queryUrl = PRO_API_ENDPOINT + "/api/coins/listStableCoins"
 
 	async listAllStableCoins(): Promise<string[]> {
 		const resp = await sendHttpRequest<{
 			data: { symbol: string }[]
-		}>("GET", this.queryUrl, 10000, {
-			"x-track3-client-id": await getClientID(),
-		})
+		}>("GET", this.queryUrl, 10000)
 		return resp.data.map(d => d.symbol)
 	}
 }
