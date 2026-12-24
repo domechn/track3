@@ -29,6 +29,7 @@ import InsightsCard from "@/mobile/components/insights-card";
 import { DailyChangeCard, SourceStatusCard, TopCoinsCard, WhatMovedCard, useOverviewPanelsData } from "@/components/overview-panels";
 import OverviewFidelity from "@/mobile/components/overview-fidelity";
 import { isIOS } from "@/utils/platform";
+import ShareSheet from "@/mobile/components/share-sheet";
 
 const MAIN_COMPONENT_COUNT = 3;
 
@@ -89,6 +90,7 @@ const LegacyOverview = ({
     <OverviewLoadingContext.Provider value={loadingContextValue}>
       <div className="relative min-h-[400px]" aria-busy={pageLoading}>
         {!isMobile && <h1 className="sr-only">{t("overview.h1")}</h1>}
+        <div className="t3-share-legacy-row"><ShareSheet currency={currency} quoteColor={quoteColor} /></div>
         <SourceStatusCard statuses={statuses} />
         <Collapsible open={isShowMore} onOpenChange={setIsShowMore}>
           <StaggerContainer className="t3-overview-grid overview-sections">

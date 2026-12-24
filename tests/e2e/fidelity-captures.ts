@@ -382,6 +382,8 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
   let sseCalls = 0;
   let haptics = 0;
   let shares = 0;
+  const pngFiles = new Map<string, Buffer>();
+  let lastPng: string | null = null;
   let authentications = 0;
   let checkoutStatus: "pending" | "completed" | "expired" = "pending";
   let checkoutSessions = 0;
@@ -434,6 +436,8 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     if (cmd === "ios_set_badge") return null;
     if (cmd === "ios_share_file") {
       const recovery = /^\/e2e\/cache\/[0-9a-f-]{36}\/track3-sync-[a-z0-9-]+\.t3key$/.test(args.path);
+      const shareCard = /^\/e2e\/cache\/[0-9a-f-]{36}\/track3-share-\d{4}-\d{2}-\d{2}\.png$/.test(args.path);
+      if (shareCard && pngFiles.has(args.path)) { lastPng = args.path; shares++; return null; }
       if ((!recovery && !/^\/e2e\/cache\/[0-9a-f-]{36}\/track3-export-data\.json$/.test(args.path)) || !files.has(args.path)) {
         throw new Error(`invalid export file: ${args.path}`);
       }
@@ -704,6 +708,13 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
       const text = files.get(args.path);
       if (text === undefined) throw new Error(`file missing: ${args.path}`);
       return Array.from(new TextEncoder().encode(text));
+    }
+    if (cmd === "plugin:fs|write_file") {
+      const path = decodeURIComponent(options.headers.path);
+      files.set(path, "");
+      pngFiles.set(path, Buffer.from(Uint8Array.from(Object.values(args) as number[])));
+      lastPng = path;
+      return null;
     }
     if (cmd === "plugin:fs|write_text_file") {
       const path = decodeURIComponent(options.headers.path);
@@ -1041,6 +1052,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     };
   }, richPortfolio);
   return { persistedRefreshes: () => refreshes, localQueries: () => localQueries, httpRequests: () => requests.size, sseRequests: () => sseCalls, haptics: () => haptics, shares: () => shares,
+    lastPng: () => lastPng ? { path: lastPng, bytes: pngFiles.get(lastPng)! } : null,
     historyIds: () => select("SELECT DISTINCT uuid FROM assets_v2 ORDER BY uuid").map((row) => row.uuid),
     transactionUuids: () => select("SELECT uuid FROM transactions ORDER BY id").map((row) => row.uuid),
     seedTransactionIdCollision: () => db.run("INSERT INTO transactions (id, uuid, assetID, wallet, symbol, amount, price, txnType, txnCreatedAt) VALUES (1, 'snapshot-old', 1, 'wallet-1', 'BTC', 1, 40000, 'buy', '2024-01-01T00:00:00.000Z')"),

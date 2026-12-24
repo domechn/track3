@@ -35,6 +35,7 @@ import "@/mobile/components/mobile/fidelity.css";
 import { directionColorVar, directionTone } from "@/utils/color";
 import { StableCoinsQuery } from "@/middlelayers/datafetch/coins/stable";
 import { isInsignificantHolding } from "@/middlelayers/entities/insignificant-holding";
+import ShareSheet from "@/mobile/components/share-sheet";
 
 type Snapshot = Awaited<ReturnType<typeof queryHistoricalData>>[number];
 type Asset = Awaited<ReturnType<typeof queryLatestAssetsPercentage>>[number];
@@ -450,7 +451,8 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
   }
   return <section className="fd-page fd-overview" data-state={status} data-quote-color={quoteColor}>
     <header className="fd-overview-head">
-      <h1>{t("nav.overview")}</h1>
+      <div className="fd-overview-title-row"><h1>{t("nav.overview")}</h1>
+        {status === "ready" && <ShareSheet currency={currency} quoteColor={quoteColor} />}</div>
       <p>{status === "ready" && weekChange > 0 ? t("fidelity.overview.gainSummary")
         .replace("{amount}", amt(weekChange, currency, 0))
         .replace("{first}", movers[0]?.symbol ?? dash).replace("{second}", movers[1]?.symbol ?? dash)

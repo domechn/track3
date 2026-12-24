@@ -1,6 +1,6 @@
 # App domain state machines
 
-Updater, Pro checkout, encryption key rotation dialog, sources auto-save, alert rules and background auto backup. The iOS startup gate is in [startup.md](startup.md). The general conventions are in [README.md](README.md).
+Updater, Pro checkout, encryption key rotation dialog, share image dialog, sources auto-save, alert rules and background auto backup. The iOS startup gate is in [startup.md](startup.md). The general conventions are in [README.md](README.md).
 
 ## Conventions for UI machines
 
@@ -173,6 +173,48 @@ stateDiagram-v2
 
 - DOM: the dialog is the `role="alertdialog"` element. Its action button is disabled while saving. There is no `data-state` marker.
 - Tests: `src/components/security-design.test.tsx`, `src/components/data-management-blacklist.test.tsx`.
+
+## Share image dialog
+
+State: `useShareCard()` in `src/components/share-card/use-share-card.ts` (data phase) and the `action` state in `src/components/share-card/share-dialog.tsx` and `src/mobile/components/share-sheet.tsx`. The options are component state that is mounted only while the dialog or sheet is open, so every opening starts from `defaultShareOptions()` with the money options off. Nothing is persisted.
+
+```mermaid
+stateDiagram-v2
+  [*] --> loading: dialog opens
+  loading --> ready: holdings loaded
+  loading --> failed: load rejected
+  state ready {
+    [*] --> idle
+    idle --> working: Copy image / Save PNG / Share image
+    working --> copied: clipboard write ok
+    working --> exported: file written
+    working --> shared: iOS share sheet shown
+    working --> idle: save dialog cancelled
+    working --> failed: error
+    copied --> idle: option changed
+    exported --> idle: option changed
+    shared --> idle: option changed
+    failed --> idle: option changed
+  }
+```
+
+| event | from | to |
+|---|---|---|
+| dialog opens | closed | `loading` |
+| holdings loaded | `loading` | `ready` |
+| load rejected | `loading` | `failed` |
+| Copy image, Save PNG or Share image | `idle`, `copied`, `exported`, `shared`, `failed` | `working` |
+| clipboard write ok | `working` | `copied` |
+| file written | `working` | `exported` |
+| iOS share sheet shown | `working` | `shared` |
+| save dialog cancelled | `working` | `idle` |
+| error | `working` | `failed` |
+| option changed | any action state except `working` | `idle` |
+
+- DOM: `.t3-share-layout` carries `data-state` (`loading`, `ready`, `failed`) and `data-action` (`idle`, `working`, `copied`, `exported`, `shared`, `failed`). A range return that is still loading is drawn as "—" with a loading note; it is not a separate dialog state, but while it loads with Return % or P/L on, `useShareCard().exportable` is false and Copy image, Save PNG and Share image are disabled.
+- Options are disabled while `data-action` is `working`, so the exported PNG always matches the options shown.
+- Money rule: `applyShareOption()` in `model.ts` turns Total value on with Per-coin amount and price, and turns Per-coin amount and price off with Total value. The hint under the money options states what each option reveals in combination.
+- Tests: `src/components/share-card/share-dialog.test.tsx`, `src/mobile/components/share-sheet.test.tsx`, `tests/e2e/share-card.spec.ts`, `tests/e2e/ios-share-card.spec.ts`.
 
 ## Sources configuration auto-save
 

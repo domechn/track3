@@ -217,17 +217,18 @@ export function SwipeableRow({ children, actions, className, allowImmediateActio
   </div>;
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange, className, label }: {
+export function SegmentedControl<T extends string>({ options, value, onChange, className, label, disabled }: {
   options: { value: T; label: string }[];
   value: T | null;
   onChange: (value: T) => void;
   className?: string;
   label?: string;
+  disabled?: boolean;
 }) {
   const haptic = useHaptics();
-  return <div role="radiogroup" aria-label={label} className={cn("mobile-segments", className)}>
+  return <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cn("mobile-segments", className)}>
     {options.map((option) => <button type="button" role="radio" aria-checked={value === option.value}
-      key={option.value} className="mobile-segment" onClick={() => {
+      key={option.value} className="mobile-segment" disabled={disabled} onClick={() => {
         if (value !== option.value) haptic("selection");
         onChange(option.value);
       }}>{option.label}</button>)}
