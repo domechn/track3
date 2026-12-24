@@ -147,7 +147,7 @@ Documented in [startup.md](startup.md#frontend-gate), with the backend states it
 
 ## Encryption key rotation dialog
 
-State: `encKeySaving`, `keyRotated`, `customKey` in `src/components/data-management.tsx`, and the dialog's `rotateOpen` in `src/components/security-design.tsx`. The dialog closes on the result of the operation: `onRotate` returns `Promise<boolean>`. The backend journal and the encrypt write gate are in [key-rotation.md](key-rotation.md).
+State: `encKeySaving`, `keyRotated`, `keyState` (`encryption_key_kind`: `default`, `device` or `custom`, plus `unreadable`) in `src/components/data-management.tsx`, and the dialog's `rotateOpen` in `src/components/security-design.tsx`. The dialog closes on the result of the operation: `onRotate` returns `Promise<boolean>`. The backend journal and the encrypt write gate are in [key-rotation.md](key-rotation.md).
 
 ```mermaid
 stateDiagram-v2

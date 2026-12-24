@@ -12,6 +12,14 @@ use uuid::Uuid;
 
 use crate::ent::Ent;
 
+/// `tauri::async_runtime::block_on` without linking Tauri, so these tests
+/// also run in the `track3-pure-tests` crate.
+pub(super) mod tauri {
+    pub mod async_runtime {
+        pub use crate::key_rotation::test_runtime::block_on;
+    }
+}
+
 use super::{
     files::{
         cleanup_file_artifacts, replacement_strategy, sibling_with_suffix, windows_move_flags,
@@ -308,7 +316,8 @@ fn successful_rotation_reencrypts_all_targets_and_survives_restart() {
 }
 
 #[test]
-fn removing_custom_key_restores_default_and_survives_restart() {
+fn removing_custom_key_switches_to_a_new_device_key_and_survives_restart() {
+    // Until 0.9.29 this returned to the public default key (audit F-02).
     tauri::async_runtime::block_on(async {
         let fixture = Fixture::new().await;
         reset_encryption_key_for_command(
@@ -318,10 +327,22 @@ fn removing_custom_key_restores_default_and_survives_restart() {
         )
         .await
         .unwrap();
-        assert!(!fixture.app_data_dir.join(".ent-key").exists());
-        assert_all_data_uses_key(&fixture, LEGACY_KEY).await;
+        let device_key = fs::read_to_string(fixture.app_data_dir.join(".ent-key")).unwrap();
+        assert!(crate::startup_security::is_device_key(&device_key));
+        assert_eq!(fixture.ent.current_key().unwrap(), device_key);
+        assert_all_data_uses_key(&fixture, &device_key).await;
+        for ciphertext in configuration_rows(&fixture.database_path)
+            .await
+            .into_values()
+            .filter(|data| data.starts_with("!ent:"))
+        {
+            assert!(fixture
+                .ent
+                .decrypt_with_key(ciphertext, LEGACY_KEY)
+                .is_err());
+        }
         let restarted = fresh_ent(&fixture.app_data_dir);
-        assert_eq!(restarted.current_key().unwrap(), LEGACY_KEY);
+        assert_eq!(restarted.current_key().unwrap(), device_key);
         assert_no_rotation_artifacts(&fixture.app_data_dir);
     });
 }
@@ -1151,8 +1172,9 @@ fn rotation_waits_for_the_process_lock() {
     ));
 
     drop(rotation_guard);
+    // Other tests queue on the same global mutex, each for up to seconds.
     let error = result_rx
-        .recv_timeout(Duration::from_secs(10))
+        .recv_timeout(Duration::from_secs(60))
         .unwrap()
         .unwrap_err();
     assert!(error.contains("at least 8 characters"));

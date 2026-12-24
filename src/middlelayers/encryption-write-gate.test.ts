@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import {
+  initEncryptionWriteGate,
+  isEncryptionRecoveryRequired,
   resetEncryptionWriteGateForTests,
   runEncryptionKeyRotation,
   runWithEncryptionWriteGate,
@@ -89,5 +94,34 @@ describe("encryption write gate", () => {
 
     await expect(rotation).rejects.toThrow("recovery_required");
     await expect(recovered).resolves.toBe("completed");
+  });
+
+  it("closes the gate at boot when the startup migration left a journal", async () => {
+    let answer: (blocked: boolean) => void = () => undefined;
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve as typeof answer; }));
+    void initEncryptionWriteGate();
+    const operation = vi.fn(async () => "deleted");
+    // A delete queued before the backend answered waits for the answer.
+    const queued = runWithEncryptionWriteGate(operation);
+    await Promise.resolve();
+    expect(operation).not.toHaveBeenCalled();
+
+    answer(true);
+    await expect(queued).rejects.toThrow("Encryption key recovery is required");
+    await expect(runWithEncryptionWriteGate(operation)).rejects.toThrow("Encryption key recovery is required");
+    expect(operation).not.toHaveBeenCalled();
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("encryption_writes_blocked");
+    expect(isEncryptionRecoveryRequired()).toBe(true);
+  });
+
+  it("keeps the gate open when writes are not blocked or the check fails", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(false);
+    await initEncryptionWriteGate();
+    await expect(runWithEncryptionWriteGate(async () => "saved")).resolves.toBe("saved");
+
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("unavailable"));
+    await initEncryptionWriteGate();
+    await expect(runWithEncryptionWriteGate(async () => "saved")).resolves.toBe("saved");
+    expect(isEncryptionRecoveryRequired()).toBe(false);
   });
 });

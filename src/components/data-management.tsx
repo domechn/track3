@@ -65,7 +65,7 @@ import { syncRuntime } from "@/middlelayers/sync/runtime";
 import { loadSyncSettings } from "@/middlelayers/sync/settings";
 import { SyncRecoveryExport } from "@/components/settings/sync-recovery";
 import { BlacklistDesign } from "@/components/blacklist-design";
-import { SecurityDesign } from "@/components/security-design";
+import { SecurityDesign, encryptionKeyStatusLabel, type EncryptionKeyState } from "@/components/security-design";
 import { BackupDesign } from "@/components/backup-design";
 import { useWideDesktop } from "@/components/use-wide-desktop";
 import { usePassphraseRequest } from "@/components/common/use-passphrase-request";
@@ -104,14 +104,14 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
   const [encKeyConfirm, setEncKeyConfirm] = useState("");
   const [encKeySaving, setEncKeySaving] = useState(false);
   const [keyRotated, setKeyRotated] = useState(false);
-  const [customKey, setCustomKey] = useState<boolean>();
+  const [keyState, setKeyState] = useState<EncryptionKeyState>();
   const [keyRotateOpen, setKeyRotateOpen] = useState(false);
   const [keyResetOpen, setKeyResetOpen] = useState(false);
   useEffect(() => {
     if (!showSecurity) return;
     let active = true;
-    void invoke<boolean>("encryption_key_status").then((status) => {
-      if (active) setCustomKey(status);
+    void invoke<EncryptionKeyState>("encryption_key_kind").then((state) => {
+      if (active) setKeyState(state);
     }).catch(() => undefined);
     return () => { active = false; };
   }, [showSecurity]);
@@ -166,7 +166,7 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
         invoke("rotate_encryption_key", { newKey: encKeyInput }),
       );
       setKeyRotated(true);
-      setCustomKey(true);
+      setKeyState({ kind: "custom", unreadable: false });
       toast({ description: t("data.encryption.key.success"), tone: "success" });
       setEncKeyInput("");
       setEncKeyConfirm("");
@@ -192,7 +192,7 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
     setEncKeySaving(true);
     try {
       await runEncryptionKeyRotation(() => invoke("reset_encryption_key"));
-      setCustomKey(false);
+      setKeyState({ kind: "device", unreadable: false });
       setKeyRotated(true);
       setKeyResetOpen(false);
       toast({ description: t("data.encryption.key.success"), tone: "success" });
@@ -431,16 +431,16 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
           disabled: encKeySaving, keepOpen: true,
         }]} />
       <ConfirmDeleteDialog open={keyResetOpen} onOpenChange={setKeyResetOpen}
-        title={t("data.encryption.key.remove")} description={t("data.encryption.key.removeConfirm")}
+        title={t("data.encryption.key.useDevice")} description={t("data.encryption.key.useDeviceConfirm")}
         cancelLabel={t("common.cancel")} actions={[{
-          label: t("data.encryption.key.remove"),
+          label: t("data.encryption.key.useDevice"),
           onClick: () => { void handleResetEncryptionKey(false); },
           disabled: encKeySaving, keepOpen: true,
         }]} />
       {securityDesign && <SecurityDesign
         syncReady={syncStatus.mode === "ready"} encKeyInput={encKeyInput} setEncKeyInput={setEncKeyInput}
         encKeyConfirm={encKeyConfirm} setEncKeyConfirm={setEncKeyConfirm}
-        encKeySaving={encKeySaving} keyRotated={keyRotated} customKey={customKey} secretInventory={secretInventory}
+        encKeySaving={encKeySaving} keyRotated={keyRotated} keyState={keyState} secretInventory={secretInventory}
         onRotate={() => handleChangeEncryptionKey(false)} onReset={() => { void handleResetEncryptionKey(); }} />}
       <Dialog open={!!itemPreview} onOpenChange={(open) => { if (!open && !itemBusy) setItemPreview(undefined); }}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[680px]">
@@ -671,10 +671,13 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
           <CardTitle className="text-sm font-medium text-muted-foreground">
             {t("data.encryption.key.title")}
           </CardTitle>
-          {customKey !== undefined && <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t(customKey ? "data.encryption.key.customStatus" : "data.encryption.key.defaultStatus")}</span>}
+          {keyState && <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t(encryptionKeyStatusLabel(keyState.kind))}</span>}
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
-          <p className="text-muted-foreground">{t("data.encryption.key.sharedDefault")}</p>
+          {keyState?.recoveryRequired && <p className="text-destructive" role="alert">{t("data.encryption.key.recovery.required")}</p>}
+          {keyState?.unreadable && <p className="text-destructive" role="alert">{t("data.encryption.key.unreadable")}</p>}
+          {keyState?.kind === "default" && <p className="text-muted-foreground">{t("data.encryption.key.sharedDefault")}</p>}
+          {keyState?.kind === "device" && <p className="text-muted-foreground">{t("data.encryption.key.deviceDescription")}</p>}
           <p className="text-muted-foreground">
             {t("data.encryption.key.description")}
           </p>
@@ -698,7 +701,7 @@ const App = ({ onDataImported, currency }: { onDataImported?: () => void; curren
               ? t("data.encryption.key.saving")
               : t("data.encryption.key.update")}
           </Button>
-          {customKey && <Button onClick={() => void handleResetEncryptionKey()} disabled={encKeySaving} size="sm" variant="outline">{t("data.encryption.key.remove")}</Button>}
+          {keyState && keyState.kind !== "device" && <Button onClick={() => void handleResetEncryptionKey()} disabled={encKeySaving} size="sm" variant="outline">{t("data.encryption.key.useDevice")}</Button>}
         </CardContent>
       </Card>}
     </div>

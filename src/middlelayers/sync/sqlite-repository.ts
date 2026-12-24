@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { executeWrite, getDatabase } from "../database";
+import { executeWrite, executeWriteWork, getDatabase } from "../database";
 import { deleteSession, listSessions, loadSession, saveSyncedSession, stableSyncMessage, type ChatSession } from "../ai/sessions";
 import { APP_SOFT_REFRESH_EVENT } from "@/utils/events";
 import { invalidateCacheGroups } from "../datafetch/utils/cache";
@@ -338,7 +338,8 @@ export class SqliteSyncRepository implements SyncRepository {
             );
           }
         } else if (value === null) {
-          await executeWrite("DELETE FROM configuration WHERE id = ?", [Number(id)]);
+          // Refused by the backend while a key rotation journal is pending.
+          await executeWriteWork(() => invoke("delete_configuration", { id: Number(id) }));
         } else {
           const data = configurationKey(id)?.encrypted ? await invoke<string>("encrypt", { data: value }) : value;
           await executeWrite(

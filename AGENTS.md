@@ -222,5 +222,6 @@ The user-facing language switcher lives in the **Appearance** tab of Settings (`
 
 - Never log API keys, secrets, passphrases, or decrypted config payloads.
 - Preserve encryption flow when touching `configuration.ts`, `src-tauri/src/ent.rs`, or `license.ts`.
+- Desktop installs use a random per-device key (`t3dk1:` prefix) in `.ent-key`; startup migrates installs still on the public `LEGACY_ENCRYPTION_KEY` (`src-tauri/src/key_rotation/device_key.rs`). The legacy key is for decryption only: never rotate or reset to it. Read `docs/device-key.md` before changing key storage. While a rotation journal is pending, writes are blocked in Rust and, through `initEncryptionWriteGate()` at boot, in the frontend gate; configuration deletes go through the `delete_configuration` command, never SQL.
 - Capability scope is broad (`src-tauri/capabilities/migrated.json`); avoid adding new permissions unless required.
 - Keep `PRO_API_ENDPOINT` and license verification behavior intact unless task explicitly changes licensing.

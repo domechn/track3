@@ -680,6 +680,8 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     if (cmd === "plugin:event|listen") return nextRid++;
     if (cmd === "plugin:event|unlisten") return null;
     if (cmd === "encrypt") return `!ent:e2e:${args.data}`;
+    if (cmd === "encryption_writes_blocked") return false;
+    if (cmd === "delete_configuration") { execute("DELETE FROM configuration WHERE id = ?", [args.id]); return null; }
     if (cmd === "decrypt") {
       if (args.data === "!ent:e2e:license") return "e2e-license";
       if (args.data === "!ent:e2e:ai") return config;

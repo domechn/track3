@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { getDatabase, executeWrite } from "./database";
+import { getDatabase, executeWrite, executeWriteWork } from "./database";
 import {
   AIConfigMissingError,
   cleanAIConfig,
@@ -11,6 +11,7 @@ import {
   saveInsightCardData,
 } from "./configuration";
 import {
+  initEncryptionWriteGate,
   resetEncryptionWriteGateForTests,
   runEncryptionKeyRotation,
   runWithEncryptionWriteGate,
@@ -23,6 +24,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("./database", () => ({
   getDatabase: vi.fn(),
   executeWrite: vi.fn(),
+  executeWriteWork: vi.fn(),
 }));
 
 const aiConfigId = "994";
@@ -64,6 +66,9 @@ beforeEach(() => {
     const db = await getDatabase();
     return db.execute(sql, values);
   });
+  vi.mocked(executeWriteWork).mockImplementation(async (operation) =>
+    operation((await getDatabase()) as never),
+  );
   // saveConfigurationById calls invoke("encrypt", ...) to wrap the payload
   // with the "!ent:" prefix; simulate the round-trip by appending the
   // prefix so the read path triggers the decrypt branch.
@@ -77,6 +82,10 @@ beforeEach(() => {
         return raw.slice("!ent:".length);
       }
       throw new Error("not ent");
+    }
+    if (cmd === "delete_configuration") {
+      configurationRows.delete(String(args.id));
+      return undefined;
     }
     return undefined;
   });
@@ -244,6 +253,23 @@ describe("AI configuration storage", () => {
     await cleanAIConfig();
     expect(configurationRows.has(aiConfigId)).toBe(false);
     await expect(loadAIConfig()).rejects.toBeInstanceOf(AIConfigMissingError);
+  });
+
+  it("deletes through the backend command, which can refuse while a key journal is pending", async () => {
+    await saveAIConfig(validConfig);
+    await cleanAIConfig();
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("delete_configuration", { id: 994 });
+    expect(executeWrite).not.toHaveBeenCalledWith(expect.stringMatching(/^DELETE/), expect.anything());
+  });
+
+  it("does not delete the AI configuration when the startup key migration blocked writes", async () => {
+    await saveAIConfig(validConfig);
+    vi.mocked(invoke).mockImplementationOnce(async () => true);
+    await initEncryptionWriteGate();
+
+    await expect(cleanAIConfig()).rejects.toThrow("Encryption key recovery is required");
+    expect(configurationRows.has(aiConfigId)).toBe(true);
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("delete_configuration", expect.anything());
   });
 
   it("loadAIConfig throws AIConfigMissingError for a corrupted payload", async () => {

@@ -1,15 +1,19 @@
 import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { getDatabase, executeWrite } from "../database";
+import { getDatabase, executeWrite, executeWriteWork } from "../database";
 import { SqliteSyncRepository } from "./sqlite-repository";
 import { getMemoryCacheInstance } from "../datafetch/utils/cache";
 import { getPortfolioInputGeneration } from "../configuration";
 import { getCachedPreferCurrency } from "../configuration";
 import { configurationKey, syncCategory } from "./config-keys";
 import { listSessions, loadSession } from "../ai/sessions";
+import { initEncryptionWriteGate, resetEncryptionWriteGateForTests } from "../encryption-write-gate";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("../database", () => ({ getDatabase: vi.fn(), executeWrite: vi.fn() }));
+vi.mock("../database", () => ({
+  getDatabase: vi.fn(), executeWrite: vi.fn(),
+  executeWriteWork: vi.fn(async (operation: (db: unknown) => Promise<unknown>) => operation({})),
+}));
 vi.mock("../ai/sessions", () => ({
   listSessions: vi.fn(async () => []), loadSession: vi.fn(), saveSyncedSession: vi.fn(),
   stableSyncMessage: (_id: string, _createdAt: string, _index: number, message: unknown) => message,
@@ -101,10 +105,27 @@ it("omits prices left behind by a deleted asset row", async () => {
 it("keeps refreshed stable coin cache local and updates the currency cache on pull", async () => {
   expect(syncCategory("996")).toBeUndefined();
   vi.mocked(executeWrite).mockResolvedValue(undefined as never);
+  vi.mocked(invoke).mockResolvedValue(undefined);
   await new SqliteSyncRepository().writeConfig("7", "EUR");
   expect(getCachedPreferCurrency()).toBe("EUR");
   await new SqliteSyncRepository().writeConfig("7", null);
   expect(getCachedPreferCurrency()).toBeUndefined();
+});
+
+it("applies a pulled delete through the backend command, and not while a key journal is pending", async () => {
+  vi.mocked(invoke).mockReset();
+  vi.mocked(executeWrite).mockClear();
+  vi.mocked(invoke).mockResolvedValue(undefined);
+  await new SqliteSyncRepository().writeConfig("994", null);
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("delete_configuration", { id: 994 });
+  expect(executeWrite).not.toHaveBeenCalled();
+
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockResolvedValueOnce(true);
+  await initEncryptionWriteGate();
+  await expect(new SqliteSyncRepository().writeConfig("994", null)).rejects.toThrow("Encryption key recovery is required");
+  expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+  resetEncryptionWriteGateForTests();
 });
 
 it("classifies syncable and local configuration IDs with their encryption flags", () => {

@@ -456,14 +456,15 @@ async function saveConfigurationById(
   });
 }
 
+// The backend refuses the delete while a key rotation journal is pending:
+// recovery at the next start replays the journaled rows (docs/device-key.md).
 async function deleteConfigurationById(id: string, portfolioInput = false) {
   await runWithEncryptionWriteGate(async () => {
+    const remove = () => invoke("delete_configuration", { id: Number(id) });
     if (portfolioInput) {
-      await runPortfolioInputWrite((writeDatabase) =>
-        writeDatabase.execute(`DELETE FROM configuration WHERE id = ?`, [id]),
-      );
+      await runPortfolioInputWrite(remove);
     } else {
-      await executeWrite(`DELETE FROM configuration WHERE id = ?`, [id]);
+      await executeWriteWork(remove);
     }
   });
 }

@@ -73,10 +73,54 @@ fn decrypt_with_key(data: String, key: String) -> Result<String, String> {
     }
 }
 
+/// True while a key rotation journal is pending (`Ent::block_writes`). The
+/// frontend reads it at boot and closes its write gate, so configuration and
+/// session deletes stop as well as encrypted writes.
+#[tauri::command]
+fn encryption_writes_blocked() -> bool {
+    ENT.writes_blocked()
+}
+
+/// Configuration deletes go through the backend so they can be refused while
+/// writes are blocked; see `key_rotation::delete_configuration_row`.
+#[tauri::command]
+async fn delete_configuration(
+    database_path: tauri::State<'_, DatabasePath>,
+    id: i64,
+) -> Result<(), String> {
+    crate::key_rotation::delete_configuration_row(&database_path.0, &ENT, id).await
+}
+
+#[cfg(not(target_os = "ios"))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EncryptionKeyState {
+    kind: crate::startup_security::EncryptionKeyKind,
+    /// Some encrypted value cannot be read with the active key or the legacy
+    /// fallback, for example after `.ent-key` was lost. See docs/device-key.md.
+    unreadable: bool,
+    /// A rotation journal is pending; changes are blocked until restart.
+    recovery_required: bool,
+}
+
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
-fn encryption_key_status() -> Result<bool, String> {
-    Ok(ENT.current_key()? != LEGACY_ENCRYPTION_KEY)
+async fn encryption_key_kind(
+    handle: tauri::AppHandle,
+    database_path: tauri::State<'_, DatabasePath>,
+) -> Result<EncryptionKeyState, String> {
+    let app_dir = handle
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("failed to resolve application data directory: {error}"))?;
+    let kind = crate::startup_security::encryption_key_kind(&ENT.current_key()?);
+    let unreadable =
+        crate::key_rotation::unreadable_encrypted_data(&database_path.0, &app_dir, &ENT).await?;
+    Ok(EncryptionKeyState {
+        kind,
+        unreadable,
+        recovery_required: ENT.writes_blocked(),
+    })
 }
 
 #[tauri::command]
@@ -907,6 +951,39 @@ pub fn run() {
                 &app_version,
             ))
             .map_err(io::Error::other)?;
+            // Move off the public default key (audit F-02). Never fails startup;
+            // see docs/device-key.md for every outcome.
+            #[cfg(not(target_os = "ios"))]
+            match tauri::async_runtime::block_on(crate::key_rotation::migrate_to_device_key(
+                &database_path,
+                &app_data_dir,
+                &ENT,
+            )) {
+                crate::key_rotation::DeviceKeyMigration::NotNeeded => {
+                    if let Err(error) = tauri::async_runtime::block_on(
+                        crate::key_rotation::remove_expired_device_key_backup(
+                            &database_path,
+                            &app_data_dir,
+                            &ENT,
+                            std::time::SystemTime::now(),
+                        ),
+                    ) {
+                        log::warn!("Device key backup cleanup skipped: {error}");
+                    }
+                }
+                crate::key_rotation::DeviceKeyMigration::Migrated => {
+                    log::info!("Encryption moved to a per-device key");
+                }
+                crate::key_rotation::DeviceKeyMigration::Skipped(reason) => {
+                    log::warn!("Device key migration skipped: {reason}");
+                }
+                crate::key_rotation::DeviceKeyMigration::Failed(reason) => {
+                    log::warn!("Device key migration failed, will retry: {reason}");
+                }
+                crate::key_rotation::DeviceKeyMigration::RecoveryRequired(reason) => {
+                    log::warn!("Device key migration needs recovery at next start: {reason}");
+                }
+            }
             #[cfg(not(target_os = "ios"))]
             if let Err(error) = tauri::async_runtime::block_on(grant_saved_backup_folder(
                 app.handle(),
@@ -939,6 +1016,8 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,
@@ -986,6 +1065,8 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,
@@ -1031,10 +1112,12 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,
-        encryption_key_status,
+        encryption_key_kind,
         reset_encryption_key,
         rotate_encryption_key,
         persist_refresh,
@@ -1063,10 +1146,12 @@ pub fn run() {
         query_coins_prices,
         encrypt,
         decrypt,
+        encryption_writes_blocked,
+        delete_configuration,
         decrypt_with_key,
         encrypt_export_with_passphrase,
         decrypt_export_with_passphrase,
-        encryption_key_status,
+        encryption_key_kind,
         reset_encryption_key,
         rotate_encryption_key,
         persist_refresh,

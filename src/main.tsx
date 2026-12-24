@@ -6,6 +6,10 @@ import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
 import { trackEventWithClientID } from "./utils/app";
 import { isIOS } from "./utils/platform";
+import { initEncryptionWriteGate } from "./middlelayers/encryption-write-gate";
+
+// Before any write: learn whether the startup key migration blocked writes.
+void initEncryptionWriteGate();
 
 const MobileApp = React.lazy(() => import("@/mobile/App"));
 

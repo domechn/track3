@@ -35,6 +35,7 @@ vi.mock("@tauri-apps/api/core", () => ({
       if (args.data === "!ent:v2:foreign-export") throw new Error("wrong device key");
       return args.data.replace(/^!ent:/, "");
     }
+    if (command === "delete_configuration") return undefined;
     throw new Error(`unknown command ${command}`);
   }),
 }));

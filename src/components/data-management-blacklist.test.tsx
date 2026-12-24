@@ -117,25 +117,38 @@ describe("Data Management", () => {
     }
   });
   it("shows the shared default key warning and status in Settings Data", async () => {
-    mocks.invoke.mockImplementation(async (command: string) => command === "encryption_key_status" ? false : undefined);
+    mocks.invoke.mockImplementation(async (command: string) =>
+      command === "encryption_key_kind" ? { kind: "default", unreadable: false } : undefined);
     render(<DataManagement />);
     expect(await screen.findByText("Default key")).toBeInTheDocument();
     expect(screen.getByText(/Default key is shared by all Track3 installs/)).toBeInTheDocument();
   });
 
-  it("confirms removal of a custom key and shows the default status afterward", async () => {
-    mocks.invoke.mockImplementation(async (command: string) => command === "encryption_key_status" ? true : undefined);
+  it("confirms replacing a custom key with a device key and shows the device status afterward", async () => {
+    mocks.invoke.mockImplementation(async (command: string) =>
+      command === "encryption_key_kind" ? { kind: "custom", unreadable: false } : undefined);
     render(<DataManagement />);
     expect(await screen.findByText("Custom key")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Remove custom key" }));
-    expect(screen.getByRole("alertdialog", { name: "Remove custom key" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Use a device key" }));
+    expect(screen.getByRole("alertdialog", { name: "Use a device key" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mocks.invoke).not.toHaveBeenCalledWith("reset_encryption_key");
-    fireEvent.click(screen.getByRole("button", { name: "Remove custom key" }));
-    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Remove custom key" }))
-      .getByRole("button", { name: "Remove custom key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use a device key" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Use a device key" }))
+      .getByRole("button", { name: "Use a device key" }));
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("reset_encryption_key"));
-    expect(await screen.findByText("Default key")).toBeInTheDocument();
+    expect(await screen.findByText("Device key")).toBeInTheDocument();
+    expect(screen.queryByText("Default key")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Default key is shared by all Track3 installs/)).not.toBeInTheDocument();
+  });
+
+  it("shows a device key and the lost-key notice from the backend state", async () => {
+    mocks.invoke.mockImplementation(async (command: string) =>
+      command === "encryption_key_kind" ? { kind: "device", unreadable: true } : undefined);
+    render(<DataManagement />);
+    expect(await screen.findByText("Device key")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/cannot be decrypted with this device's key/);
+    expect(screen.queryByRole("button", { name: "Use a device key" })).not.toBeInTheDocument();
   });
 
   it("does not rotate a key when the asynchronous storage warning is cancelled", async () => {
