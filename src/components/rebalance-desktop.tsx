@@ -145,8 +145,8 @@ export default function RebalanceDesktop(props: Props) {
   const canSave = complete && !props.validation && !optionsInvalid;
 
   return <div className="t3-fidelity-page t3-fidelity-rebalance">
-    <header className="t3-fidelity-head">
-      <div><h1>{t("rebalance.title")}</h1><p>{subtitle}</p></div>
+    <header className="t3-fidelity-head t3-page-head">
+      <div><h1 className="t3-page-title">{t("rebalance.title")}</h1><p>{subtitle}</p></div>
       {refreshTime && <span className={`t3-fidelity-stamp ${refreshStale ? "stale" : ""}`}><i />{t("rebalance.fidelity.pricesAsOf")} {refreshLabel}</span>}
     </header>
     {props.loadError && <p role="alert" className="t3-fidelity-error">{t("rebalance.loadError")}</p>}

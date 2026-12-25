@@ -39,8 +39,8 @@ test("saved IBKR USD cash appears in History beside crypto USD while dust can be
 });
 // Keep the source column positions as the reference while reserving room for the 32px delete target.
 function reflowedDetailHeader(sourceX: number, sourceFirstWidth: number) {
-  const left = 973.58;
-  const right = 1536;
+  const left = 982.33;
+  const right = 1551;
   const firstWidth = 72;
   return left + firstWidth + (sourceX - left - sourceFirstWidth)
     * (right - left - firstWidth) / (right - left - sourceFirstWidth);
@@ -50,12 +50,12 @@ async function capture(page: Page, name: string) {
   await expect.poll(() => page.evaluate(() => document.getElementById("app-main-content")!.scrollTop)).toBe(0);
   if (name !== "history-empty") {
     await seedFidelityCompletedSync(page);
-    const stamp = page.locator(".fidelity-page-head .desktop-sync-status-indicator button");
+    const stamp = page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator button");
     await expect(stamp).toHaveText("Synced 09:41");
     const box = (await stamp.boundingBox())!;
-    expect(box.x).toBeCloseTo(1465, 0);
-    expect(box.y).toBeCloseTo(54, 0);
-    expect(box.width).toBeCloseTo(92, 0);
+    expect(box.x).toBeCloseTo(1296, 0);
+    expect(box.y).toBeCloseTo(8.5, 1);
+    expect(box.width).toBeCloseTo(126, 0);
     const iconBox = (await stamp.locator(".fd-sync-cloud-icon").boundingBox())!;
     expect(iconBox.x).toBeGreaterThanOrEqual(box.x);
     await expect(stamp).toHaveCSS("color", "rgb(155, 157, 163)");
@@ -87,9 +87,9 @@ async function capture(page: Page, name: string) {
   }), null, 2));
   if (name === "history-empty") {
     await expect.poll(async () => (await page.locator(".fidelity-history-filters").boundingBox())?.y,
-      { timeout: 15_000 }).toBeCloseTo(88, 0);
+      { timeout: 15_000 }).toBeCloseTo(144, 0);
     await expect.poll(async () => (await page.locator(".fidelity-history-empty").boundingBox())?.y,
-      { timeout: 15_000 }).toBeCloseTo(164, 0);
+      { timeout: 15_000 }).toBeCloseTo(220, 0);
   }
   if (name !== "history-loading" && name !== "history-empty") {
     await expect(page.getByTestId("history-content")).toHaveAttribute("aria-busy", "false");
@@ -162,7 +162,7 @@ test("populated history shows the selected snapshot beside the list", async ({ p
     .getByRole("button", { name: "Delete BTC from snapshot" })).toBeAttached();
   await expect(page.getByTestId("history-desktop-detail")).toContainText("5 of 5 sources");
   const detailHeaders = page.getByTestId("history-desktop-detail").locator("table").first().locator("thead th");
-  const sourceHeaders = [973.58, 1024.19, 1167.88, 1299.19, 1442.88];
+  const sourceHeaders = [982.33, 1033.5, 1178.79, 1311.56, 1456.85];
   for (const [index, sourceLeft] of sourceHeaders.entries()) {
     const left = index === 0 ? sourceLeft : reflowedDetailHeader(sourceLeft, sourceHeaders[1] - sourceHeaders[0]);
     expect(Math.abs((await detailHeaders.nth(index).boundingBox())!.x - left)).toBeLessThan(1);
@@ -178,9 +178,9 @@ test("populated history shows the selected snapshot beside the list", async ({ p
     .toHaveCSS("background-color", "rgb(42, 42, 48)");
   expect((await page.locator(".fidelity-history-filters .fidelity-date-input").first().boundingBox())!.x).toBeCloseTo(454, 0);
   const showGroup = page.locator(".fidelity-history-show");
-  expect((await showGroup.boundingBox())!.x).toBeCloseTo(1280.89, 0);
+  expect((await showGroup.boundingBox())!.x).toBeCloseTo(1295.89, 0);
   await expect(showGroup).toHaveCSS("gap", "8px");
-  expect((await showGroup.locator(".fidelity-segment").boundingBox())!.x).toBeCloseTo(1319.89, 0);
+  expect((await showGroup.locator(".fidelity-segment").boundingBox())!.x).toBeCloseTo(1334.89, 0);
   await expect(page.locator(".fidelity-history-filters .fidelity-date-input").first())
     .toHaveCSS("color", "rgb(155, 157, 163)");
   await expect(page.getByRole("button", { name: "With issues 2" })).toBeVisible();
@@ -247,9 +247,9 @@ test("delete confirmation and undo show the designed overlays", async ({ page })
   await expect(toast.locator(".fidelity-undo-action")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(toast.locator(".fidelity-undo-action")).toHaveCSS("border", "1px solid rgb(58, 58, 62)");
   await expect(toast.locator(".fidelity-undo-action")).toHaveCSS("color", "rgb(154, 156, 162)");
-  expect((await page.locator(".fidelity-history-list th").first().boundingBox())!.width).toBeCloseTo(147.83, 0);
+  expect((await page.locator(".fidelity-history-list th").first().boundingBox())!.width).toBeCloseTo(149.34, 0);
   expect((await page.locator(".fidelity-history-detail th").nth(2).boundingBox())!.x)
-    .toBeCloseTo(reflowedDetailHeader(1159.61, (1536 - 973.58) * .092), 0);
+    .toBeCloseTo(reflowedDetailHeader(1170.43, (1551 - 982.33) * .092), 0);
   await capture(page, "history-undo");
 });
 
@@ -371,7 +371,7 @@ test("History has one sync status control when sync is enabled", async ({ page }
   await installTauriBridge(page, { fidelityRecords: "history", seedLockedSync: true });
   await page.goto("/#/history");
   await expect(page.getByTestId("history-snapshot-row").first()).toBeVisible();
-  await expect(page.locator(".fidelity-page-head .desktop-sync-status-indicator")).toHaveCount(1);
+  await expect(page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator")).toHaveCount(1);
   await expect(page.locator(".desktop-sync-status-indicator")).toHaveCount(1);
 });
 
@@ -379,9 +379,10 @@ test("empty History exposes sync unlock and refresh feedback controls", async ({
   await installTauriBridge(page, { fidelityRecords: "history-empty", seedLockedSync: true });
   await page.goto("/#/history");
   await expect(page.getByText("No snapshots yet")).toBeVisible();
-  await expect(page.locator(".fidelity-page-head .desktop-sync-status-indicator")).toBeVisible();
+  await expect(page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator")).toBeVisible();
   await page.getByRole("button", { name: "History filters" }).click();
-  await expect(page.locator(".t3-records-toolbar-panel").getByRole("button", { name: "Refresh" })).toBeVisible();
+  await expect(page.locator(".t3-records-toolbar-panel").getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(page.getByTestId("desktop-topbar").getByRole("button", { name: "Refresh" })).toBeVisible();
 });
 
 test("loading history keeps the table and detail skeleton grid", async ({ page }) => {
@@ -397,7 +398,7 @@ test("loading history keeps the table and detail skeleton grid", async ({ page }
   await expect(page.locator(".fidelity-history-pager .fidelity-skeleton"))
     .toHaveCSS("background-color", "rgb(36, 36, 42)");
   expect((await page.locator(".fidelity-history-list td .fidelity-skeleton").first().boundingBox())!.y)
-    .toBeCloseTo(261.5, 0);
+    .toBeCloseTo(317.5, 0);
   for (const column of [2, 3, 4]) {
     const cell = (await page.locator(`.fidelity-history-list tbody tr:first-child td:nth-child(${column})`).boundingBox())!;
     const bar = (await page.locator(`.fidelity-history-list tbody tr:first-child td:nth-child(${column}) .fidelity-skeleton`).boundingBox())!;

@@ -30,6 +30,7 @@ import { syncRuntime } from "@/middlelayers/sync/runtime";
 import PartialOverview, { usePartialOverview } from "./partial-overview";
 import { overviewRefreshActivityEvent } from "./source-status-event";
 import { useSectionLoadGate } from "./use-section-load-gate";
+import { PageActionsSlot } from "@/components/page-actions";
 
 const MAIN_COMPONENT_COUNT = 3;
 
@@ -88,12 +89,15 @@ const App = ({
   return (
     <OverviewLoadingContext.Provider value={loadingContextValue}>
       <div className="relative min-h-[400px]" aria-busy={pageLoading} data-state={loadState}>
-        <div className="t3-overview-heading">
-          <h1>{t("overview.h1")}</h1>
+        <div className="t3-overview-heading t3-page-head">
+          <div>
+          <h1 className="t3-page-title">{t("overview.h1")}</h1>
           <p>{refreshRunning ? t("refresh.fidelity.progressHeading").replace("{total}", String(statuses.length))
             : weekBased && weekValueAt >= 0 && weekTotal > 0 ? <>
             {summary.slice(0, weekValueAt)}<b>{weekValue}</b>{summary.slice(weekValueAt + weekValue.length)}
           </> : summary}</p>
+          </div>
+          <PageActionsSlot />
         </div>
         {partialView && <PartialOverview view={partialView} statuses={statuses} currency={currency} bannerOnly />}
         <Collapsible open={isShowMore} onOpenChange={setIsShowMore}>

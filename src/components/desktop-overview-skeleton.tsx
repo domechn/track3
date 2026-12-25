@@ -1,5 +1,4 @@
 import { useTranslation } from "@/i18n";
-import { UpdateIcon } from "@radix-ui/react-icons";
 
 function Bar({ width, height = 14 }: { width: number | string; height?: number }) {
   return <span className="t3-desktop-skeleton-bar" style={{ width, height }} aria-hidden="true" />;
@@ -8,10 +7,9 @@ function Bar({ width, height = 14 }: { width: number | string; height?: number }
 export default function DesktopOverviewSkeleton() {
   const { t } = useTranslation();
   return <div className="t3-desktop-overview-skeleton" role="status" aria-label="Loading overview" aria-busy="true">
-    <header className="t3-desktop-skeleton-head">
-      <div><h1>{t("overview.h1")}</h1><Bar width={360} /></div>
+    <header className="t3-desktop-skeleton-head t3-page-head">
+      <div><h1 className="t3-page-title">{t("overview.h1")}</h1><Bar width={360} /></div>
       <span className="t3-desktop-skeleton-reading"><span aria-hidden="true" />{t("loading.fidelity.reading")}</span>
-      <button type="button" disabled><UpdateIcon aria-hidden="true" />{t("common.refresh")}</button>
     </header>
     <div className="t3-desktop-skeleton-grid">
       <section className="t3-desktop-skeleton-card t3-desktop-skeleton-wide t3-desktop-skeleton-upper">

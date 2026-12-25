@@ -14,6 +14,7 @@ import SummaryMarketCard from "./summary-market-card";
 import { SummaryLoadingContext } from "./summary-loading-context";
 import { SummaryFidelityRangeContext, SummaryFidelityYearContext } from "./summary-fidelity-range-context";
 import { useSectionLoadGate } from "./use-section-load-gate";
+import { PageActionsSlot } from "@/components/page-actions";
 
 const SECTION_COUNT = 6;
 function SkeletonCard({ title, caption, kind }: { title: string; caption: string; kind: "pnl" | "ath" | "months" | "years" | "attribution" | "leaders" }) {
@@ -100,8 +101,8 @@ function FidelitySummary({ currency, dateRange, quoteColor }: {
   return <OverviewLoadingContext.Provider value={context}>
     <SummaryFidelityYearContext.Provider value={{ year: selectedYear, setYear: setSelectedYear, moverNames, setMoverNames }}>
     <div className={`analyze-summary fidelity-summary${oneSnapshot ? " fidelity-summary-single" : ""}${quoteColor === "red-up-green-down" ? " fidelity-reverse" : ""}`} aria-busy={loading} data-state={loadState}>
-      <header className="fidelity-page-head">
-        <h1>{t("summary.h1")}</h1>
+      <header className="fidelity-page-head t3-page-head"><div>
+        <h1 className="t3-page-title">{t("summary.h1")}</h1>
         <p>{loading ? t("summary.fidelity.loadingSubtitle") : oneSnapshot ? (() => {
           const text = t("summary.fidelity.emptySubtitle");
           const emphasis = t("summary.fidelity.emptyEmphasis");
@@ -109,7 +110,8 @@ function FidelitySummary({ currency, dateRange, quoteColor }: {
           return index < 0 ? text : <>{text.slice(0, index)}<strong>{emphasis}</strong>{text.slice(index + emphasis.length)}</>;
         })() : subtitle && subtitleEmphasis && subtitle.includes(subtitleEmphasis)
           ? <>{subtitle.slice(0, subtitle.indexOf(subtitleEmphasis))}<strong>{subtitleEmphasis}</strong>{subtitle.slice(subtitle.indexOf(subtitleEmphasis) + subtitleEmphasis.length)}</>
-          : subtitle || t("summary.fidelity.defaultSubtitle")}</p>
+          : subtitle || t("summary.fidelity.defaultSubtitle")}</p></div>
+        <PageActionsSlot />
       </header>
       {!hasValidRange ? <div className="fidelity-card fidelity-empty">{t("summary.noData")}</div> : <>
         <div ref={summaryGridRef} className="fidelity-summary-grid" style={loading ? { visibility: "hidden", position: "absolute", inset: 0, height: 0, overflow: "hidden", pointerEvents: "none" } : undefined}>

@@ -195,7 +195,7 @@ test("desktop sidebar Share opens the same card from another page, collapsed and
     await installTauriBridge(page, { fidelitySample: "full" });
     await page.goto("/#/overview");
     await expect(page.locator(".t3-hero-value")).toContainText("$", { timeout: 30_000 });
-    await expect(page.locator(".t3-overview-heading").getByRole("button")).toHaveCount(0);
+    await expect(page.locator(".t3-overview-heading").getByRole("button", { name: "Share" })).toHaveCount(0);
     await page.locator("aside.t3-desktop-rail").getByRole("button", { name: "Share", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Share image" });
     await expect(dialog.locator(".t3-share-layout")).toHaveAttribute("data-state", "ready", { timeout: 30_000 });

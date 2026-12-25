@@ -71,6 +71,15 @@ describe("RealtimeTotalValue", () => {
     expect(screen.getByRole("button", { name: "Live total" })).not.toHaveTextContent("$");
     expect(container.querySelector(".t3-live-placeholder")).toBeNull();
   });
+  it("collapses the amount slot until the live total is requested", () => {
+    // The value loads only when the popover opens, so an idle bar keeps no blank space after the label.
+    vi.mocked(queryRealTimeAssetsValue).mockImplementationOnce(() => new Promise(() => {}));
+    vi.mocked(queryLatestAssets).mockResolvedValue([]);
+    const { container } = render(<RealtimeTotalValue currency={currency} quoteColor="green-up-red-down" />);
+    expect(container.querySelector(".t3-live-value")).toHaveAttribute("data-empty", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Live total" }));
+    expect(container.querySelector(".t3-live-value")).not.toHaveAttribute("data-empty");
+  });
   it("reserves the amount while connecting and reveals the first real value", async () => {
     let finish!: (value: never) => void;
     vi.mocked(queryRealTimeAssetsValue).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

@@ -15,12 +15,12 @@ async function capture(page: Page, name: string) {
   await page.evaluate(() => document.getElementById("app-main-content")!.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => document.getElementById("app-main-content")!.scrollTop)).toBe(0);
   await seedFidelityCompletedSync(page);
-  const stamp = page.locator(".fidelity-page-head .desktop-sync-status-indicator button");
+  const stamp = page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator button");
   await expect(stamp).toHaveText("Synced 09:41");
   const box = (await stamp.boundingBox())!;
-  expect(box.x).toBeCloseTo(1341, 0);
-  expect(box.y).toBeCloseTo(46, 0);
-  expect(box.width).toBeCloseTo(92, 0);
+  expect(box.x).toBeCloseTo(1296, 0);
+  expect(box.y).toBeCloseTo(8.5, 1);
+  expect(box.width).toBeCloseTo(126, 0);
   const iconBox = (await stamp.locator(".fd-sync-cloud-icon").boundingBox())!;
   expect(iconBox.x).toBeGreaterThanOrEqual(box.x);
   await expect(stamp).toHaveCSS("color", "rgb(155, 157, 163)");
@@ -81,8 +81,8 @@ test("FIFO report and data gaps table", async ({ page }) => {
   await expect(page.getByTestId("cost-desktop-table")).toContainText("Withdrawn 18 Sep 2026");
   await expect(page.getByRole("table", { name: "Data gaps to review" })).toBeVisible();
   await expect(page.locator(".fidelity-cost-filters")).toHaveCSS("margin-top", "16px");
-  await expect.poll(async () => (await page.locator(".fidelity-cost-filters").boundingBox())!.y).toBeCloseTo(88, 0);
-  await expect.poll(async () => (await page.getByTestId("cost-desktop-table").boundingBox())!.y).toBeCloseTo(944, 0);
+  await expect.poll(async () => (await page.locator(".fidelity-cost-filters").boundingBox())!.y).toBeCloseTo(144, 0);
+  await expect.poll(async () => (await page.getByTestId("cost-desktop-table").boundingBox())!.y).toBeCloseTo(1000, 0);
   await expect(page.locator("[data-ai-setup-card]")).toBeHidden();
   await expect(page.getByRole("button", { name: "Tax year" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".t3-topbar-ranges")).toHaveCount(0);
@@ -175,8 +175,8 @@ test("empty tax year retains open lots and chart empty state", async ({ page }) 
   const tableEmpty = (await page.locator(".fidelity-cost-empty").boundingBox())!;
   expect(tableEmpty.height).toBeCloseTo(218.5, 0);
   expect(tableEmpty.y).toBeGreaterThan(chartEmpty.y);
-  expect((await page.getByRole("button", { name: "Show open lots" }).boundingBox())!.y).toBeCloseTo(1095, 0);
-  expect(await page.evaluate(() => document.getElementById("app-main-content")!.scrollHeight)).toBe(1252);
+  expect((await page.getByRole("button", { name: "Show open lots" }).boundingBox())!.y).toBeCloseTo(1151, 0);
+  expect(await page.evaluate(() => document.getElementById("app-main-content")!.scrollHeight)).toBe(1260);
   expect((await page.getByTestId("cost-desktop-table").boundingBox())!.height).toBeCloseTo(308.5, 0);
   await capture(page, "cost-basis-empty");
   await expect.poll(() => page.evaluate(() =>
@@ -227,8 +227,8 @@ test("cost table headings align with their data and holding days can be edited",
     .toHaveCSS("text-align", "right");
   await expect(page.locator(".fidelity-cost-table th").first()).toHaveCSS("padding-left", "0px");
   const rule = (await page.locator(".fidelity-holding-rule").boundingBox())!;
-  expect(rule.x).toBeCloseTo(1218, 0);
-  expect(rule.y).toBeCloseTo(111, 0);
+  expect(rule.x).toBeCloseTo(1233, 0);
+  expect(rule.y).toBeCloseTo(167, 0);
   expect(rule.height).toBeCloseTo(18, 0);
   const field = page.getByRole("spinbutton", { name: "Long-term after (days)" });
   expect((await field.boundingBox())!.width).toBeGreaterThanOrEqual(20);
@@ -263,8 +263,11 @@ test("records controls keep live total, refresh, and assistant setup available",
   await controls.click();
   await expect(controls).toHaveAttribute("aria-expanded", "true");
   const tools = page.locator(".t3-records-toolbar-panel");
-  await expect(tools.getByRole("button", { name: "Refresh" })).toBeVisible();
-  await expect(tools.getByRole("button", { name: "Show real-time portfolio value" })).toBeVisible();
+  await expect(tools.getByRole("link", { name: "Settings" })).toBeVisible();
+  // Refresh and the live total moved from the tray into the unified top bar.
+  const bar = page.getByTestId("desktop-topbar");
+  await expect(bar.getByRole("button", { name: "Refresh" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Live total" })).toBeVisible();
   await expect(page.locator("[data-ai-setup-card]")).toBeVisible();
 });
 
@@ -283,7 +286,7 @@ test("Cost basis has one sync status control when sync is enabled", async ({ pag
   await installTauriBridge(page, { fidelityRecords: "cost", seedLockedSync: true });
   await page.goto("/#/cost-basis");
   await expect(page.getByTestId("cost-desktop-table")).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator(".fidelity-page-head .desktop-sync-status-indicator")).toHaveCount(1);
+  await expect(page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator")).toHaveCount(1);
   await expect(page.locator(".desktop-sync-status-indicator")).toHaveCount(1);
 });
 

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { TitleActionsTargetContext } from "@/components/page-actions";
 import md5 from "md5";
 import {
   BackpackIcon, CheckIcon, Cross2Icon, ExclamationTriangleIcon, Link2Icon, MagnifyingGlassIcon,
@@ -80,6 +82,7 @@ export function SourceDesign({
   onExchangeRename, onWalletRename, onBrokerRename, onOtherRename,
 }: Props) {
   const { t } = useTranslation();
+  const titleActions = useContext(TitleActionsTargetContext);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [holdingsLoading, setHoldingsLoading] = useState(true);
   const [refreshedAt, setRefreshedAt] = useState<string>();
@@ -208,8 +211,10 @@ export function SourceDesign({
     hint={t("fidelity.source.emptyBody")}
     action={<button onClick={() => setEditor(tab)}><PlusIcon />{addLabels[tab]}</button>} /></div>;
 
+  const addButton = <button className="t3-fidelity-source-add" type="button" onClick={() => setEditor(tab)}><PlusIcon />{addLabels[tab]}</button>;
+
   return <section className="t3-fidelity-source-page" data-editor-open={!!editor}>
-    <button className="t3-fidelity-source-add" type="button" onClick={() => setEditor(tab)}><PlusIcon />{addLabels[tab]}</button>
+    {titleActions ? createPortal(addButton, titleActions) : addButton}
     <div className="t3-fidelity-source-tabs" role="group" aria-label={t("settings.phase6.sources")}>
       {(["exchanges", "wallets", "brokers", "custom"] as Tab[]).map((item) =>
         <button type="button" key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>

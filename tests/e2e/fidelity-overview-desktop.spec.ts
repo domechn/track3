@@ -74,15 +74,16 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
         await toggle.click();
       }
       if (state.name === "overview-expanded-1024") {
-        const controls = await page.locator(".t3-topbar-controls").boundingBox();
-        const main = await page.locator("#app-main-content").boundingBox();
-        expect(controls!.y + controls!.height).toBeLessThanOrEqual(main!.y);
+        const controls = await page.locator("#app-main-content .t3-page-controls-overview").boundingBox();
+        const head = await page.locator("#app-main-content .t3-page-head").boundingBox();
+        expect(controls!.y).toBeGreaterThanOrEqual(head!.y);
+        expect(controls!.y + controls!.height).toBeLessThanOrEqual(head!.y + head!.height);
         const hero = await page.locator(".t3-grid-hero").boundingBox();
         const holdings = await page.locator(".t3-grid-holdings").boundingBox();
         expect(Math.abs(hero!.x - 244)).toBeLessThan(1);
-        expect(Math.abs(hero!.y - 228)).toBeLessThan(1);
+        expect(Math.abs(hero!.y - 192)).toBeLessThan(1);
         expect(Math.abs(hero!.height - 457)).toBeLessThan(1);
-        expect(Math.abs(holdings!.y - 701)).toBeLessThan(1);
+        expect(Math.abs(holdings!.y - 665)).toBeLessThan(1);
         await expect(page.locator(".t3-live-label").first()).toBeVisible();
       }
       if (state.name === "overview-expanded-1440") {
@@ -93,14 +94,14 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
         const hero = await page.locator(".t3-grid-hero").boundingBox();
         const insightsBox = await insights.boundingBox();
         expect(Math.abs(hero!.height - 457)).toBeLessThan(1);
-        expect(Math.abs(insightsBox!.y - 605)).toBeLessThan(1);
+        expect(Math.abs(insightsBox!.y - 617)).toBeLessThan(1);
         expect(await insights.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
       }
       if (state.name === "overview-range") {
         await page.getByRole("button", { name: "Choose date range" }).click();
         const popover = await page.locator(".t3-date-popover").boundingBox();
-        expect(Math.abs(popover!.x - 715)).toBeLessThan(1);
-        expect(Math.abs(popover!.y - 51)).toBeLessThan(1);
+        expect(Math.abs(popover!.x - 852)).toBeLessThan(1);
+        expect(Math.abs(popover!.y - 136)).toBeLessThan(1);
         await page.getByRole("textbox", { name: "From" }).fill("8 Oct 2026");
         await page.getByRole("textbox", { name: "To" }).fill("24 Oct 2026");
         await page.getByRole("textbox", { name: "To" }).blur();
@@ -128,7 +129,7 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
         await expect(page.getByRole("dialog")).toContainText("Backup & sync");
       }
       if (state.name === "overview-stale") {
-        expect(await page.evaluate(() => document.getElementById("app-main-content")!.scrollHeight)).toBe(1501);
+        expect(await page.evaluate(() => document.getElementById("app-main-content")!.scrollHeight)).toBe(1515);
         const sources = page.locator(".t3-sources-panel");
         const lastSource = sources.locator(".t3-source-row").last();
         const cardBox = await sources.boundingBox();
@@ -140,8 +141,8 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
       }
       if (state.name === "overview") {
         const hero = await page.locator(".t3-grid-hero").boundingBox();
-        expect(Math.abs(hero!.y - 132)).toBeLessThan(1);
-        expect(await page.evaluate(() => document.getElementById("app-main-content")!.scrollHeight)).toBe(1473);
+        expect(Math.abs(hero!.y - 144)).toBeLessThan(1);
+        expect(await page.evaluate(() => document.getElementById("app-main-content")!.scrollHeight)).toBe(1487);
         const sourceStatus = page.getByRole("button", { name: "Source status" });
         await expect(sourceStatus).toBeVisible({ timeout: 5_000 });
         await sourceStatus.click();
@@ -183,8 +184,8 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
         await expect(page.locator(".t3-refresh-source-trigger")).toBeVisible();
         const hero = await page.locator(".t3-grid-hero").boundingBox();
         expect(Math.round(hero!.x)).toBe(84);
-        expect(Math.round(hero!.y)).toBe(132);
-        expect(Math.round(hero!.width)).toBe(870);
+        expect(Math.round(hero!.y)).toBe(144);
+        expect(Math.round(hero!.width)).toBe(880);
         expect(Math.round(hero!.height)).toBe(449);
         const rail = await page.locator("aside").boundingBox();
         expect(Math.round(rail!.height)).toBe(900);
@@ -196,14 +197,14 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
           range.selectNodeContents(element);
           return { y: box.y + document.getElementById("app-main-content")!.scrollTop, textWidth: range.getBoundingClientRect().width };
         });
-        // The source HTML's .kpis .v.big starts at y=173 at this viewport.
+        // The source HTML's .kpis .v.big starts at y=173 at this viewport; the unified top bar adds 12px.
         expect(heroValue.textWidth).toBeLessThan(216);
-        expect(Math.round(heroValue.y)).toBeGreaterThanOrEqual(171);
-        expect(Math.round(heroValue.y)).toBeLessThanOrEqual(175);
+        expect(Math.round(heroValue.y)).toBeGreaterThanOrEqual(183);
+        expect(Math.round(heroValue.y)).toBeLessThanOrEqual(187);
         const segment = await page.locator(".t3-fidelity-ranges").boundingBox();
-        const main = await page.locator("#app-main-content").boundingBox();
-        expect(segment!.y).toBeGreaterThanOrEqual(0);
-        expect(segment!.y + segment!.height).toBeLessThanOrEqual(main!.y);
+        const head = await page.locator("#app-main-content .t3-page-head").boundingBox();
+        expect(segment!.y).toBeGreaterThanOrEqual(head!.y);
+        expect(segment!.y + segment!.height).toBeLessThanOrEqual(head!.y + head!.height);
         await expect(page.locator(".t3-fidelity-ranges button")).toHaveCount(6);
         await expect(page.locator(".t3-fidelity-ranges button[aria-pressed='true']")).toContainText("30D");
         await expect(page.locator(".t3-date-range-display")).toHaveAttribute("data-range", "1 Oct – 31 Oct 2026");
@@ -236,9 +237,9 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
         await expect(page.locator(".t3-moved-list li").last()).toContainText("AAPL");
         const firstBar = await page.locator(".t3-moved-list li:first-child .t3-moved-track > span").boundingBox();
         const lastBar = await page.locator(".t3-moved-list li:last-child .t3-moved-track > span").boundingBox();
-        expect(Math.abs(firstBar!.x - 1097.4)).toBeLessThan(2);
+        expect(Math.abs(firstBar!.x - 1108)).toBeLessThan(2);
         expect(Math.abs(firstBar!.width - 193)).toBeLessThan(3);
-        expect(Math.abs(lastBar!.x + lastBar!.width - 1097.4)).toBeLessThan(2);
+        expect(Math.abs(lastBar!.x + lastBar!.width - 1108)).toBeLessThan(2);
         await expect(page.locator(".t3-top-head")).toContainText("24h");
         await expect(page.locator(".t3-top-head")).toContainText("7D");
         await expect(page.getByTestId("overview-coin-row").first()).toContainText("+6.4%");

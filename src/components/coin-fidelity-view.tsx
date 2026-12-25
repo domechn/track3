@@ -28,6 +28,7 @@ import { ArchiveIcon, BackpackIcon, ClockIcon } from "@radix-ui/react-icons";
 import EmptyState from "./empty-state";
 import SplitTransactionDialog from "./split-transaction-dialog";
 import { TinyTransactionsReview } from "./tiny-transactions-review";
+import { PageActionsSlot } from "@/components/page-actions";
 
 type Props = {
   symbol: string;
@@ -264,9 +265,9 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
   const sheetDisposals = sheet ? allDisposals.filter((disposal) => disposal.eventId === String(sheet.id)) : [];
   const sheetGain = sheetDisposals.reduce((total, disposal) => total + disposal.gainLoss, 0);
   return <div className={`analyze-coin coin-fidelity${assetType === "stock" ? " coin-fidelity-stock" : ""}${custom ? " coin-fidelity-custom" : ""}${quoteColor === "red-up-green-down" ? " fidelity-reverse" : ""}`} data-state={loadError || parentLoadError ? "failed" : transactionsLoading ? "loading" : "loaded"}>
-    <div className="coin-fidelity-heading">
-      <div><div className="coin-fidelity-crumb"><span>{t("coin.fidelity.overview")}</span><CoinChevron /><span>{t("coin.fidelity.coins")}</span><CoinChevron /><span>{symbol}</span></div><h1>{coinName} <b>{custom ? t("coin.fidelity.customAsset") : assetType === "stock" ? t("coin.assetType.stock") : t("coin.assetType.crypto")}</b></h1>{sourceNames.length > 0 && <CoinSourceSummary names={sourceNames} template={sourceTemplate} locale={locale} moreLabel={t("coin.sourcesMore")} allLabel={t("coin.sourcesAll")} lastPrefix={lastSourcePrefix} />}</div>
-      <Button variant="outline" onClick={() => navigate("/cost-basis")}><svg aria-hidden="true" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2.5v13M12 5.5c0-1.2-1.3-2-3-2s-3 .8-3 2 1.3 1.8 3 2.2 3 1 3 2.3-1.3 2-3 2-3-.8-3-2" /></svg> {t("coin.openCostBasis")}</Button>
+    <div className="coin-fidelity-heading t3-page-head">
+      <div><div className="coin-fidelity-crumb t3-page-crumb"><span>{t("coin.fidelity.overview")}</span><CoinChevron /><span>{t("coin.fidelity.coins")}</span><CoinChevron /><span>{symbol}</span></div><h1 className="t3-page-title">{coinName} <b>{custom ? t("coin.fidelity.customAsset") : assetType === "stock" ? t("coin.assetType.stock") : t("coin.assetType.crypto")}</b></h1>{sourceNames.length > 0 && <CoinSourceSummary names={sourceNames} template={sourceTemplate} locale={locale} moreLabel={t("coin.sourcesMore")} allLabel={t("coin.sourcesAll")} lastPrefix={lastSourcePrefix} />}</div>
+      <div className="coin-fidelity-heading-actions"><PageActionsSlot /><Button variant="outline" onClick={() => navigate("/cost-basis")}><svg aria-hidden="true" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2.5v13M12 5.5c0-1.2-1.3-2-3-2s-3 .8-3 2 1.3 1.8 3 2.2 3 1 3 2.3-1.3 2-3 2-3-.8-3-2" /></svg> {t("coin.openCostBasis")}</Button></div>
     </div>
     {(loadError || parentLoadError) && <div className="fidelity-empty" role="alert">{t("summary.fidelity.loadError")} <button onClick={() => { setRetry((value) => value + 1); onRetryParentLoad?.(); }}>{t("summary.fidelity.retry")}</button></div>}
     <section className="coin-fidelity-card coin-fidelity-hero">

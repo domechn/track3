@@ -188,7 +188,8 @@ const App = ({
             <LightningBoltIcon aria-hidden="true" height={16} width={16} />
             <span className="sr-only">{t("realtime.title")}</span>
             <span className="t3-live-label">{t("realtime.design.live")}</span>
-            <span className="t3-live-value">
+            <span className="t3-live-value"
+              data-empty={liveTotal.value === undefined && liveTotal.state !== "connecting" ? "true" : undefined}>
               <strong className="t3-live-amount t3-live-label" data-state={liveTotal.state}
                 data-first={liveTotal.firstReveal || undefined} aria-hidden="true">
                 {liveTotal.value === undefined
@@ -208,7 +209,7 @@ const App = ({
             {liveTotal.announcedValue === undefined ? t(`realtime.state.${liveTotal.state}`)
               : `${t("realtime.design.live")}: ${currency.symbol}${prettyNumberToLocaleString(currencyWrapper(currency)(liveTotal.announcedValue))}`}
         </span>
-        <PopoverContent className="t3-live-popover w-[calc(100vw-1rem)] max-w-80 p-4" collisionPadding={8}>
+        <PopoverContent align="start" className="t3-live-popover w-[calc(100vw-1rem)] max-w-80 p-4" collisionPadding={8}>
           <p className="mb-2 text-xs text-muted-foreground">{t(`realtime.price.${liveTotal.state}`)}</p>
           <div className="relative min-h-[110px]" aria-busy={liveTotal.value === undefined && liveTotal.state !== "error"}>
             {liveTotal.value === undefined

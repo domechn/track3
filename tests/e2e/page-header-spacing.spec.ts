@@ -4,7 +4,6 @@ import { installTauriBridge } from "./fidelity-desktop-scenes";
 for (const [route, heading, actions] of [
   ["wallets", ".t3-wallet-heading", ".t3-wallet-actions"],
   ["summary", ".fidelity-summary > .fidelity-page-head", ".t3-fidelity-topbar-summary"],
-  ["history", ".fidelity-history > .fidelity-page-head", ".fidelity-head-actions"],
   ["cost-basis", ".fidelity-cost > .fidelity-page-head", ".fidelity-head-actions"],
   ["comparison", ".t3-cmp-heading", ".t3-cmp-actions"],
   ["rebalance", ".t3-fidelity-rebalance > .t3-fidelity-head", ".t3-fidelity-stamp"],
@@ -34,3 +33,12 @@ for (const [route, heading, actions] of [
       text!.y + text!.height <= controls!.y || controls!.y + controls!.height <= text!.y).toBe(true);
   });
 }
+
+test("history heading has no right-side actions; Refresh is in the top bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await installTauriBridge(page, { fidelityDesktop: "full" });
+  await page.goto("/#/history");
+  await expect(page.locator(".fidelity-history > .fidelity-page-head").first()).toBeVisible();
+  await expect(page.locator(".fidelity-history > .fidelity-page-head .fidelity-head-actions")).toHaveCount(0);
+  await expect(page.getByTestId("desktop-topbar").getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
+});

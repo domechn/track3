@@ -306,7 +306,7 @@ describe("App data-changed version bumps on refresh and soft refresh", () => {
     expect(await view.findByTestId("summary-range")).toBeInTheDocument();
   });
 
-  it.each(["/rebalance", "/goals", "/goals/kinds"])("keeps sync status available in the wide dark rail on %s", async (route) => {
+  it.each(["/rebalance", "/goals", "/goals/kinds"])("keeps sync status in the unified top bar in the wide dark layout on %s", async (route) => {
     vi.stubGlobal("innerWidth", 1600);
     vi.stubGlobal("innerHeight", 900);
     vi.stubGlobal("matchMedia", (query: string) => ({
@@ -319,10 +319,10 @@ describe("App data-changed version bumps on refresh and soft refresh", () => {
     window.location.hash = `#${route}`;
     try {
       const view = renderApp();
-      const rail = view.container.querySelector(".t3-fidelity-rail-refresh-inner");
-      expect(rail).toBeInTheDocument();
       expect(await view.findByRole("button", { name: "Not synced yet - open Backup & sync" })).toBeInTheDocument();
-      expect(rail?.querySelector(".desktop-sync-status-indicator")).toBeInTheDocument();
+      const bar = view.getByTestId("desktop-topbar-right");
+      expect(bar.querySelector(".desktop-sync-status-indicator")).toBeInTheDocument();
+      expect(view.container.querySelector(".t3-fidelity-rail-refresh-inner")).not.toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -361,12 +361,13 @@ describe("App data-changed version bumps on refresh and soft refresh", () => {
     }
   });
 
-  it("shows no TopBar sync status on records pages, which provide their own status", async () => {
+  it("shows one sync status on records pages, in the top bar", async () => {
     syncMocks.snapshot = { mode: "ready", sync: { phase: "idle", report: undefined } };
     window.location.hash = "#/history";
     const view = renderApp();
     await view.findByTestId("trigger-history-delete");
-    expect(view.container.querySelectorAll(".desktop-sync-status-indicator")).toHaveLength(0);
+    expect(view.container.querySelectorAll(".desktop-sync-status-indicator")).toHaveLength(1);
+    expect(view.getByTestId("desktop-topbar-right").querySelector(".desktop-sync-status-indicator")).toBeInTheDocument();
   });
   it("names the boot state on the shell: booting, ready, empty, failed and back to ready after Retry", async () => {
     const shell = (view: ReturnType<typeof renderApp>) => view.container.querySelector(".t3-desktop-shell");

@@ -272,9 +272,9 @@ export default function GoalsAlerts({ currency, isProUser }: { currency?: Curren
 
   return (
     <div className="t3-manage-goals mx-auto gap-4">
-      <div className="t3-goals-heading">
+      <div className="t3-goals-heading t3-page-head">
         <div>
-        <h1 className="text-2xl font-semibold">{t("goals.title")}</h1>
+        <h1 className="t3-page-title text-2xl font-semibold">{t("goals.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("goals.subtitle")}</p>
         </div>
         <Button ref={newRuleButton} type="button" onClick={(event) => openEditor(emptyDraft, event.currentTarget)}>{t("goals.newRule")}</Button>

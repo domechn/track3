@@ -217,3 +217,22 @@ it("does not assign a legacy stale status when two sources share the same masked
   expect(screen.getByTitle("Other").closest(".t3-fidelity-source-row")).not.toHaveClass("error");
   expect(screen.queryByText(/Main value as of/)).not.toBeInTheDocument();
 });
+
+it("puts the add button in the settings title row when the row offers a slot", async () => {
+  const { TitleActionsTargetContext } = await import("@/components/page-actions");
+  const noop = vi.fn();
+  const slot = document.createElement("div");
+  document.body.appendChild(slot);
+  render(<TitleActionsTargetContext.Provider value={slot}>
+    <SourceDesign loading={false} tab="exchanges" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
+      exchanges={[]} wallets={[]} brokers={[]} others={[]}
+      onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
+      onExchangeRemove={noop} onWalletRemove={noop} onBrokerRemove={noop} onOtherRemove={noop} onOtherAttach={noop}
+      onExchangeQuickLook={noop} onWalletQuickLook={noop} onBrokerQuickLook={noop}
+      onSaveExchange={async () => true} onSaveWallet={async () => true}
+      onSaveBroker={async () => true} onSaveCustom={() => true} />
+  </TitleActionsTargetContext.Provider>);
+  expect(slot.querySelector(".t3-fidelity-source-add")).toHaveTextContent("Add exchange");
+  expect(document.querySelector(".t3-fidelity-source-page > .t3-fidelity-source-add")).toBeNull();
+  slot.remove();
+});

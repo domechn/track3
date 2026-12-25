@@ -15,9 +15,13 @@ test("Overview keeps sync, alerts, and range controls pinned above its content",
   const bell = await page.locator(".t3-topbar-bell").boundingBox();
   const date = await page.locator(".t3-date-trigger").boundingBox();
   expect(live!.x + live!.width).toBeLessThanOrEqual(sync!.x);
-  expect(sync!.y).toBe(7);
-  expect(bell!.y).toBe(10);
-  expect(date!.y + date!.height).toBeLessThanOrEqual((await page.locator("#app-main-content").boundingBox())!.y);
+  expect(sync!.y).toBe(5.5);
+  expect(bell!.y).toBe(8.5);
+  // The range control now sits in the page title row, below the top bar.
+  const head = (await page.locator("#app-main-content .t3-page-head").boundingBox())!;
+  expect(date!.y).toBeGreaterThanOrEqual((await page.locator("#app-main-content").boundingBox())!.y);
+  expect(date!.y).toBeGreaterThanOrEqual(head.y);
+  expect(date!.y + date!.height).toBeLessThanOrEqual(head.y + head.height);
   await page.getByRole("button", { name: "Continue without sync" }).click();
   await expect(page.locator(".t3-sync-lock-dialog")).toHaveCount(0);
   for (const width of [800, 1100, 1440, 1600]) {
@@ -27,7 +31,7 @@ test("Overview keeps sync, alerts, and range controls pinned above its content",
     const mainAtWidth = await page.locator("#app-main-content").boundingBox();
     expect(syncAtWidth!.y + syncAtWidth!.height).toBeLessThanOrEqual(mainAtWidth!.y);
     expect(bellAtWidth!.y + bellAtWidth!.height).toBeLessThanOrEqual(mainAtWidth!.y);
-    expect(width - syncAtWidth!.x - syncAtWidth!.width).toBeCloseTo(68, 0);
+    expect(width - syncAtWidth!.x - syncAtWidth!.width).toBeCloseTo(178, 0);
     expect(width - bellAtWidth!.x - bellAtWidth!.width).toBeCloseTo(28, 0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });

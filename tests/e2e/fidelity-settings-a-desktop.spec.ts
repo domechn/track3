@@ -71,7 +71,7 @@ for (const state of sourceStates) {
     if (state === "remove") await page.getByTestId("source-remove-OKX").click();
     if (state === "empty") {
       const card = await page.getByTestId("source-table").boundingBox();
-      expect(card?.y).toBe(160);
+      expect(card?.y).toBe(194);
       expect(card?.height).toBe(188);
       await expect(page.getByTestId("source-table")).toHaveCSS("border-top-style", "solid");
       await expect(page.locator(".t3-fidelity-source-empty-inner")).toHaveCSS("border-top-style", "dashed");
@@ -205,7 +205,7 @@ for (const state of ["default", "select", "updating", "rates-error"] as const) {
     if (state === "select") {
       const menu = await page.locator(".t3-fidelity-currency .options").boundingBox();
       expect(menu?.height).toBe(214);
-      expect(menu?.y).toBeCloseTo(229.6, 0);
+      expect(menu?.y).toBeCloseTo(263.6, 0);
     }
   });
 }
@@ -220,13 +220,13 @@ for (const state of ["default", "redup", "system"] as const) {
     if (state === "default") {
       const tile = await page.locator(".t3-fidelity-appearance .theme-choice").first().boundingBox();
       expect(tile?.x).toBeCloseTo(341, 0);
-      expect(tile?.y).toBeCloseTo(163, 0);
+      expect(tile?.y).toBeCloseTo(197, 0);
       const cards = await page.locator(".t3-fidelity-appearance").boundingBox();
       expect(cards?.x! + cards?.width!).toBeCloseTo(1572, 0);
     }
     if (state === "redup") {
       const choice = await page.locator(".t3-fidelity-appearance .colour-choice").last().boundingBox();
-      expect(choice?.y).toBeCloseTo(347, 0);
+      expect(choice?.y).toBeCloseTo(381, 0);
       expect(choice?.height).toBeCloseTo(142, 0);
     }
     await shot(page, `appearance-${state}`);

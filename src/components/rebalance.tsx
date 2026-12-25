@@ -282,10 +282,10 @@ export default function Rebalance({ currency, quoteColor = "green-up-red-down", 
 
   return (
     <div className={`t3-manage-rebalance mx-auto flex max-w-6xl flex-col gap-4${legacyWide ? " t3-fidelity-page" : ""}`}>
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("rebalance.title")}</h1>
+      <header className="t3-legacy-page-head t3-page-head"><div>
+        <h1 className="t3-page-title text-2xl font-semibold tracking-tight">{t("rebalance.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("rebalance.description")}</p>
-      </header>
+      </div></header>
       <AISetupCard page="rebalance"
         summary={`${targets.map((target) => `${labelFor(target)} ${target.percent}%`).join(", ") || "No targets"}; ${t("rebalance.tolerance")}: ${tolerance}%; ${t("rebalance.mode")}: ${mode}; ${t("rebalance.injectedCash").replace("{currency}", currency.currency)}: ${injectedCash}; ${t("rebalance.minimumTrade").replace("{currency}", currency.currency)}: ${minimumTradeValue}`}
         suggestions={["rebalance.ai.targets", "rebalance.ai.equal", "rebalance.ai.cash"].map((key) => t(key))} />

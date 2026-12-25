@@ -11,7 +11,7 @@ test("desktop content scrolls while the rail and top bar stay in the viewport", 
   await main.locator(":scope > div").first().evaluate((node) => { node.style.minHeight = "1800px"; });
   const settings = page.getByRole("link", { name: "Settings" }).first();
   const before = await settings.boundingBox();
-  const topBar = page.locator(".t3-fidelity-topbar");
+  const topBar = page.getByTestId("desktop-topbar");
   const topBefore = await topBar.boundingBox();
   expect((await main.boundingBox())!.y).toBeGreaterThanOrEqual(topBefore!.y + topBefore!.height);
   await main.evaluate((node) => { node.scrollTop = node.scrollHeight; });
@@ -71,16 +71,17 @@ test("Settings stays pinned at short heights and 200% zoom in both rail sizes", 
   }
 });
 
-test("Overview range controls stay above the scrolling pane", async ({ page }) => {
+test("Overview range controls sit in its title row, clear of the top bar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await installTauriBridge(page, { richPortfolio: true });
   await page.goto("/#/overview");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   const main = page.locator("#app-main-content");
-  const ranges = page.locator(".t3-topbar-ranges");
+  const ranges = page.locator(".t3-overview-heading .t3-topbar-ranges");
   await expect(ranges).toBeVisible();
-  expect((await ranges.boundingBox())!.y + (await ranges.boundingBox())!.height)
-    .toBeLessThanOrEqual((await main.boundingBox())!.y);
+  const bar = (await page.getByTestId("desktop-topbar").boundingBox())!;
+  expect((await ranges.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect((await ranges.boundingBox())!.y).toBeGreaterThanOrEqual((await main.boundingBox())!.y);
 });
 
 test("History keeps Settings available alongside History filters", async ({ page }) => {

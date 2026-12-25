@@ -11,7 +11,7 @@ test("long source aliases keep their full name for text and tooltip while fittin
     });
   });
   await page.goto("/#/coins/BTC");
-  await expect(page.locator(".t3-fidelity-topbar-coin .t3-fidelity-live-control .t3-live-trigger svg"))
+  await expect(page.getByTestId("desktop-topbar-left").locator(".t3-live-trigger svg"))
     .toBeVisible();
   const name = page.locator('.coin-fidelity-heading .coin-source-name[title="A very long wallet alias"]');
   await expect(name).toBeVisible();
@@ -36,10 +36,10 @@ for (const width of [900, 1100, 1280, 1920, 2560]) for (const locale of ["en", "
     for (const label of await page.locator(".coin-source-summary, .coin-fidelity-sources table tbody td:first-child").allTextContents())
       expect(label).not.toMatch(/[0-9a-f]{10,}/i);
     const description = header.locator("p").first();
-    const controls = page.locator(".t3-fidelity-topbar-coin :is(button, fieldset, .t3-fidelity-stamp, .t3-fidelity-live-control, .t3-fidelity-date-control, .t3-fidelity-refresh-control), .coin-fidelity-heading > button").filter({ visible: true });
+    const controls = page.locator(".t3-fidelity-topbar-coin :is(button, fieldset, .t3-fidelity-stamp, .t3-fidelity-live-control, .t3-fidelity-date-control, .t3-fidelity-refresh-control), .coin-fidelity-heading-actions > button").filter({ visible: true });
     if (width === 1100) {
-      const heading = (await header.locator(":scope > div").boundingBox())!;
-      const action = (await header.locator(":scope > button").boundingBox())!;
+      const heading = (await header.locator(":scope > div:first-child").boundingBox())!;
+      const action = (await header.locator(".coin-fidelity-heading-actions > button").boundingBox())!;
       expect(action.y).toBeGreaterThanOrEqual(heading.y + heading.height);
     }
     for (const zoom of [1.25, 1.5, 2]) {

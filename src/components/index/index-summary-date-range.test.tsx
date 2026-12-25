@@ -50,9 +50,10 @@ vi.mock("../wallet-analytics", () => ({
   default: () => <div>wallets</div>,
 }));
 
-vi.mock("../coin-analytics", () => ({
-  default: () => <div>coin analytics</div>,
-}));
+vi.mock("../coin-analytics", async () => {
+  const { PageActionsSlot } = await import("../page-actions");
+  return { default: () => <div>coin analytics<PageActionsSlot /></div> };
+});
 
 vi.mock("../date-picker", () => ({
   default: ({ value }: { value?: { from?: Date; to?: Date } }) =>
@@ -87,17 +88,21 @@ vi.mock("../summary", async () => {
   lazySummary.importStarted();
   await lazySummary.waitIfHeld();
   const { createElement } = await import("react");
+  const { PageActionsSlot } = await import("../page-actions");
   return {
     default: ({
       dateRange,
     }: {
       dateRange: { start: Date; end: Date };
     }) =>
-      createElement(
-        "div",
-        { "data-testid": "summary-range" },
-        `${dateRange.start.toISOString()}|${dateRange.end.toISOString()}`,
-      ),
+      createElement("div", null,
+        createElement(
+          "div",
+          { "data-testid": "summary-range" },
+          `${dateRange.start.toISOString()}|${dateRange.end.toISOString()}`,
+        ),
+        // The real Summary heading hosts the shell's page controls here.
+        createElement(PageActionsSlot)),
   };
 });
 
@@ -259,7 +264,7 @@ describe("Summary route date range", () => {
 });
 
 describe("Summary live control", () => {
-  it("omits the Pro live control on Summary while keeping the range group", async () => {
+  it("keeps the Pro live control in the top bar and the range group in the Summary title row", async () => {
     vi.mocked(getLicenseIfIsPro).mockResolvedValue("pro");
     const { container } = render(
       <ChartResizeContext.Provider value={{ needResize: 0, setNeedResize: vi.fn() }}>
@@ -271,9 +276,11 @@ describe("Summary live control", () => {
     await waitFor(() => expect(container.querySelector("#app-main-content > div")).toHaveAttribute("aria-busy", "false"));
     await waitFor(() => expect(container.querySelector(".t3-fidelity-topbar-summary .t3-fidelity-ranges")).toBeInTheDocument());
     expect(container.querySelector(".t3-fidelity-topbar-summary .t3-fidelity-live-control")).toBeNull();
+    expect(container.querySelector("[data-page-actions] .t3-fidelity-topbar-summary")).toBeInTheDocument();
+    expect(screen.getByTestId("desktop-topbar-left").querySelector("button[aria-label='Live total']")).toBeInTheDocument();
   });
 
-  it("keeps the Pro live control on the coin page", async () => {
+  it("keeps the Pro live control in the top bar on the coin page", async () => {
     window.location.hash = "#/coins/BTC";
     vi.mocked(getLicenseIfIsPro).mockResolvedValue("pro");
     const { container } = render(
@@ -282,7 +289,8 @@ describe("Summary live control", () => {
       </ChartResizeContext.Provider>,
     );
 
-    await waitFor(() => expect(container.querySelector(".t3-fidelity-topbar-coin .t3-fidelity-live-control")).toBeInTheDocument());
-    expect(container.querySelector(".t3-fidelity-topbar-coin .t3-fidelity-live-control button")).toHaveAttribute("aria-label", "Live total");
+    await waitFor(() => expect(container.querySelector("[data-page-actions] .t3-fidelity-topbar-coin")).toBeInTheDocument());
+    expect(screen.getByTestId("desktop-topbar-left").querySelector("button")).toHaveAttribute("aria-label", "Live total");
+    expect(container.querySelector(".t3-fidelity-topbar-coin button[aria-label='Live total']")).toBeNull();
   });
 });

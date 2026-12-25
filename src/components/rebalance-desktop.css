@@ -3,19 +3,6 @@
   body:has(.t3-fidelity-page) #app-main-content { padding: 20px 28px 40px; }
   body:has(.t3-fidelity-page) #app-main-content > div { min-height: 0; }
 }
-.t3-fidelity-rail-refresh-container { position: fixed; z-index: 31; left: 10px; bottom: 200px; width: 36px; }
-.t3-fidelity-rail-refresh-inner .desktop-sync-status-indicator { position: fixed; left: 10px; bottom: 288px; width: 36px; }
-.t3-fidelity-rail-refresh-inner .t3-topbar-sync-button {
-  width: 36px; height: 36px; min-height: 36px; justify-content: center; padding: 0; overflow: hidden; font-size: 0;
-}
-.t3-fidelity-rail-refresh-inner .t3-refresh-controls { display: block; width: 36px; }
-.t3-fidelity-rail-refresh-inner .t3-refresh-button { width: 36px; height: 36px; padding: 0; }
-.t3-fidelity-rail-refresh-inner .t3-refresh-button svg { margin: 0; }
-.t3-fidelity-rail-refresh-inner .t3-refresh-button p { display: none; }
-.t3-fidelity-rail-live { position: fixed; z-index: 31; left: 10px; bottom: 244px; width: 36px; }
-.t3-fidelity-rail-live .t3-live-trigger { width: 36px; padding: 0; }
-.t3-fidelity-rail-live .t3-live-label { display: none; }
-.t3-fidelity-refresh-progress { position: fixed; z-index: 32; top: 0; right: 0; left: 56px; pointer-events: none; }
 .t3-fidelity-page {
   width: 100%; color: #fff; font: 400 13px/18px "Public Sans Variable", "Public Sans", sans-serif;
   font-variant-numeric: tabular-nums;

@@ -172,7 +172,7 @@ for (const state of ["default", "setup", "locked", "loading", "testing", "test-f
       if (state === "pop-locked") {
         await expect(page.locator("#sync-status-passphrase")).toBeVisible();
       } else {
-        await page.locator(".t3-fidelity-settings-topbar .desktop-sync-status-indicator button").click();
+        await page.getByTestId("desktop-topbar").locator(".desktop-sync-status-indicator button").click();
         if (state === "pop-ok") await expect(page.getByRole("dialog").getByText("Up to date", { exact: true })).toBeVisible();
         if (state === "pop-syncing") await expect(page.getByRole("dialog").getByText("Uploading 1,240 / 4,567", { exact: true })).toBeVisible();
         if (state === "pop-never") await expect(page.getByRole("dialog").getByText("Never synced", { exact: true })).toBeVisible();
@@ -191,7 +191,7 @@ for (const state of ["default", "setup", "locked", "loading", "testing", "test-f
         }
         if (state === "pop-stopped") {
           await expect(page.getByRole("dialog").getByText("Network timeout", { exact: true })).toBeVisible();
-          await expect(page.locator(".t3-fidelity-settings-topbar").getByRole("button", { name: /Sync failed - open Backup & sync/ })).toBeVisible();
+          await expect(page.getByTestId("desktop-topbar").getByRole("button", { name: /Sync failed - open Backup & sync/ })).toBeVisible();
         }
       }
     } else if (state === "rename") {
