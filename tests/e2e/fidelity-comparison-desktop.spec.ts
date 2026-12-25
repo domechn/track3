@@ -21,9 +21,9 @@ async function openComparison(page: Page) {
     query: "INSERT OR REPLACE INTO configuration (id, data) VALUES (6, '31')", values: [],
   }));
   await page.goto("/#/comparison");
-  await expect(page.locator(".t3-cmp-actions .desktop-sync-status-indicator button")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator button")).toBeVisible({ timeout: 30_000 });
   if (!await page.getByLabel("Sync passphrase").isVisible()) {
-    await page.locator(".t3-cmp-actions .desktop-sync-status-indicator button").click();
+    await page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator button").click();
   }
   await page.getByLabel("Sync passphrase").fill(syncPassphrase);
   await page.getByRole("button", { name: /^Unlock( sync)?$/ }).click();
@@ -35,9 +35,9 @@ async function openComparison(page: Page) {
     return syncRuntime.status().mode === "ready" && syncRuntime.status().sync.lastSync !== undefined &&
       syncRuntime.status().sync.phase === "idle";
   }, undefined, { timeout: 60_000 });
-  await expect(page.locator(".t3-cmp-actions .desktop-sync-status-indicator button"))
+  await expect(page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator button"))
     .toContainText("Synced 09:41", { timeout: 60_000 });
-  await expect(page.locator(".t3-cmp-actions .t3-topbar-sync-button svg[data-icon='check']")).toBeVisible();
+  await expect(page.locator("[data-testid='desktop-topbar'] .t3-topbar-sync-button svg[data-icon='check']")).toBeVisible();
 }
 
 test.describe("Comparison desktop fidelity", () => {
@@ -146,7 +146,7 @@ test.describe("Comparison desktop fidelity", () => {
       await installTauriBridge(page, { seedLockedSync: true });
       await page.goto("/#/comparison");
       await expect(page.getByLabel("Sync passphrase")).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator(".t3-cmp-actions .desktop-sync-status-indicator")).toBeVisible();
+      await expect(page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator")).toBeVisible();
     } finally {
       await context.close();
     }

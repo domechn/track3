@@ -47,8 +47,8 @@ export default function FirstRunOverview() {
   ];
 
   return <div className="t3-fr" data-mode={one ? "one" : "empty"} aria-busy={!loaded}>
-    <header className="t3-fr-heading">
-      <div><h1>{t("overview.h1")}</h1><p>{one
+    <header className="t3-fr-heading t3-page-head">
+      <div><h1 className="t3-page-title">{t("overview.h1")}</h1><p>{one
         ? t("firstrun.fidelity.oneSubtitle").replace("{source}", configured[0])
         : t("firstrun.fidelity.emptySubtitle")}</p></div>
       <div className="t3-fr-heading-actions">

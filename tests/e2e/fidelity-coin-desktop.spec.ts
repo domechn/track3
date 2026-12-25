@@ -11,7 +11,7 @@ test("coin toolbar stays opaque and separate from scrolled content at 1440px", a
   await page.goto("/#/coins/BTC");
   await expect(page.locator(".coin-fidelity-hero")).toBeVisible();
   await page.locator("#app-main-content").evaluate((element) => { element.scrollTop = 150; });
-  const toolbar = page.locator(".t3-fidelity-topbar-coin");
+  const toolbar = page.getByTestId("desktop-topbar");
   const main = page.locator("#app-main-content");
   const toolbarBox = (await toolbar.boundingBox())!;
   const mainBox = (await main.boundingBox())!;
@@ -58,8 +58,8 @@ for (const state of ["btc", "btc-edit", "btc-price", "btc-sheet", "nvda", "nova"
       .toHaveCount(symbol === "BTC" ? 3 : 2, { timeout: 40_000 });
     if (state.startsWith("nova")) await expect(page.locator(".coin-fidelity-custom")).toBeVisible();
     if (state === "nova") {
-      expect((await page.locator(".coin-fidelity-crumb").boundingBox())!.y).toBe(69);
-      expect((await page.locator(".coin-fidelity-hero").boundingBox())!.y).toBe(159);
+      expect((await page.locator(".coin-fidelity-crumb").boundingBox())!.y).toBe(54);
+      expect((await page.locator(".coin-fidelity-hero").boundingBox())!.y).toBe(144);
       expect((await page.locator(".coin-fidelity-hero").boundingBox())!.width).toBe(1473);
     }
     if (symbol !== "NOVA") await expect(page.locator(".coin-fidelity-plot [data-point]").first()).toHaveAttribute("aria-label", /1 Oct 2026.*\$/);
@@ -83,15 +83,15 @@ for (const state of ["btc", "btc-edit", "btc-price", "btc-sheet", "nvda", "nova"
       expect(await page.locator(".coin-fidelity-sources table").first().evaluate((node) => getComputedStyle(node).tableLayout)).toBe("auto");
       expect(sourceHeader?.width).toBeGreaterThan(223);
       expect(sourceHeader?.width).toBeLessThan(224);
-      expect(sourceRow?.y).toBeCloseTo(517.5, 0);
+      expect(sourceRow?.y).toBeCloseTo(502.5, 0);
       expect(lotsHeading?.y).toBeCloseTo((lotsCard?.y ?? 0) + 21, 0);
       expect(lotsCard?.x).toBeCloseTo(chartCard?.x ?? 0, 0);
       expect(lotsCard?.y).toBeCloseTo((chartCard?.y ?? 0) + (chartCard?.height ?? 0) + 16, 0);
-      expect(chartHeading?.y).toBeCloseTo(466, 0);
-      expect(coinHeading?.y).toBeCloseTo(91, 0);
+      expect(chartHeading?.y).toBeCloseTo(451, 0);
+      expect(coinHeading?.y).toBeCloseTo(76, 0);
       expect(secondLabel?.x).toBeCloseTo(362.5, 0);
-      expect(secondValue?.y).toBeCloseTo(200, 0);
-      expect(secondNote?.y).toBeCloseTo(228, 0);
+      expect(secondValue?.y).toBeCloseTo(185, 0);
+      expect(secondNote?.y).toBeCloseTo(213, 0);
       expect(chartCard?.height).toBeCloseTo(554, 0);
       expect(transactionCard?.y).toBeCloseTo(Math.max((sourcesCard?.y ?? 0) + (sourcesCard?.height ?? 0),
         (lotsCard?.y ?? 0) + (lotsCard?.height ?? 0)) + 16, 0);
@@ -267,8 +267,8 @@ test("Coin rail, chart ranges and transaction filter follow source positions", a
   expect(filterButtons).toEqual([[1200, 52], [1252, 57], [1309, 58], [1367, 78], [1445, 89]]);
   expect([filter.x, filter.width]).toEqual([1198, 338]);
   expect((await page.locator(".coin-fidelity-transactions").boundingBox())!.height).toBe(556.5);
-  expect((await page.locator(".coin-fidelity-position-header h2").boundingBox())!.y).toBe(299);
-  expect((await page.locator(".coin-fidelity-metrics.bottom").boundingBox())!.y).toBe(337);
+  expect((await page.locator(".coin-fidelity-position-header h2").boundingBox())!.y).toBe(284);
+  expect((await page.locator(".coin-fidelity-metrics.bottom").boundingBox())!.y).toBe(322);
   expect((await page.locator(".coin-fidelity-transactions tbody tr").first().boundingBox())!.y -
     (await page.locator(".coin-fidelity-transactions").boundingBox())!.y).toBe(89.5);
 });
@@ -277,8 +277,8 @@ test("NOVA Position aligns with the common source strip", async ({ page }) => {
   await installTauriBridge(page, { fidelityDesktop: "nova" });
   await page.goto("/#/coins/NOVA");
   await expect(page.locator(".coin-fidelity-custom")).toBeVisible({ timeout: 40_000 });
-  expect((await page.locator(".coin-fidelity-position-header h2").boundingBox())!.y).toBe(299);
-  expect((await page.locator(".coin-fidelity-metrics.bottom").boundingBox())!.y).toBe(337);
+  expect((await page.locator(".coin-fidelity-position-header h2").boundingBox())!.y).toBe(284);
+  expect((await page.locator(".coin-fidelity-metrics.bottom").boundingBox())!.y).toBe(322);
   const lots = (await page.locator(".coin-fidelity-lots").boundingBox())!;
   const transactions = (await page.locator(".coin-fidelity-transactions").boundingBox())!;
   expect(transactions.y).toBeCloseTo(lots.y + lots.height + 16, 0);
@@ -288,11 +288,14 @@ test("Coin header separates the update stamp, range picker, and refresh control"
   await installTauriBridge(page, { fidelityDesktop: "full" });
   await page.goto("/#/coins/BTC");
   await expect(page.locator(".coin-fidelity")).toBeVisible({ timeout: 40_000 });
-  const refresh = (await page.locator(".t3-fidelity-topbar .t3-refresh-button").boundingBox())!;
-  const stamp = (await page.locator(".t3-fidelity-stamp").boundingBox())!;
-  const date = (await page.locator(".t3-fidelity-topbar .t3-date-trigger").boundingBox())!;
+  const refresh = (await page.getByTestId("desktop-topbar").locator(".t3-refresh-button").boundingBox())!;
+  const bar = (await page.getByTestId("desktop-topbar").boundingBox())!;
+  const stamp = (await page.locator(".t3-fidelity-topbar-coin .t3-fidelity-stamp").boundingBox())!;
+  const date = (await page.locator(".t3-fidelity-topbar-coin .t3-date-trigger").boundingBox())!;
+  const action = (await page.locator(".coin-fidelity-heading-actions > button").boundingBox())!;
   expect(date.x - stamp.x - stamp.width).toBeCloseTo(10, 0);
-  expect(refresh.x - date.x - date.width).toBeCloseTo(10, 0);
+  expect(action.x - date.x - date.width).toBeCloseTo(10, 0);
+  expect(refresh.y + refresh.height).toBeLessThanOrEqual(bar.y + bar.height);
   expect(refresh.x + refresh.width).toBeLessThanOrEqual(1600);
 });
 
@@ -336,7 +339,7 @@ test("Coin captions, table headings and transaction notes use the source faint c
   const lots = (await page.locator(".coin-fidelity-lots").boundingBox())!;
   expect(lots.x).toBeCloseTo(chart.x, 0);
   expect(lots.y).toBeCloseTo(chart.y + chart.height + 16, 0);
-  expect((await page.locator(".coin-fidelity-sources .coin-fidelity-section-head small").boundingBox())!.y).toBe(463);
+  expect((await page.locator(".coin-fidelity-sources .coin-fidelity-section-head small").boundingBox())!.y).toBe(448);
 });
 
 test("Coin change notes, chart values and source tags use the source ink", async ({ page }) => {
@@ -362,7 +365,7 @@ test("Coin change notes, chart values and source tags use the source ink", async
   expect(ink.sourceTag).toBe("rgb(155, 157, 163)");
   expect(ink.high).toBe("rgb(155, 157, 163)");
   expect(ink.since).toEqual(["rgb(155, 157, 163)", "rgb(180, 182, 188)"]);
-  expect((await page.locator(".coin-fidelity-chart-stats .coin-fidelity-metric:first-child strong").boundingBox())!.y).toBe(933);
+  expect((await page.locator(".coin-fidelity-chart-stats .coin-fidelity-metric:first-child strong").boundingBox())!.y).toBe(918);
 });
 
 test("Coin rail separators, range segments and chevron use the source geometry", async ({ page }) => {
@@ -652,7 +655,7 @@ test("NOVA's Position divider starts at the reference height", async ({ page }) 
   await page.goto("/#/coins/NOVA");
   await expect(page.locator(".coin-fidelity-custom")).toBeVisible({ timeout: 40_000 });
   expect((await page.locator(".coin-fidelity-metrics.top").boundingBox())!.y +
-    (await page.locator(".coin-fidelity-metrics.top").boundingBox())!.height).toBeCloseTo(276, 0);
+    (await page.locator(".coin-fidelity-metrics.top").boundingBox())!.height).toBeCloseTo(261, 0);
 });
 
 test("named BTC wallet is described with its article", async ({ page }) => {
@@ -681,9 +684,9 @@ test("Coin subtitle and cost basis action follow the source heading grid", async
   await installTauriBridge(page, { fidelityDesktop: "full" });
   await page.goto("/#/coins/BTC");
   await expect(page.locator(".coin-fidelity-heading")).toBeVisible({ timeout: 40_000 });
-  expect((await page.locator(".coin-fidelity-heading p").boundingBox())!.y).toBeCloseTo(125, 0);
-  const action = (await page.locator(".coin-fidelity-heading > button").boundingBox())!;
-  expect(action.y).toBeCloseTo(109, 0);
+  expect((await page.locator(".coin-fidelity-heading p").boundingBox())!.y).toBeCloseTo(110, 0);
+  const action = (await page.locator(".coin-fidelity-heading-actions > button").boundingBox())!;
+  expect(action.y).toBeCloseTo(93, 0);
   expect(action.x).toBeCloseTo(1408, 0);
 });
 
@@ -712,12 +715,12 @@ test("Coin chart, tables and transaction heading use the source geometry", async
     range.selectNodeContents(node);
     return range.getBoundingClientRect().y;
   });
-  expect(await textTop(".coin-fidelity-ylabels span")).toBe(517);
-  expect(await textTop(".coin-fidelity-ylabels span", true)).toBe(851);
-  expect(await textTop(".coin-fidelity-xlabels span")).toBe(864);
+  expect(await textTop(".coin-fidelity-ylabels span")).toBe(502);
+  expect(await textTop(".coin-fidelity-ylabels span", true)).toBe(836);
+  expect(await textTop(".coin-fidelity-xlabels span")).toBe(849);
   expect(await page.locator(".coin-fidelity-chart-stats").evaluate((node) => ({
     y: node.getBoundingClientRect().y, color: getComputedStyle(node).borderTopColor,
-  }))).toEqual({ y: 898, color: "rgb(34, 34, 36)" });
+  }))).toEqual({ y: 883, color: "rgb(34, 34, 36)" });
   const label = await page.locator(".coin-fidelity-plot > b").evaluate((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -725,7 +728,7 @@ test("Coin chart, tables and transaction heading use the source geometry", async
     return { x: box.x, y: box.y };
   });
   expect(label.x).toBeCloseTo(851.8, 0);
-  expect(label.y).toBeCloseTo(552.6, 0);
+  expect(label.y).toBeCloseTo(537.6, 0);
 });
 
 test("NOVA zero figures, final price row and price suffix match the source", async ({ page }) => {
@@ -752,7 +755,7 @@ test("NOVA zero figures, final price row and price suffix match the source", asy
     const style = getComputedStyle(node);
     const box = node.getBoundingClientRect();
     return { x: box.x, y: box.y, width: box.width, height: box.height, display: style.display, gap: style.gap, padding: style.padding, weight: style.fontWeight, color: style.color };
-  })).toEqual({ x: 105, y: 771, width: 136, height: 28, display: "block", gap: "8px", padding: "0px 11px", weight: "500", color: "rgb(155, 157, 163)" });
+  })).toEqual({ x: 105, y: 756, width: 136, height: 28, display: "block", gap: "8px", padding: "0px 11px", weight: "500", color: "rgb(155, 157, 163)" });
   await page.getByRole("button", { name: /Edit.*transaction/i }).last().click();
   expect(await page.locator(".coin-fidelity-price-input small").evaluate((node) => getComputedStyle(node).fontSize)).toBe("13px");
 });
@@ -764,7 +767,7 @@ test("Coin chart controls and source tags match source positioning", async ({ pa
   expect((await page.locator(".coin-fidelity-chart-controls .coin-fidelity-controls").first().boundingBox())!.x).toBeCloseTo(699.6, 0);
   const range = (await page.locator(".coin-fidelity-position-header [role=combobox]").boundingBox())!;
   expect(range.x).toBeCloseTo(1405, 0);
-  expect(range.y).toBe(295);
+  expect(range.y).toBe(280);
   expect(range.width).toBe(131);
   expect(range.height).toBe(30);
   expect(await page.locator(".coin-fidelity-position-header [role=combobox]").evaluate((node) => {
@@ -800,11 +803,11 @@ test("NVDA gridlines land on the source pixel rows", async ({ page }) => {
     canvas.height = image.height;
     const context = canvas.getContext("2d")!;
     context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(145, 524, 1, 167).data;
-    return Array.from({ length: 167 }, (_, index) => index + 524)
+    const pixels = context.getImageData(145, 509, 1, 167).data;
+    return Array.from({ length: 167 }, (_, index) => index + 509)
       .filter((_, index) => pixels[index * 4] === 38 && pixels[index * 4 + 1] === 38 && pixels[index * 4 + 2] === 41);
   }, image.toString("base64"));
-  expect(rows).toEqual([524, 565, 607, 648, 690]);
+  expect(rows).toEqual([509, 550, 592, 633, 675]);
 });
 
 for (const [symbol, sourceQuantityX] of [["BTC", 1197.1], ["NVDA", 1206.6], ["NOVA", 1156.9]] as const) {

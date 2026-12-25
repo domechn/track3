@@ -37,8 +37,8 @@ for (const state of ["full", "empty", "loading"] as const) {
     if (state !== "loading") await expect(page.locator(".fidelity-summary")).toHaveAttribute("aria-busy", "false", { timeout: 40_000 });
     else await expect(page.locator(".fidelity-summary > [role=status]")).toBeVisible();
     if (state === "full") {
-      await expect(page.locator(".t3-fidelity-topbar .t3-date-trigger")).toHaveAttribute("aria-description", /Jul 1.*Oct 31, 2026/);
-      expect((await page.locator(".fidelity-summary-pnl").boundingBox())!.y).toBe(137);
+      await expect(page.locator(".t3-fidelity-topbar-summary .t3-date-trigger")).toHaveAttribute("aria-description", /Jul 1.*Oct 31, 2026/);
+      expect((await page.locator(".fidelity-summary-pnl").boundingBox())!.y).toBe(144);
       const sol = page.locator(".fidelity-attribution-row").filter({ has: page.locator("b:text-is('SOL')") }).first();
       const solBars = sol.locator(".fidelity-attribution-track i");
       const zero = await sol.locator(".fidelity-attribution-track b").evaluate((node) => parseFloat((node as HTMLElement).style.left));
@@ -189,7 +189,7 @@ test("the empty Summary refresh action works in Chinese", async ({ page }) => {
   const bridge = await installTauriBridge(page, { fidelityDesktop: "empty" });
   await page.goto("/#/summary");
   await expect(page.locator(".fidelity-summary")).toHaveAttribute("aria-busy", "false", { timeout: 40_000 });
-  await page.locator(".t3-fidelity-topbar .t3-refresh-button").evaluate((button) => button.classList.remove("t3-refresh-button"));
+  await page.getByTestId("desktop-topbar").locator(".t3-refresh-button").evaluate((button) => button.classList.remove("t3-refresh-button"));
   await page.locator(".fidelity-summary-chart-empty button").click();
   await expect.poll(() => bridge.persistedRefreshes()).toBeGreaterThan(0);
 });
@@ -240,9 +240,9 @@ test("Summary leaders and attribution footer follow the source spacing", async (
   await installTauriBridge(page, { fidelityDesktop: "summary" });
   await page.goto("/#/summary");
   await expect(page.locator(".fidelity-summary")).toHaveAttribute("aria-busy", "false", { timeout: 40_000 });
-  expect((await page.locator(".summary-top-heading").first().boundingBox())!.y).toBeCloseTo(1087, 0);
-  expect((await page.locator(".fidelity-attribution-axis > span:nth-child(2) > span").last().boundingBox())!.y).toBeCloseTo(1551, 0);
-  expect((await page.locator(".fidelity-attribution-row.total").boundingBox())!.y).toBeCloseTo(1569, 0);
+  expect((await page.locator(".summary-top-heading").first().boundingBox())!.y).toBeCloseTo(1094, 0);
+  expect((await page.locator(".fidelity-attribution-axis > span:nth-child(2) > span").last().boundingBox())!.y).toBeCloseTo(1558, 0);
+  expect((await page.locator(".fidelity-attribution-row.total").boundingBox())!.y).toBeCloseTo(1576, 0);
   const totalRange = page.locator(".fidelity-attribution-row.total > span:nth-child(2)");
   await expect(totalRange).toHaveText("$310,000 → $763,809");
   const arrow = await totalRange.evaluate((node) => {
@@ -320,7 +320,7 @@ test("Summary end label, rail separators and Refresh control match the source", 
       return [box.x, box.width, style.borderTopWidth, style.borderTopColor];
     }));
   expect(separators).toEqual([[8, 40, "1px", "rgb(34, 34, 36)"], [8, 40, "1px", "rgb(34, 34, 36)"]]);
-  const refresh = page.locator(".t3-fidelity-topbar .t3-refresh-button");
+  const refresh = page.getByTestId("desktop-topbar").locator(".t3-refresh-button");
   expect(await refresh.evaluate((node) => {
     const button = getComputedStyle(node);
     const icon = getComputedStyle(node.querySelector("svg")!);
@@ -369,11 +369,11 @@ test("Summary KPI, ATH rule and chart axes use the source page coordinates", asy
     };
   });
   expect(metrics).toMatchObject({
-    big: 212, percent: 212, athRule: 336,
+    big: 219, percent: 219, athRule: 343,
   });
   await expect(page.locator(".fidelity-summary-chart g:first-child line")).toHaveAttribute("stroke", "hsl(var(--border))");
   expect(metrics.gridX).toBeCloseTo(149, 0);
-  expect(metrics.gridY).toBeCloseTo(499, 0);
+  expect(metrics.gridY).toBeCloseTo(506, 0);
 });
 
 for (const fixture of ["twenty-months", "five-in-one-month"] as const) {
@@ -432,7 +432,7 @@ test("Summary range starts at the source heading position", async ({ page }) => 
   await page.goto("/#/summary");
   await expect(page.locator(".fidelity-summary")).toHaveAttribute("aria-busy", "false", { timeout: 40_000 });
   const box = (await page.locator(".t3-fidelity-ranges").boundingBox())!;
-  expect(box.x).toBeCloseTo(1100, 0);
+  expect(box.x).toBeCloseTo(1195, 0);
   expect(box.width).toBeCloseTo(260, 0);
 });
 
@@ -444,10 +444,10 @@ test("Summary month cards and calculation hint follow the source row spacing", a
   const months = (await page.locator(".fidelity-month-grid").boundingBox())!;
   const hint = (await page.locator(".fidelity-period-card").first()
     .getByRole("button", { name: "How P&L % is calculated" }).boundingBox())!;
-  expect(card.y).toBe(572);
-  expect(months.y).toBe(663);
+  expect(card.y).toBe(579);
+  expect(months.y).toBe(670);
   expect(months.height).toBe(316);
-  expect(hint.y).toBe(621);
+  expect(hint.y).toBe(628);
 });
 
 test("Summary card labels and year amounts use tabular digits", async ({ page }) => {
@@ -476,11 +476,11 @@ test("Summary attribution header and leaders footnote match source vertical rhyt
   await installTauriBridge(page, { fidelityDesktop: "summary" });
   await page.goto("/#/summary");
   await expect(page.locator(".fidelity-summary")).toHaveAttribute("aria-busy", "false", { timeout: 40_000 });
-  expect((await page.locator(".fidelity-attribution-row.head").boundingBox())!.y).toBe(1101);
+  expect((await page.locator(".fidelity-attribution-row.head").boundingBox())!.y).toBe(1108);
   expect(await page.locator(".fidelity-attribution-row.head > span").first().evaluate((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
     return range.getBoundingClientRect().y;
-  })).toBe(1108);
+  })).toBe(1115);
   expect(await page.locator(".fidelity-leaders .fidelity-caption").evaluate((node) => getComputedStyle(node).lineHeight)).toBe("18px");
 });

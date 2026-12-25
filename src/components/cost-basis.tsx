@@ -16,7 +16,6 @@ import type { TransactionModel } from "@/middlelayers/types";
 import { useToast } from "./ui/use-toast";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { FinanceChartSkeleton } from "./finance-charts";
-import SyncStatusIndicator from "./sync-status-indicator";
 import { CostBasisDesktopView } from "./cost-basis-desktop-view";
 import { buildCostBasisViewReport } from "./cost-basis-view-data";
 import { FidelityDateInput } from "./fidelity-date-input";
@@ -211,11 +210,10 @@ export default function CostBasisPage({ quoteColor = "green-up-red-down",
 
   return <div className="analyze-cost-basis fidelity-cost">
     {exportOpen && <div className="fidelity-export-scrim" aria-hidden="true" />}
-    <header className="fidelity-page-head">
-      <div><h1>{t("cost.fidelity.title")}</h1><p>{subtitleBeforePeriod}<strong>{periodName}</strong>{
+    <header className="fidelity-page-head t3-page-head">
+      <div><h1 className="t3-page-title">{t("cost.fidelity.title")}</h1><p>{subtitleBeforePeriod}<strong>{periodName}</strong>{
         subtitleBeforeMethod}<strong>{methodName}</strong>{subtitleAfterMethod}</p></div>
       <div className="fidelity-head-actions">
-        <SyncStatusIndicator recordsStamp />
         <Popover open={exportOpen} onOpenChange={setExportOpen}>
           <PopoverTrigger asChild><button type="button" className="fidelity-export" disabled={!report || loading || !filtersCurrent}>
             <DownloadGlyph />{t("cost.design.export")}<ChevronGlyph /></button></PopoverTrigger>

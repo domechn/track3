@@ -1,7 +1,7 @@
 .t3-first-run-desktop { display: none; }
 @media (min-width: 1400px) {
-  .t3-route-first-run .glass-subtle, .t3-first-run-legacy { display: none; }
-  .t3-route-first-run #app-main-content { padding-top: 20px; padding-bottom: 40px; }
+  .t3-first-run-legacy { display: none; }
+  .t3-route-first-run #app-main-content { padding-bottom: 40px; }
   .t3-first-run-desktop { display: block; }
   .t3-fr { font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
   .t3-fr-heading { display: flex; justify-content: space-between; align-items: flex-end; min-height: 52px; margin-bottom: 16px; }

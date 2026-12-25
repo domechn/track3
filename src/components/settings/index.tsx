@@ -1,3 +1,4 @@
+import { PageActionsSlot } from "@/components/page-actions";
 import {
   Outlet,
   Navigate,
@@ -121,9 +122,8 @@ const App = () => {
   return (
     <div className="t3-settings" data-design-section={active}>
       <h1 className="sr-only">{t("settings.title")}</h1>
-      <p className="t3-settings-crumb">{t("settings.title")}</p>
-      <div className="t3-settings-design-header">
-        <div><h2>{t(titleKey)}</h2>
+      <div className="t3-settings-design-header t3-page-head">
+        <div><p className="t3-settings-crumb t3-page-crumb">{t("settings.title")}</p><h2 className="t3-page-title">{t(titleKey)}</h2>
         <p>{active === "sources"
           ? subtitle.split(/(\d+\s(?:exchanges|wallets|broker|个交易所|个钱包|个券商))/g)
             .map((part, index) => /^\d+\s(?:exchanges|wallets|broker|个交易所|个钱包|个券商)$/.test(part)
@@ -132,6 +132,7 @@ const App = () => {
           ? subtitle.split(/(\d+ hidden|已隐藏 \d+ 个)/g).map((part, index) =>
             /^(?:\d+ hidden|已隐藏 \d+ 个)$/.test(part) ? <strong key={index}>{part}</strong> : part)
           : subtitle}</p></div>
+        <PageActionsSlot />
       </div>
       <div className="t3-settings-layout" data-active-tab={settingsTabs.find((tab) => tab.href === lo.pathname)?.titleKey}>
         <SettingsMenu pathname={lo.pathname} search={lo.search} />

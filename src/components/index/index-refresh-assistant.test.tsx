@@ -168,11 +168,11 @@ describe("desktop refresh state in the app shell", () => {
     await expectFinishedRefresh();
   });
 
-  it("keeps a running refresh when the top bar leaves for the Assistant page and returns", async () => {
+  it("keeps a running refresh in the top bar on the Assistant page and after returning", async () => {
     await startRefresh();
     act(() => reportProgress(40));
     await openRoute("#/assistant", "assistant page");
-    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
     await openRoute("#/summary", "summary page");
     const refresh = screen.getByRole("button", { name: "Refresh" });
     expect(refresh).toBeDisabled();

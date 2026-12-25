@@ -24,6 +24,8 @@ import DatePicker from "../date-picker";
 import RealTimeTotalValue from "../realtime-total-value";
 import Sidebar from "../sidebar";
 import ShareDialog from "../share-card/share-dialog";
+import { PageActionsSlotContext } from "../page-actions";
+import { createPortal } from "react-dom";
 import { AnimatedPage } from "../motion";
 import PageLoadingOverlay from "../page-loading-overlay";
 import AutoBackupIndicator from "../auto-backup-indicator";
@@ -66,7 +68,6 @@ import { ASSISTANT_APP_ACTION_EVENT, validateActionArgs } from "@/middlelayers/a
 import { setCurrentDateRange, readAssistantDateRange, clearAssistantDateRange } from "@/middlelayers/ui-state/page-prefs";
 import { ChartResizeContext } from "@/App";
 import { useTranslation } from "@/i18n";
-import { useDarkTheme } from "@/components/common/theme";
 import { DataChangedContext } from "@/contexts/data-changed";
 import { LatestSourceNamesProvider } from "@/components/source-name-order";
 import { processAlerts } from "@/middlelayers/alerts";
@@ -125,52 +126,28 @@ function RefreshStateProvider({ children }: { children: React.ReactNode }) {
   return <RefreshButtonLoadingContext.Provider value={value}>{children}</RefreshButtonLoadingContext.Provider>;
 }
 
-function TopBar({
-  isProUser,
-  railFidelityPage,
-  pageOwnsSync,
-  quoteColor,
-  currentCurrency,
-  availableDates,
-  dateRange,
-  onDatePickerValueChange,
-  lastRefreshAt,
-  onRefreshSuccess,
-  hideWide = false,
-  fidelityPage,
-  fidelityBusy,
-  recordsToolsOpen,
+type DateChange = (selectedTimes: number, nextDateRange: DateRange | undefined) => void;
+
+// The shell knows which page is open; its page-specific controls move into that page's title row.
+function PageControls({
+  page, currentCurrency, availableDates, dateRange, onDatePickerValueChange, lastRefreshAt, fidelityBusy,
 }: {
-  isProUser: boolean;
-  railFidelityPage: boolean;
-  pageOwnsSync: boolean;
-  quoteColor: QuoteColor;
+  page: "overview" | "summary" | "coin" | "wallets" | "settings";
   currentCurrency: CurrencyRateDetail;
   availableDates: Date[];
   dateRange: DateRange | undefined;
-  onDatePickerValueChange: (
-    selectedTimes: number,
-    nextDateRange: DateRange | undefined,
-  ) => void;
+  onDatePickerValueChange: DateChange;
   lastRefreshAt?: string;
-  onRefreshSuccess: () => void;
-  hideWide?: boolean;
-  fidelityPage?: "summary" | "coin";
   fidelityBusy?: boolean;
-  recordsToolsOpen: boolean;
 }) {
   const { t } = useTranslation();
-  const unreadAlerts = useAlertBadge();
-  const { pathname } = useLocation();
-  const isOverview = pathname === "/overview";
-  const recordsPage = pathname === "/history" || pathname === "/cost-basis";
   const { range: fidelityRange, setRange: setSummaryRange, label: selectedFidelityRange, setLabel: setSelectedFidelityRange } = React.useContext(SummaryFidelityRangeContext);
-  const { buttonLoading: refreshButtonLoading, progress: refreshProgress } = React.useContext(RefreshButtonLoadingContext);
+  const fidelityPage = page === "summary" || page === "coin";
+  const isOverview = page === "overview";
   const selectedSnapshots = availableDates.filter((date) => dateRange?.from && dateRange.to && date >= dateRange.from && date <= dateRange.to).length;
   const fidelityDateRange = fidelityRange
     ? { from: fidelityRange.start, to: fidelityRange.end }
     : { from: availableDates[0], to: availableDates.at(-1) };
-  const liveTotal = isProUser && <RealTimeTotalValue quoteColor={quoteColor} currency={currentCurrency} recordsLabel={recordsPage} />;
   const overviewPresets = [
     { label: "1D", days: 1 }, { label: "7D", days: 7 }, { label: "30D", days: 30 },
     { label: "90D", days: 90 }, { label: "1Y", days: 365 }, { label: "All", days: -1 },
@@ -180,106 +157,138 @@ function TopBar({
   const activeOverviewPreset = overviewPresets.find((preset) => preset.days === rangeSpan)?.label ??
     (selectedSnapshots === availableDates.length ? "All" : "");
 
+  return <div className={fidelityPage ? `t3-fidelity-topbar-controls t3-fidelity-topbar-${page} flex items-center` : `t3-page-controls t3-page-controls-${page} flex items-center`}>
+    {page === "summary" && <div className="t3-fidelity-ranges" role="group" aria-label={t("datePicker.predefined")}>
+      {(["1D", "7D", "30D", "90D", "1Y", "All"] as const).map((label) => {
+        const chosen = summaryPresetRange(availableDates, label);
+        const isSelected = fidelityBusy ? label === "All"
+          : availableDates.length < 2 ? label === "1D"
+          : label === selectedFidelityRange;
+        return <button key={label} type="button" aria-pressed={!!isSelected} disabled={!chosen || availableDates.length < 2 || fidelityBusy}
+          onClick={() => {
+            if (!chosen) return;
+            setSelectedFidelityRange(label);
+            setSummaryRange(label === "All" ? undefined : chosen);
+            onDatePickerValueChange(availableDates.filter((date) => date >= chosen.start && date <= chosen.end).length,
+              { from: chosen.start, to: chosen.end });
+          }}>{label}</button>;
+      })}
+    </div>}
+    {!fidelityPage && availableDates.length > 0 && <div className="t3-topbar-ranges" role="group" aria-label={t("datePicker.predefined")}>
+      {([10, 30, 50, 100, -1] as const).map((count) => {
+        const selected = count < 0 ? availableDates : availableDates.slice(-count);
+        return <button key={count} type="button"
+          aria-label={count < 0 ? `${t("datePicker.all")} ${t("datePicker.predefined")}` : t(`datePicker.last${count}`)}
+          aria-pressed={count < 0 ? selectedSnapshots === availableDates.length : count <= availableDates.length && selectedSnapshots === count}
+          onClick={() => onDatePickerValueChange(selected.length, { from: selected[0], to: selected[selected.length - 1] })}>
+          {count < 0 ? t("datePicker.all") : count}
+        </button>;
+      })}
+    </div>}
+    {isOverview && availableDates.length > 0 && <div className="t3-fidelity-ranges" role="group" aria-label={t("overview.fidelity.period")}>
+      {overviewPresets.map(({ label, days }) => <button key={label} type="button"
+        aria-pressed={activeOverviewPreset === label}
+        onClick={() => {
+          const latest = availableDates.at(-1);
+          const selected = days < 0 || !latest ? availableDates
+            : availableDates.filter((date) => date.getTime() >= latest.getTime() - days * 86400000);
+          onDatePickerValueChange(selected.length, { from: selected[0], to: selected.at(-1) });
+        }}>{label}</button>)}
+    </div>}
+    {fidelityPage && (fidelityBusy || lastRefreshAt) && <span className="t3-fidelity-stamp"><i className={fidelityBusy ? "off" : ""} />{fidelityBusy ? t("summary.fidelity.loadingLabel") : `${t("summary.fidelity.updated")} ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(lastRefreshAt ?? 0))}`}</span>}
+    <div className={fidelityPage ? "t3-fidelity-date-control" : undefined}><DatePicker
+      availableDates={availableDates}
+      value={fidelityPage ? fidelityDateRange : dateRange}
+      currency={currentCurrency}
+      onDateChange={(count, next) => {
+        if (fidelityPage) {
+          const all = next?.from?.getTime() === availableDates[0]?.getTime() && next?.to?.getTime() === availableDates.at(-1)?.getTime();
+          setSummaryRange(all || !next?.from || !next.to ? undefined : { start: next.from, end: next.to });
+          setSelectedFidelityRange(all ? "All" : "custom");
+        }
+        onDatePickerValueChange(count, next);
+      }}
+      overviewFidelity={isOverview}
+    /></div>
+  </div>;
+}
+
+// One desktop top bar on every route: live total and source status on the left; sync, Refresh and alerts on the right.
+function TopBar({
+  isProUser,
+  syncVariant,
+  quoteColor,
+  currentCurrency,
+  lastRefreshAt,
+  onRefreshSuccess,
+  refreshDisabled,
+}: {
+  isProUser: boolean;
+  syncVariant: "overview" | "records" | "default";
+  quoteColor: QuoteColor;
+  currentCurrency: CurrencyRateDetail;
+  lastRefreshAt?: string;
+  onRefreshSuccess: () => void;
+  refreshDisabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const unreadAlerts = useAlertBadge();
+  const { pathname } = useLocation();
+  const isOverview = pathname === "/overview";
+  const recordsPage = pathname === "/history" || pathname === "/cost-basis";
+  const barRef = useRef<HTMLElement>(null);
+  const [sourceSlot, setSourceSlot] = useState<HTMLDivElement | null>(null);
+  const { buttonLoading: refreshButtonLoading, progress: refreshProgress } = React.useContext(RefreshButtonLoadingContext);
+
   return (
-    <div className={recordsPage ? "t3-records-toolbar" : railFidelityPage ? "t3-fidelity-rail-refresh-container" : fidelityPage ? `t3-fidelity-topbar t3-fidelity-topbar-${fidelityPage}` : `sticky top-0 z-10 glass-subtle border-b relative${hideWide ? " t3-fidelity-settings-topbar" : ""}`}
-      data-open={recordsToolsOpen}>
-      <div id={recordsPage ? "t3-records-toolbar-panel" : undefined}
-        className={recordsPage ? "t3-records-toolbar-panel flex h-12 items-center px-4" : railFidelityPage ? "t3-fidelity-rail-refresh-inner" : "flex h-12 items-center px-4"}>
-        {!fidelityPage && liveTotal && <div className={railFidelityPage ? "t3-fidelity-rail-live" : "mr-4"}>{liveTotal}</div>}
-        <div className={fidelityPage ? "t3-fidelity-topbar-controls ml-auto flex items-center" : "t3-topbar-controls ml-auto flex items-center gap-3"}>
-          {fidelityPage === "coin" && liveTotal && <div className="t3-fidelity-live-control">{liveTotal}</div>}
-          {fidelityPage === "summary" && <div className="t3-fidelity-ranges" role="group" aria-label={t("datePicker.predefined")}>
-            {(["1D", "7D", "30D", "90D", "1Y", "All"] as const).map((label) => {
-              const chosen = summaryPresetRange(availableDates, label);
-              const isSelected = fidelityBusy ? label === "All"
-                : availableDates.length < 2 ? label === "1D"
-                : label === selectedFidelityRange;
-              return <button key={label} type="button" aria-pressed={!!isSelected} disabled={!chosen || availableDates.length < 2 || fidelityBusy}
-                onClick={() => {
-                  if (!chosen) return;
-                  setSelectedFidelityRange(label);
-                  setSummaryRange(label === "All" ? undefined : chosen);
-                  onDatePickerValueChange(availableDates.filter((date) => date >= chosen.start && date <= chosen.end).length,
-                    { from: chosen.start, to: chosen.end });
-                }}>{label}</button>;
-            })}
-          </div>}
-          {!fidelityPage && !railFidelityPage && !recordsPage && availableDates.length > 0 && <div className="t3-topbar-ranges" role="group" aria-label={t("datePicker.predefined")}>
-            {([10, 30, 50, 100, -1] as const).map((count) => {
-              const selected = count < 0 ? availableDates : availableDates.slice(-count);
-              return <button key={count} type="button"
-                aria-label={count < 0 ? `${t("datePicker.all")} ${t("datePicker.predefined")}` : t(`datePicker.last${count}`)}
-                aria-pressed={count < 0 ? selectedSnapshots === availableDates.length : count <= availableDates.length && selectedSnapshots === count}
-                onClick={() => onDatePickerValueChange(selected.length, { from: selected[0], to: selected[selected.length - 1] })}>
-                {count < 0 ? t("datePicker.all") : count}
-              </button>;
-            })}
-          </div>}
-          {!recordsPage && !pageOwnsSync && <SyncStatusIndicator overviewFidelity={isOverview} />}
-          {!railFidelityPage && !fidelityPage && !recordsPage && <Link to="/goals" aria-label={t("overview.fidelity.alerts")} className="t3-topbar-bell">
+    <header ref={barRef} className="t3-topbar" data-testid="desktop-topbar">
+      <div className="t3-topbar-left" data-testid="desktop-topbar-left">
+        {isProUser && <RealTimeTotalValue quoteColor={quoteColor} currency={currentCurrency} />}
+        <div ref={setSourceSlot} className="t3-topbar-source" />
+      </div>
+      <div className="t3-topbar-right" data-testid="desktop-topbar-right">
+        <SyncStatusIndicator overviewFidelity={syncVariant === "overview"} recordsStamp={syncVariant === "records"} />
+        <fieldset disabled={refreshDisabled} className={`t3-fidelity-refresh-control${refreshDisabled ? " t3-fidelity-refresh-disabled" : ""}`}><TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div>
+                <RefreshData
+                  loading={refreshButtonLoading}
+                  overviewFlow={isOverview}
+                  liveTotalVisible={isProUser}
+                  sourceSlot={sourceSlot}
+                  anchorScope={barRef}
+                  afterRefresh={(success) => {
+                    if (success) {
+                      onRefreshSuccess();
+                    }
+                  }}
+                />
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>
+                {lastRefreshAt
+                  ? t("topbar.lastRefreshAt") + lastRefreshAt
+                  : t("topbar.neverRefreshBefore")}
+              </p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider></fieldset>
+        {/* The badge sits beside the link, not inside it, so the link's visible text matches its label. */}
+        <span className="t3-topbar-bell">
+          <Link to="/goals" aria-label={t("overview.fidelity.alerts")} className="t3-topbar-bell-link">
             <BellIcon aria-hidden="true" />
-            {unreadAlerts > 0 && <span aria-hidden="true">{unreadAlerts > 99 ? "99+" : unreadAlerts}</span>}
-          </Link>}
-          {isOverview && availableDates.length > 0 && <div className="t3-fidelity-ranges" role="group" aria-label={t("overview.fidelity.period")}>
-            {overviewPresets.map(({ label, days }) => <button key={label} type="button"
-              aria-pressed={activeOverviewPreset === label}
-              onClick={() => {
-                const latest = availableDates.at(-1);
-                const selected = days < 0 || !latest ? availableDates
-                  : availableDates.filter((date) => date.getTime() >= latest.getTime() - days * 86400000);
-                onDatePickerValueChange(selected.length, { from: selected[0], to: selected.at(-1) });
-              }}>{label}</button>)}
-          </div>}
-          {fidelityPage && (fidelityBusy || lastRefreshAt) && <span className="t3-fidelity-stamp"><i className={fidelityBusy ? "off" : ""} />{fidelityBusy ? t("summary.fidelity.loadingLabel") : `${t("summary.fidelity.updated")} ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(lastRefreshAt ?? 0))}`}</span>}
-          {!railFidelityPage && !recordsPage && <div className={fidelityPage ? "t3-fidelity-date-control" : undefined}><DatePicker
-            availableDates={availableDates}
-            value={fidelityPage ? fidelityDateRange : dateRange}
-            currency={currentCurrency}
-            onDateChange={(count, next) => {
-              if (fidelityPage) {
-                const all = next?.from?.getTime() === availableDates[0]?.getTime() && next?.to?.getTime() === availableDates.at(-1)?.getTime();
-                setSummaryRange(all || !next?.from || !next.to ? undefined : { start: next.from, end: next.to });
-                setSelectedFidelityRange(all ? "All" : "custom");
-              }
-              onDatePickerValueChange(count, next);
-            }}
-            overviewFidelity={isOverview}
-          /></div>}
-          <fieldset disabled={fidelityBusy} className={`t3-fidelity-refresh-control${fidelityBusy ? " t3-fidelity-refresh-disabled" : ""}`}><TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div>
-                  <RefreshData
-                    loading={refreshButtonLoading}
-                    fidelity={!!fidelityPage}
-                    overviewFlow={isOverview}
-                    liveTotalVisible={isProUser}
-                    afterRefresh={(success) => {
-                      if (success) {
-                        onRefreshSuccess();
-                      }
-                    }}
-                  />
-                </div>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>
-                  {lastRefreshAt
-                    ? t("topbar.lastRefreshAt") + lastRefreshAt
-                    : t("topbar.neverRefreshBefore")}
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider></fieldset>
-          {recordsPage && <Link to="/settings" className="t3-records-settings-link">{t("nav.settings")}</Link>}
-        </div>
+          </Link>
+          {unreadAlerts > 0 && <span aria-hidden="true">{unreadAlerts > 99 ? "99+" : unreadAlerts}</span>}
+        </span>
       </div>
       {refreshProgress > 0 && refreshButtonLoading && (
-        <div className={recordsPage ? "t3-records-refresh-progress absolute left-0 right-0 top-full z-20 flex items-center justify-center pt-1 pointer-events-none" : railFidelityPage ? "t3-fidelity-refresh-progress" : "absolute left-0 right-0 top-full z-20 flex items-center justify-center pt-1 pointer-events-none"}>
-          <Progress value={refreshProgress} className={railFidelityPage ? "h-1.5 w-full" : "w-[80%]"} />
+        <div className="t3-topbar-progress pointer-events-none">
+          <Progress value={refreshProgress} className="h-1 w-full rounded-none" />
         </div>
       )}
-    </div>
+    </header>
   );
 }
 
@@ -334,26 +343,29 @@ function Layout({
   onRefreshSuccess,
 }: LayoutProps) {
   const { t } = useTranslation();
-  const darkTheme = useDarkTheme();
   const location = useLocation();
   const assistantPage = location.pathname === "/assistant" || location.pathname.startsWith("/assistant/");
   const settingsPage = location.pathname.startsWith("/settings");
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
-  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
-  const wideViewport = viewportWidth >= 1500;
+  const wideViewport = viewportWidth >= 1400;
   useEffect(() => {
     const onResize = () => {
       setViewportWidth(window.innerWidth);
-      setViewportHeight(window.innerHeight);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  const railFidelityPage = wideViewport && viewportHeight >= 820 && sidebarCollapsed && darkTheme && (location.pathname === "/rebalance" || location.pathname === "/goals" || location.pathname === "/goals/kinds");
   const recordsPage = location.pathname === "/history" || location.pathname === "/cost-basis";
-  const pageOwnsSync = viewportWidth >= 1400 && (location.pathname === "/comparison" || location.pathname === "/wallets");
+  // Each route keeps the sync popover flavour it had before the bar was unified.
+  const syncVariant = recordsPage ? "records"
+    : location.pathname === "/overview" || (wideViewport && (location.pathname === "/comparison" || location.pathname === "/wallets")) ? "overview"
+    : "default";
   const sidebarWidth = sidebarCollapsed ? 56 : 216;
   const fidelityPage = location.pathname === "/summary" ? "summary" : location.pathname.startsWith("/coins/") ? "coin" : undefined;
+  // Routes whose content follows the shared range keep its controls; Settings keeps them reachable as before.
+  const pageControls = location.pathname === "/overview" ? "overview"
+    : fidelityPage ?? (location.pathname === "/wallets" && !wideViewport ? "wallets" : settingsPage ? "settings" : undefined);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryRange, setSummaryRange] = useState<TDateRange>();
   const [summaryRangeLabel, setSummaryRangeLabel] = useState("All");
@@ -405,24 +417,33 @@ function Layout({
         <SummaryFidelityRangeContext.Provider value={{ range: summaryRange, setRange: setSummaryRange,
           label: summaryRangeLabel, setLabel: setSummaryRangeLabel, availableDates }}>
         <SummaryLoadingContext.Provider value={setSummaryLoading}>
-        <RefreshStateProvider>{!assistantPage && loadError === null && <TopBar
+        <RefreshStateProvider><TopBar
           isProUser={isProUser}
-          railFidelityPage={railFidelityPage}
-          pageOwnsSync={pageOwnsSync}
+          syncVariant={syncVariant}
           quoteColor={quoteColor}
+          currentCurrency={currentCurrency}
+          lastRefreshAt={lastRefreshAt}
+          onRefreshSuccess={onRefreshSuccess}
+          refreshDisabled={fidelityPage === "summary" && summaryLoading}
+        /></RefreshStateProvider>
+        {pageControls && actionsSlot && createPortal(<PageControls
+          page={pageControls}
           currentCurrency={currentCurrency}
           availableDates={availableDates}
           dateRange={dateRange}
           onDatePickerValueChange={onDatePickerValueChange}
           lastRefreshAt={lastRefreshAt}
-          onRefreshSuccess={onRefreshSuccess}
-          fidelityPage={fidelityPage}
           fidelityBusy={fidelityPage === "summary" && summaryLoading}
-          recordsToolsOpen={recordsToolsOpen}
-          hideWide={settingsPage}
-        />}</RefreshStateProvider>
+        />, actionsSlot)}
+        {/* The records pages keep their collapsible tray, opened from the sidebar; its Refresh and live total now live in the top bar. */}
+        {recordsPage && <div className="t3-records-toolbar" data-open={recordsToolsOpen}>
+          <div id="t3-records-toolbar-panel" className="t3-records-toolbar-panel flex h-12 items-center gap-3 px-4">
+            <Link to="/settings" className="t3-records-settings-link">{t("nav.settings")}</Link>
+          </div>
+        </div>}
 
         {/* Main content */}
+        <PageActionsSlotContext.Provider value={setActionsSlot}>
         <main ref={mainRef} id="app-main-content" tabIndex={0} className="mx-auto w-full max-w-[1560px] px-7 py-5">
           <div className="relative min-h-[400px]" aria-busy={initializing}>
             <div className="t3-desktop-loading-legacy">
@@ -456,6 +477,7 @@ function Layout({
             {location.pathname === "/overview" && initializing && viewportWidth >= 1400 && <DesktopOverviewSkeleton />}
           </div>
         </main>
+        </PageActionsSlotContext.Provider>
         </SummaryLoadingContext.Provider>
         </SummaryFidelityRangeContext.Provider>
       </div>

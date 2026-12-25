@@ -55,7 +55,6 @@ import { takeInsightQuestion, persistedToRuntime, runtimeToPersisted } from "@/m
 export * from "@/middlelayers/ui-state/chat-persist";
 import { takePendingAssistantQuestion } from "@/middlelayers/ai/pending-question";
 import { queryLastRefreshAt } from "@/middlelayers/charts";
-import SyncStatusIndicator from "@/components/sync-status-indicator";
 import AssistantContextPanel, { useAssistantAttention } from "./context-panel";
 import { readAssistantPanes, writeAssistantPanes, type AssistantPanes } from "@/middlelayers/ui-state/assistant-panes";
 
@@ -140,13 +139,12 @@ function AssistantPageHeading({ ready, isProUser, model, refreshedAt }: {
   ready: boolean; isProUser: boolean; model?: string; refreshedAt?: string;
 }) {
   const { t } = useTranslation();
-  return <header className="t3-assistant-page-heading">
+  return <header className="t3-assistant-page-heading t3-page-head">
     <div>
-      <h1>{t("nav.assistant")}</h1>
+      <h1 className="t3-page-title">{t("nav.assistant")}</h1>
       <p>{t(ready ? "fidelity.assistant.subtitle" : "fidelity.assistant.subtitleNoKey")}</p>
     </div>
     <div className="t3-assistant-page-actions">
-      <SyncStatusIndicator />
       {ready && <span className="t3-assistant-model"><span className="t3-assistant-model-dot" />{model}{refreshedAt ? ` · ${t("fidelity.assistant.dataAsOf")} ${new Date(refreshedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}` : ""}</span>}
       {isProUser && <span className={`t3-assistant-pro ${ready ? "" : "missing"}`}>{ready ? t("fidelity.assistant.proBadge") : t("fidelity.assistant.keyMissing")}</span>}
     </div>

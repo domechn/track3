@@ -11,6 +11,7 @@ import { redactSecrets } from "@/middlelayers/security/redact";
 import { overviewRefreshRequestedEvent } from "./source-status-event";
 import { chartBounds } from "./overview-chart-scale";
 import { useRefreshQuota } from "./refresh-quota";
+import { PageActionsSlot } from "@/components/page-actions";
 export { chartBounds } from "./overview-chart-scale";
 
 type Point = { timestamp: number; totalValue: number };
@@ -151,12 +152,12 @@ export default function PartialOverview({ view, statuses, currency, bannerOnly =
   if (bannerOnly) return banner;
 
   return <div className="t3-refresh-overview">
-    <header className="t3-flow-heading">
-      <h1>{t("overview.h1")}</h1>
+    <header className="t3-flow-heading t3-page-head"><div>
+      <h1 className="t3-page-title">{t("overview.h1")}</h1>
       <p>{t("refresh.fidelity.partialHeading")
         .replace("{time}", time(failed?.finishedAt ?? view.at))
         .replace("{count}", String(completed)).replace("{total}", String(totalSources))}</p>
-    </header>
+    </div><PageActionsSlot /></header>
     {banner}
     <div className="t3-flow-grid">
       <section className="t3-flow-card t3-flow-hero">

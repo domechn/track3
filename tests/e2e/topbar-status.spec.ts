@@ -26,7 +26,8 @@ test("non-Pro Overview keeps Source status clear of Refresh", async ({ browser }
     await expect(source).toBeVisible();
     const refresh = page.locator(".t3-refresh-button");
     const [sourceBox, refreshBox] = await Promise.all([source.boundingBox(), refresh.boundingBox()]);
-    expect(sourceBox!.x).toBeGreaterThanOrEqual(refreshBox!.x + refreshBox!.width);
+    // Source status sits in the left cluster of the unified top bar, clear of Refresh on the right.
+    expect(sourceBox!.x + sourceBox!.width).toBeLessThanOrEqual(refreshBox!.x);
     await expect(source).not.toHaveCSS("position", "fixed");
     expect(await refresh.evaluate((button) => {
       const icon = button.querySelector("svg")!.getBoundingClientRect();
@@ -51,7 +52,8 @@ test("first refresh keeps Source status clear when no results are stored", async
     await expect(source).toBeVisible();
     const refresh = page.locator(".t3-refresh-button");
     const [sourceBox, refreshBox] = await Promise.all([source.boundingBox(), refresh.boundingBox()]);
-    expect(sourceBox!.x).toBeGreaterThanOrEqual(refreshBox!.x + refreshBox!.width);
+    // Source status sits in the left cluster of the unified top bar, clear of Refresh on the right.
+    expect(sourceBox!.x + sourceBox!.width).toBeLessThanOrEqual(refreshBox!.x);
     await expect(source).not.toHaveCSS("position", "fixed");
   } finally {
     await context.close();
@@ -116,7 +118,7 @@ for (const configured of [false, true]) {
       expect(await page.locator(".t3-refresh-source-trigger").evaluate((el) => getComputedStyle(el, "::after").content)).toBe("none");
       const dotBox = (await page.locator(".t3-live-dot").boundingBox())!;
       const sourceBox = (await page.locator(".t3-refresh-source-trigger .t3-refresh-source-icon").boundingBox())!;
-      await expect(page.locator(".t3-refresh-source-trigger")).toHaveCSS("position", "fixed");
+      await expect(page.getByTestId("desktop-topbar-left").locator(".t3-refresh-source-trigger")).toBeVisible();
       expect(sourceBox.x - dotBox.x - dotBox.width).toBeGreaterThanOrEqual(12);
       expect(Math.abs(sourceBox.y + sourceBox.height / 2 - dotBox.y - dotBox.height / 2)).toBeLessThanOrEqual(2);
       const amount = page.locator(".t3-live-amount");
@@ -159,7 +161,7 @@ for (const configured of [false, true]) {
             node.setAttribute("aria-label", next.label);
             node.setAttribute("title", next.label);
           }, { state, label });
-          await page.locator(".glass-subtle").screenshot({ path: `${output}/desktop-live-${state}.png` });
+          await page.getByTestId("desktop-topbar").screenshot({ path: `${output}/desktop-live-${state}.png` });
         }
         const amount = page.locator(".t3-live-amount");
         await amount.evaluate((node) => { node.textContent = ""; });
@@ -168,10 +170,10 @@ for (const configured of [false, true]) {
         expect(emptyDot.x - emptyBox.x - emptyBox.width).toBeGreaterThanOrEqual(0);
         expect(emptyDot.x - emptyBox.x - emptyBox.width).toBeLessThanOrEqual(8);
         await expect(page.locator(".t3-live-dot")).toHaveCSS("transform", "none");
-        await page.locator(".glass-subtle").screenshot({ path: `${output}/desktop-live-empty.png` });
+        await page.getByTestId("desktop-topbar").screenshot({ path: `${output}/desktop-live-empty.png` });
         await amount.evaluate((node) => { node.innerHTML = '<span class="t3-live-skeleton"></span>'; });
         await page.locator(".t3-live-dot").evaluate((node) => { node.setAttribute("data-state", "connecting"); });
-        await page.locator(".glass-subtle").screenshot({ path: `${output}/desktop-live-skeleton.png` });
+        await page.getByTestId("desktop-topbar").screenshot({ path: `${output}/desktop-live-skeleton.png` });
       }
       if (theme === "dark" && configured) {
         for (const [name, mode, syncStatus, icon] of [
@@ -187,7 +189,7 @@ for (const configured of [false, true]) {
           }, { mode, syncStatus });
           await expect(page.locator(".t3-topbar-sync-button")).toHaveAttribute("data-sync-state", name);
           await expect(page.locator(`.t3-topbar-sync-button svg[data-icon='${icon}']`)).toBeVisible();
-          await page.locator(".glass-subtle").screenshot({ path: `${output}/desktop-sync-${name}.png` });
+          await page.getByTestId("desktop-topbar").screenshot({ path: `${output}/desktop-sync-${name}.png` });
         }
         await page.evaluate(async () => {
           const runtimeModule = "/src/middlelayers/sync/runtime.ts";
@@ -197,7 +199,7 @@ for (const configured of [false, true]) {
         await context.setOffline(true);
         await page.evaluate(() => window.dispatchEvent(new Event("offline")));
         await expect(page.locator(".t3-topbar-sync-button")).toHaveAttribute("data-sync-state", "offline");
-        await page.locator(".glass-subtle").screenshot({ path: `${output}/desktop-sync-offline.png` });
+        await page.getByTestId("desktop-topbar").screenshot({ path: `${output}/desktop-sync-offline.png` });
         await context.setOffline(false);
         await page.evaluate(async () => {
           const runtimeModule = "/src/middlelayers/sync/runtime.ts";

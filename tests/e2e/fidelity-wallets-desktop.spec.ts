@@ -59,7 +59,7 @@ test.describe("Wallets desktop fidelity", () => {
       await openWallets(page, false, s3);
       await page.getByLabel("Sync passphrase").fill(passphrase);
       await page.getByRole("button", { name: /^Unlock( sync)?$/ }).click();
-      const indicator = page.locator(".t3-wallet-actions .desktop-sync-status-indicator button");
+      const indicator = page.locator("[data-testid='desktop-topbar'] .desktop-sync-status-indicator button");
       await expect(indicator).toBeVisible();
       await indicator.click();
       await expect(page.getByRole("dialog")).toContainText("Backup & sync");
@@ -92,9 +92,9 @@ test.describe("Wallets desktop fidelity", () => {
         if (state === "all") {
           const allocation = await page.locator(".t3-wallet-allocation").boundingBox();
           const balances = await page.locator(".t3-wallet-balances").boundingBox();
-          expect(Math.abs(allocation!.y - 140)).toBeLessThan(1);
+          expect(Math.abs(allocation!.y - 196)).toBeLessThan(1);
           expect(allocation!.x + allocation!.width).toBeCloseTo(1572, 0);
-          expect(Math.abs(balances!.y - 374)).toBeLessThan(1);
+          expect(Math.abs(balances!.y - 430)).toBeLessThan(1);
           const headerCells = await page.locator(".t3-wallet-balances thead th").evaluateAll((cells) =>
             cells.map((cell) => cell.getBoundingClientRect().x));
           expect(headerCells.every((x, index) => Math.abs(x - [105, 430.7, 620.8, 743.8, 930.2][index]) < 1)).toBe(true);
@@ -106,7 +106,7 @@ test.describe("Wallets desktop fidelity", () => {
           const failedMessage = await page.locator(".t3-wallet-status-list .failed p").boundingBox();
           expect(failedMessage!.height).toBeGreaterThan(28);
           const split = await page.locator(".t3-wallet-split").boundingBox();
-          expect(Math.abs(split!.y - 289)).toBeLessThan(1);
+          expect(Math.abs(split!.y - 345)).toBeLessThan(1);
           const rows = page.locator(".t3-wallet-balances tbody tr");
           const first = await rows.nth(0).boundingBox();
           const second = await rows.nth(1).boundingBox();
@@ -118,9 +118,9 @@ test.describe("Wallets desktop fidelity", () => {
           expect(Math.abs(selectedRow!.height - (state === "okx" ? 58.5 : 51.1))).toBeLessThan(1);
           const movers = await page.locator(".t3-wallet-movers").boundingBox();
           const facts = await page.locator(".t3-wallet-facts").boundingBox();
-          expect(Math.abs(movers!.y - (state === "okx" ? 500 : 429))).toBeLessThan(1);
+          expect(Math.abs(movers!.y - (state === "okx" ? 556 : 485))).toBeLessThan(1);
           expect(Math.abs(movers!.height - (state === "okx" ? 120 : 200))).toBeLessThan(1);
-          expect(Math.abs(facts!.y - (state === "okx" ? 649 : 658))).toBeLessThan(1);
+          expect(Math.abs(facts!.y - (state === "okx" ? 705 : 714))).toBeLessThan(1);
           const amountCell = await page.locator(".t3-wallet-balances tbody tr:first-child td:first-of-type").boundingBox();
           expect(Math.abs(amountCell!.x + amountCell!.width - 400)).toBeLessThan(5);
           const footnote = await page.locator(".t3-wallet-side > p").boundingBox();

@@ -42,15 +42,15 @@ for (const state of ["list", "delete", "edit", "edit-error", "empty", "kinds"] a
     if (state === "list") {
       expect((await page.getByTestId("goals-summary").boundingBox())!.width).toBe(1488);
       const switchRect = await page.locator(".t3-fidelity-goal-switch input").first().boundingBox();
-      expect(switchRect?.y).toBeCloseTo(321.5, 1);
+      expect(switchRect?.y).toBeCloseTo(377.5, 1);
       expect(await page.locator(".t3-fidelity-head p b").evaluate((element) => {
         const style = getComputedStyle(element);
         return [style.fontWeight, style.color, style.fontSize, element.getBoundingClientRect().x];
       })).toEqual(["500", "rgb(255, 255, 255)", "13px", 84]);
     }
     if (state === "list" || state === "delete") {
-      expect((await page.locator(".t3-fidelity-triggered h2").boundingBox())?.y).toBe(236);
-      expect((await page.locator(".t3-fidelity-triggered .t3-fidelity-badge").boundingBox())?.y).toBe(238);
+      expect((await page.locator(".t3-fidelity-triggered h2").boundingBox())?.y).toBe(292);
+      expect((await page.locator(".t3-fidelity-triggered .t3-fidelity-badge").boundingBox())?.y).toBe(294);
     }
     if (state === "edit") {
       const hintRect = await page.locator(".t3-fidelity-window-hint").boundingBox();

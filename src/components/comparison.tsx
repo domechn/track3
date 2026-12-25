@@ -561,7 +561,7 @@ const App = ({
         }}
       />}
       {!wide && <div className="t3-cmp-legacy">
-      <h1 className="mb-4 text-[26px] font-semibold">{t("comparison.h1")}</h1>
+      <header className="t3-legacy-page-head t3-page-head"><h1 className="t3-page-title text-[26px] font-semibold">{t("comparison.h1")}</h1></header>
       <StaggerContainer className="space-y-3">
         <FadeUp>
           <Card>

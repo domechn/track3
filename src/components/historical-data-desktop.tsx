@@ -23,7 +23,6 @@ import { StableCoinsQuery } from "@/middlelayers/datafetch/coins/stable";
 import { isInsignificantHolding } from "@/middlelayers/entities/insignificant-holding";
 import { useOptimisticDelete } from "./common/use-optimistic-delete";
 import { HistoryPartialDetails } from "./history-partial";
-import SyncStatusIndicator from "./sync-status-indicator";
 import { FidelityDateInput } from "./fidelity-date-input";
 import { sourceDisplayNames } from "./source-display-name";
 import { useLatestWalletOrdinals } from "./source-name-order";
@@ -330,11 +329,10 @@ export default function HistoricalDataDesktop({ currency, quoteColor, afterDataC
   };
 
   return <div className="fidelity-history" aria-busy={loading} data-testid="history-content">
-    <header className="fidelity-page-head"><div><h1>{t("history.fidelity.title")}</h1>
+    <header className="fidelity-page-head t3-page-head"><div><h1 className="t3-page-title">{t("history.fidelity.title")}</h1>
       <p>{listError ? t("history.fidelity.listLoadFailed") : count ? <>{subtitleBeforeCount}<strong>{count.toLocaleString(locale === "zh" ? "zh-CN" : "en-US")}</strong>{
         subtitleAfterCount.replace("{latest}", latest ? dateLatest(latest.createdAt) : "–")}</>
         : loading ? t("common.loading") : t(noSnapshots ? "history.fidelity.emptySubtitle" : "history.fidelity.noResults")}</p></div>
-      <div className="fidelity-head-actions"><SyncStatusIndicator recordsStamp /></div>
     </header>
     <section className={`fidelity-card fidelity-history-filters${noSnapshots ? " fidelity-history-filters-empty" : ""}`}>
       <div className="fidelity-filter-group"><span>{t("history.fidelity.range")}</span>

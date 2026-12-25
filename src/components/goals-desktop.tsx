@@ -220,7 +220,7 @@ export default function GoalsDesktop(props: Props) {
   };
 
   return <div className="t3-fidelity-page t3-fidelity-goals">
-    <header className="t3-fidelity-head"><div><h1>{t("goals.fidelity.title")}</h1>
+    <header className="t3-fidelity-head t3-page-head"><div><h1 className="t3-page-title">{t("goals.fidelity.title")}</h1>
       <p>{rules.length ? <><b>{t("goals.fidelity.unread").replace("{count}", String(props.unreadCount))}</b> · {t("goals.fidelity.subtitle").replace("{count}", String(onCount)).replace("{total}", String(rules.length))}</> : t("goals.fidelity.emptySubtitle")}</p></div>
       <a className="t3-fidelity-kinds-link" href="#/goals/kinds">{t("goals.fidelity.ruleKinds")}</a>
       <button className="t3-fidelity-primary" onClick={(event) => openAdd(event.currentTarget)}><FidelityIcon name="plus" />{t("goals.fidelity.addRule")}</button>
@@ -360,7 +360,7 @@ export function GoalsKinds({ currency, isProUser }: { currency?: CurrencyRateDet
       ? t(`goals.fidelity.kindUnit.${kind === "usd" ? "currency" : "currencyPerUnit"}`).replace("{currency}", currency.currency)
       : t(`goals.fidelity.kindUnit.${kind}`);
   return <div className="t3-fidelity-page t3-fidelity-kinds">
-    <header className="t3-fidelity-head"><div><a href="#/goals">{t("goals.fidelity.title")}</a><h1>{t("goals.fidelity.ruleKinds")}</h1><p>{t("goals.fidelity.kindsSubtitle")}</p></div></header>
+    <header className="t3-fidelity-head t3-page-head"><div><a className="t3-page-crumb" href="#/goals">{t("goals.fidelity.title")}</a><h1 className="t3-page-title">{t("goals.fidelity.ruleKinds")}</h1><p>{t("goals.fidelity.kindsSubtitle")}</p></div></header>
     <div className="t3-fidelity-info"><FidelityIcon name="info" /><div><b>{t("goals.fidelity.howRulesRun")}</b><span>{t("goals.fidelity.kindsInfo")}</span></div></div>
     <div className="t3-fidelity-grid">{kindCards.map((card) => <section key={card.kind} className={`t3-fidelity-card t3-fidelity-kind-card ${kindCards.indexOf(card) < 4 ? "top" : "bottom"}`}>
       <h2>{kindName(card.kind, t)}</h2><p>{t(`goals.fidelity.kindWhat.${card.kind}`)}</p>

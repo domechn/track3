@@ -1,4 +1,5 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import {
   refreshAllData,
   type RefreshAllDataResult,
@@ -15,7 +16,7 @@ import { Button } from "./ui/button";
 import { ToastAction } from "./ui/toast";
 import {
   ArchiveIcon, BackpackIcon, CheckIcon, CrossCircledIcon, CubeIcon,
-  ExclamationTriangleIcon, GlobeIcon, InfoCircledIcon, ReloadIcon, UpdateIcon,
+  ExclamationTriangleIcon, GlobeIcon, InfoCircledIcon, ReloadIcon,
 } from "@radix-ui/react-icons";
 import { RefreshButtonLoadingContext } from "./index/index";
 import { getMemoryCacheInstance } from "@/middlelayers/datafetch/utils/cache";
@@ -53,14 +54,19 @@ const App = ({
   loading: refreshLoading,
   afterRefresh,
   overviewFlow = false,
-  liveTotalVisible = false,
-  fidelity = false,
+  sourceSlot,
+  anchorScope,
 }: {
   loading: boolean;
   afterRefresh?: (success: boolean) => unknown;
   overviewFlow?: boolean;
   liveTotalVisible?: boolean;
+  /** @deprecated The desktop top bar uses one Refresh style on every page. */
   fidelity?: boolean;
+  /** Where the source status trigger renders; the desktop top bar keeps it in its left cluster. */
+  sourceSlot?: HTMLElement | null;
+  /** Element that contains every popover anchor (the Refresh button and the source trigger). */
+  anchorScope?: RefObject<HTMLElement | null>;
 }) => {
   const { toast } = useToast();
   const { t, locale } = useTranslation();
@@ -383,34 +389,6 @@ const App = ({
     return () => window.removeEventListener(FULL_REFRESH_REQUEST_EVENT, listener);
   }, []);
 
-  useLayoutEffect(() => {
-    if (!overviewFlow || !desktopFlow || !liveTotalVisible || sourceStatuses.length === 0) return;
-    const source = sourceTriggerRef.current;
-    const live = document.querySelector<HTMLButtonElement>(".t3-desktop-column .t3-live-trigger");
-    if (!source || !live) return;
-    const place = () => {
-      const box = live.getBoundingClientRect();
-      source.style.left = `${box.right + 12}px`;
-      source.style.top = `${box.top + (box.height - source.offsetHeight) / 2}px`;
-      source.dataset.pinned = "";
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(live);
-    const sidebar = document.querySelector(".t3-desktop-rail");
-    const sidebarObserver = sidebar ? new MutationObserver(place) : undefined;
-    if (sidebar) sidebarObserver?.observe(sidebar, { attributes: true, attributeFilter: ["style"] });
-    window.addEventListener("resize", place);
-    return () => {
-      observer.disconnect();
-      sidebarObserver?.disconnect();
-      window.removeEventListener("resize", place);
-      source.style.removeProperty("left");
-      source.style.removeProperty("top");
-      delete source.dataset.pinned;
-    };
-  }, [desktopFlow, overviewFlow, liveTotalVisible, sourceStatuses.length]);
-
   const hasFailure = sourceStatuses.some((source) => source.status === "failed" || source.status === "stale");
   const hasPartial = sourceStatuses.some((source) => source.status === "partial");
   const sourceLabel = (source: PortfolioSourceStatus) => {
@@ -489,29 +467,13 @@ const App = ({
   };
 
   // Each popover opens under the visible control that leads to it; toast actions use the same controls.
-  const statusPopoverRef = useAnchoredPopover(statusDialogOpen, controlsRef,
+  const popoverScope = anchorScope ?? controlsRef;
+  const statusPopoverRef = useAnchoredPopover(statusDialogOpen, popoverScope,
     [".t3-refresh-progress-pill", ".t3-refresh-source-trigger"]);
-  const preflightPopoverRef = useAnchoredPopover(!!preflight, controlsRef,
+  const preflightPopoverRef = useAnchoredPopover(!!preflight, popoverScope,
     [".t3-refresh-button", ".t3-refresh-source-trigger"]);
 
-  return (
-    <div ref={controlsRef} className="t3-refresh-controls flex items-center gap-2">
-      <span role="status" className="sr-only" data-retry-state={retryState}>{refreshLoading || preflightPending ? t("refresh.inProgress") : ""}</span>
-      {refreshing && sourceStatuses.length > 0 && wideStatusFlow
-        ? <Button variant="outline" className="t3-refresh-progress-pill" data-state={refreshState} onClick={() => setStatusDialogOpen(true)}
-          aria-label={progress > 0 ? t("refresh.fidelity.refreshingCount").replace("{count}", String(finishedCount)).replace("{total}", String(sourceStatuses.length))
-            : t("refresh.fidelity.refreshingSources")}>
-          <ReloadIcon aria-hidden="true" className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-          {progress > 0 ? t("refresh.fidelity.refreshingCount").replace("{count}", String(finishedCount)).replace("{total}", String(sourceStatuses.length))
-            : t("refresh.fidelity.refreshingSources")}
-        </Button>
-        : <Button variant="outline" className="t3-refresh-button" data-state={refreshState} aria-label={t("common.refresh")} onClick={() => requestRefresh()} disabled={refreshLoading || preflightPending}>
-          {fidelity ? <svg aria-hidden="true" className={`h-[14px] w-[14px] ${refreshLoading || preflightPending ? "animate-spin motion-reduce:animate-none" : ""}`} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9M14.5 3v3h-3" /></svg>
-            : overviewFlow ? <ReloadIcon aria-hidden="true" className={`mr-2 h-4 w-4 ${preflightPending ? "animate-spin motion-reduce:animate-none" : ""}`} />
-              : <UpdateIcon aria-hidden="true" className={`mr-2 h-4 w-4 ${refreshLoading || preflightPending ? "animate-spin motion-reduce:animate-none" : ""}`} />}
-          <p className="hidden sm:inline-block">{t("common.refresh")}</p>
-        </Button>}
-      {(sourceStatuses.length > 0 || refreshLoading) && (
+  const sourceTrigger = (sourceStatuses.length > 0 || refreshLoading) && (
         <Button
           ref={sourceTriggerRef}
           variant="outline"
@@ -531,8 +493,24 @@ const App = ({
             .replace("{count}", String(finishedCount)).replace("{total}", String(sourceStatuses.length))
             .replace("{time}", new Date(sourceStatuses.map((source) => source.finishedAt).filter(Boolean).sort().at(-1) ?? Date.now())
               .toLocaleTimeString(locale === "zh" ? "zh-CN" : "en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }))}</span>
+        </Button>);
+
+  return (
+    <div ref={controlsRef} className="t3-refresh-controls flex items-center gap-2">
+      <span role="status" className="sr-only" data-retry-state={retryState}>{refreshLoading || preflightPending ? t("refresh.inProgress") : ""}</span>
+      {refreshing && sourceStatuses.length > 0 && wideStatusFlow
+        ? <Button variant="outline" className="t3-refresh-progress-pill" data-state={refreshState} onClick={() => setStatusDialogOpen(true)}
+          aria-label={progress > 0 ? t("refresh.fidelity.refreshingCount").replace("{count}", String(finishedCount)).replace("{total}", String(sourceStatuses.length))
+            : t("refresh.fidelity.refreshingSources")}>
+          <ReloadIcon aria-hidden="true" className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+          {progress > 0 ? t("refresh.fidelity.refreshingCount").replace("{count}", String(finishedCount)).replace("{total}", String(sourceStatuses.length))
+            : t("refresh.fidelity.refreshingSources")}
         </Button>
-      )}
+        : <Button variant="outline" className="t3-refresh-button" data-state={refreshState} aria-label={t("common.refresh")} onClick={() => requestRefresh()} disabled={refreshLoading || preflightPending}>
+          <svg aria-hidden="true" className={`h-[14px] w-[14px] max-sm:mr-2 ${refreshLoading || preflightPending ? "animate-spin motion-reduce:animate-none" : ""}`} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9M14.5 3v3h-3" /></svg>
+          <p className="hidden sm:inline-block">{t("common.refresh")}</p>
+        </Button>}
+      {sourceTrigger && (sourceSlot ? createPortal(sourceTrigger, sourceSlot) : sourceTrigger)}
       <AlertDialog open={!!preflight} onOpenChange={(open) => { if (!open) setPreflight(null); }}>
         <AlertDialogContent ref={preflightPopoverRef} overlayProps={{ className: "t3-refresh-overlay" }} className="t3-refresh-popover sm:max-w-md">
           <AlertDialogHeader>

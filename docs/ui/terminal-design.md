@@ -11,7 +11,7 @@ This update supersedes the font, chart color, and card surface guidance in the e
 - The desktop date popover aligns to the right edge of its trigger.
 - Overview puts the total value trend in the hero card and removes the separate P&L chart. Profit is under Show More.
 - iOS shows source status in the Sources card and refresh sheet, without an Overview source teaser. Its Source status button remains available while a refresh runs, as on desktop.
-- The phone's 10/30/50/100/All presets are in the date sheet, rather than inline on Overview. Desktop shows them in the top bar.
+- The phone's 10/30/50/100/All presets are in the date sheet, rather than inline on Overview. Desktop shows them in the title row of the pages that use the shared range.
 - During a desktop refresh, the Source status popover shows one progress bar and the previous source results. It does not show live rows for each source because desktop refresh does not receive per-source progress events.
 - An empty Overview insight card says that there are no significant changes yet. It does not infer whether AI summaries are enabled, so the design's “AI insights off” screen is deferred; that would require an additional encrypted AI configuration read.
 - Holdings shows Amount and Value instead of Value and 7D. The current holdings query does not supply a seven-day asset change.

@@ -21,6 +21,7 @@ import { useCurrentSourceStatuses } from "./use-current-source-statuses";
 import WalletsFidelity from "./wallets-fidelity";
 import { useWindowSize } from "@/utils/hook";
 import { useSectionLoadGate } from "./use-section-load-gate";
+import { PageActionsSlot } from "@/components/page-actions";
 
 const App = ({
   currency,
@@ -65,7 +66,7 @@ const App = ({
           nextBySource={retrySchedule.nextBySource} availableDates={availableDates}
           onDatePickerValueChange={onDatePickerValueChange} onLoaded={onFidelityLoaded} />}
         {!wide && <div className="t3-wallet-legacy">
-        <h1 className="analyze-page-title">{t("wallets.h1")}</h1>
+        <header className="t3-legacy-page-head t3-page-head"><h1 className="analyze-page-title t3-page-title">{t("wallets.h1")}</h1><PageActionsSlot /></header>
         <WalletStatusBanner statuses={statuses} locale={locale} t={t}
           nextBySource={retrySchedule.nextBySource} stopped={retrySchedule.stopped} />
         <StaggerContainer className="space-y-3">

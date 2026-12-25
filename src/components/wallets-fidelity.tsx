@@ -14,7 +14,6 @@ import { deriveSourceChanges } from "./wallet-snapshot-matrix";
 import { matchSourceStatus } from "./source-status-match";
 import { useLatestWalletOrdinals } from "./source-name-order";
 import { overviewRefreshRequestedEvent } from "./source-status-event";
-import SyncStatusIndicator from "./sync-status-indicator";
 import { StableCoinsQuery } from "@/middlelayers/datafetch/coins/stable";
 import { isInsignificantHolding } from "@/middlelayers/entities/insignificant-holding";
 import { normalizeWalletToMD5 } from "@/lib/utils";
@@ -201,8 +200,8 @@ export default function WalletsFidelity({ currency, dateRange, quoteColor, selec
   </div>;
 
   return <div className="t3-wallet-fidelity" aria-busy={loading}>
-    <header className="t3-wallet-heading">
-      <div><h1>{t("wallets.h1")}</h1><p>{subtitleContent}</p></div>
+    <header className="t3-wallet-heading t3-page-head">
+      <div><h1 className="t3-page-title">{t("wallets.h1")}</h1><p>{subtitleContent}</p></div>
       <div className="t3-wallet-actions">
         <div className="t3-wallet-ranges" role="group" aria-label={t("overview.fidelity.period")}>
           {days.map((day, index) => <button key={day} type="button" aria-pressed={activeRange === index || activeRange < 0 && day === 30}
@@ -213,15 +212,12 @@ export default function WalletsFidelity({ currency, dateRange, quoteColor, selec
               if (filtered.length) onDatePickerValueChange(filtered.length, { from: filtered[0], to: filtered.at(-1)! });
             }}>{labels[index]}</button>)}
         </div>
-        <SyncStatusIndicator overviewFidelity />
         <button className="t3-wallet-status-stamp" type="button" onClick={() =>
           document.querySelector<HTMLButtonElement>(".t3-route-wallets .t3-refresh-source-trigger")?.click()}>
           <i className={statuses.length && currentStatuses < sources.length ? "warn" : ""} />
           {t("wallets.fidelity.refreshedCount").replace("{current}", currentCount)
             .replace("{total}", String(sources.length)).replace("{time}", refreshedTime)}
         </button>
-        <button className="t3-wallet-refresh" type="button" onClick={() => onRefresh()}>
-          <UpdateIcon aria-hidden="true" />{t("common.refresh")}</button>
       </div>
     </header>
     <nav className="analyze-source-picker t3-wallet-chips" aria-label={t("wallets.h1")}>

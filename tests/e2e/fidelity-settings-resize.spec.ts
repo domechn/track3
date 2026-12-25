@@ -8,7 +8,7 @@ test("Pro switches layouts as the window crosses the desktop design width", asyn
   await seedSettingsB(page, "pro", "default");
   await page.goto("/#/settings/systemInfo?section=pro");
   await expect(page.locator(".t3-b-pro")).toBeVisible();
-  expect((await page.locator(".t3-b-pro-plan").boundingBox())?.y).toBeLessThan(130);
+  expect((await page.locator(".t3-b-pro-plan").boundingBox())?.y).toBeLessThan(164);
   await page.setViewportSize({ width: 1400, height: 900 });
   await expect(page.locator(".t3-b-pro")).toHaveCount(0);
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -18,21 +18,25 @@ test("Pro switches layouts as the window crosses the desktop design width", asyn
 test("wide settings keep refresh and date range reachable with sync status", async ({ page }) => {
   await seedSettingsB(page, "sync", "default");
   await page.goto("/#/settings/sync");
-  const topbar = page.locator(".t3-fidelity-settings-topbar");
+  // Refresh and sync status live in the unified top bar; the date range sits in the settings title row.
+  const topbar = page.getByTestId("desktop-topbar");
+  const titleRow = page.locator(".t3-settings-design-header");
   await expect(topbar).toBeVisible();
   await expect(topbar.getByRole("button", { name: "Refresh" })).toBeVisible();
-  await expect(topbar.getByRole("button", { name: "Choose date range" })).toBeVisible();
+  await expect(titleRow.getByRole("button", { name: "Choose date range" })).toBeVisible();
   await expect(page.locator(".desktop-sync-status-indicator")).toHaveCount(1);
   const status = await topbar.locator(".desktop-sync-status-indicator button").boundingBox();
-  const date = await topbar.getByRole("button", { name: "Choose date range" }).boundingBox();
+  const date = await titleRow.getByRole("button", { name: "Choose date range" }).boundingBox();
   const refresh = await topbar.getByRole("button", { name: "Refresh" }).boundingBox();
-  expect(status!.x).toBeGreaterThan(date!.x);
-  expect(status!.x).toBeGreaterThan(refresh!.x);
-  expect(1600 - status!.x - status!.width).toBeGreaterThanOrEqual(24);
-  expect(1600 - status!.x - status!.width).toBeLessThanOrEqual(32);
+  await expect(topbar.getByRole("link", { name: "Goals & alerts" })).toBeVisible();
+  const bell = await topbar.locator(".t3-topbar-bell").boundingBox();
+  expect(date!.y).toBeGreaterThanOrEqual(48);
+  expect(status!.x + status!.width).toBeLessThanOrEqual(refresh!.x);
+  expect(refresh!.x + refresh!.width).toBeLessThanOrEqual(bell!.x);
+  expect(1600 - bell!.x - bell!.width).toBe(28);
   await page.setViewportSize({ width: 1400, height: 900 });
   await expect(topbar.getByRole("button", { name: "Refresh" })).toBeVisible();
-  await expect(topbar.getByRole("button", { name: "Choose date range" })).toBeVisible();
+  await expect(titleRow.getByRole("button", { name: "Choose date range" })).toBeVisible();
 });
 
 test("resizing sync settings keeps one status pill", async ({ page }) => {

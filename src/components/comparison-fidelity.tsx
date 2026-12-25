@@ -4,7 +4,6 @@ import type { CurrencyRateDetail, QuoteColor } from "@/middlelayers/types";
 import { useTranslation } from "@/i18n";
 import { directionPhysicalTone } from "@/utils/color";
 import { currencyWrapper } from "@/utils/currency";
-import SyncStatusIndicator from "./sync-status-indicator";
 import { barGeometry, comparisonMoverFacts, divergingScale } from "./comparison-fidelity-movers";
 import { boundedPercentText } from "./profit-percentage";
 import { ComparisonSortSelect, sortComparisonRows, type ComparisonSort } from "./comparison-sort";
@@ -141,10 +140,9 @@ export default function ComparisonFidelity({
     : t("comparison.fidelity.relativeFootNoStable").replace("{symbol}", facts.topRiser);
 
   return <div className="t3-cmp-fidelity">
-    <header className="t3-cmp-heading">
-      <div><h1>{t("comparison.h1")}</h1><p>{subtitleContent}</p></div>
+    <header className="t3-cmp-heading t3-page-head">
+      <div><h1 className="t3-page-title">{t("comparison.h1")}</h1><p>{subtitleContent}</p></div>
       <div className="t3-cmp-actions">
-        <SyncStatusIndicator overviewFidelity />
         <button type="button" onClick={onCopy}><CopyIcon aria-hidden="true" />{t("comparison.fidelity.copy")}</button>
       </div>
     </header>
