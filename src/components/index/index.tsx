@@ -25,6 +25,7 @@ import RealTimeTotalValue from "../realtime-total-value";
 import Sidebar from "../sidebar";
 import ShareDialog from "../share-card/share-dialog";
 import { PageActionsSlotContext } from "../page-actions";
+import { useScrollbarGutterVar } from "../use-scrollbar-gutter";
 import { createPortal } from "react-dom";
 import { AnimatedPage } from "../motion";
 import PageLoadingOverlay from "../page-loading-overlay";
@@ -132,7 +133,7 @@ type DateChange = (selectedTimes: number, nextDateRange: DateRange | undefined) 
 function PageControls({
   page, currentCurrency, availableDates, dateRange, onDatePickerValueChange, lastRefreshAt, fidelityBusy,
 }: {
-  page: "overview" | "summary" | "coin" | "wallets" | "settings";
+  page: "overview" | "summary" | "coin" | "wallets";
   currentCurrency: CurrencyRateDetail;
   availableDates: Date[];
   dateRange: DateRange | undefined;
@@ -362,9 +363,9 @@ function Layout({
     : "default";
   const sidebarWidth = sidebarCollapsed ? 56 : 216;
   const fidelityPage = location.pathname === "/summary" ? "summary" : location.pathname.startsWith("/coins/") ? "coin" : undefined;
-  // Routes whose content follows the shared range keep its controls; Settings keeps them reachable as before.
+  // Only routes whose content follows the shared range get its controls in their title row.
   const pageControls = location.pathname === "/overview" ? "overview"
-    : fidelityPage ?? (location.pathname === "/wallets" && !wideViewport ? "wallets" : settingsPage ? "settings" : undefined);
+    : fidelityPage ?? (location.pathname === "/wallets" && !wideViewport ? "wallets" : undefined);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryRange, setSummaryRange] = useState<TDateRange>();
@@ -372,6 +373,7 @@ function Layout({
   const [recordsToolsOpen, setRecordsToolsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  useScrollbarGutterVar(mainRef);
   const previousRoute = useRef(location.pathname);
   useEffect(() => {
     if (previousRoute.current === location.pathname) return;

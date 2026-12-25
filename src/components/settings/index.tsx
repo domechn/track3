@@ -1,4 +1,4 @@
-import { PageActionsSlot } from "@/components/page-actions";
+import { TitleActionsTargetContext } from "@/components/page-actions";
 import {
   Outlet,
   Navigate,
@@ -74,6 +74,7 @@ const App = () => {
   const [sourceCounts, setSourceCounts] = useState<{ exchanges: number; wallets: number; brokers: number; custom: number }>();
   const [blacklistCount, setBlacklistCount] = useState<number>();
   const [sourceEditorOpen, setSourceEditorOpen] = useState(false);
+  const [titleActions, setTitleActions] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const update = (event: Event) => setSourceEditorOpen(!!(event as CustomEvent<boolean>).detail);
     window.addEventListener("t3-source-editor-state", update);
@@ -132,12 +133,12 @@ const App = () => {
           ? subtitle.split(/(\d+ hidden|已隐藏 \d+ 个)/g).map((part, index) =>
             /^(?:\d+ hidden|已隐藏 \d+ 个)$/.test(part) ? <strong key={index}>{part}</strong> : part)
           : subtitle}</p></div>
-        <PageActionsSlot />
+        <div ref={setTitleActions} className="t3-page-actions t3-settings-title-actions" />
       </div>
       <div className="t3-settings-layout" data-active-tab={settingsTabs.find((tab) => tab.href === lo.pathname)?.titleKey}>
         <SettingsMenu pathname={lo.pathname} search={lo.search} />
         <div className="t3-settings-content">
-        <Outlet context={section} />
+        <TitleActionsTargetContext.Provider value={titleActions}><Outlet context={section} /></TitleActionsTargetContext.Provider>
         </div>
       </div>
     </div>

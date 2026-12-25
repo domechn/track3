@@ -227,7 +227,7 @@ test("Summary KPI values align with the net value and selected rail has a visibl
   expect(values.slice(1)).toEqual([values[0], values[0], values[0]]);
   const labels = await page.locator(".fidelity-summary-pnl-kpis > div > span").evaluateAll((nodes) =>
     nodes.slice(1).map((node) => node.getBoundingClientRect().x));
-  expect(labels).toEqual([362.84375, 595.4375, 828.046875]);
+  expect(labels).toEqual([362.84375, 598.78125, 834.71875]);
   const active = page.locator(".t3-fidelity-sidebar nav a[aria-current='page']");
   expect(await active.evaluate((node) => {
     const rule = getComputedStyle(node, "::before");
@@ -259,7 +259,7 @@ test("Summary leaders and attribution footer follow the source spacing", async (
     }
     throw new Error("Missing attribution arrow");
   });
-  expect(arrow.x).toBeCloseTo(321.5, 0);
+  expect(arrow.x).toBeCloseTo(323.05, 0);
   expect(arrow.width).toBeCloseTo(10.1, 0);
 });
 
@@ -277,8 +277,8 @@ test("Summary loading leader bars have the source pitch and width", async ({ pag
     };
   });
   expect(boxes.pitch).toBe(42);
-  expect(boxes.leaderWidth).toBeCloseTo(219.2, 0);
-  expect(boxes.attributionWidth).toBeCloseTo(514, 0);
+  expect(boxes.leaderWidth).toBeCloseTo(221.7, 0);
+  expect(boxes.attributionWidth).toBeCloseTo(519.5, 0);
 });
 
 test("one-snapshot Summary fills the lower empty panels", async ({ page }) => {
@@ -432,7 +432,7 @@ test("Summary range starts at the source heading position", async ({ page }) => 
   await page.goto("/#/summary");
   await expect(page.locator(".fidelity-summary")).toHaveAttribute("aria-busy", "false", { timeout: 40_000 });
   const box = (await page.locator(".t3-fidelity-ranges").boundingBox())!;
-  expect(box.x).toBeCloseTo(1195, 0);
+  expect(box.x).toBeCloseTo(1210, 0);
   expect(box.width).toBeCloseTo(260, 0);
 });
 

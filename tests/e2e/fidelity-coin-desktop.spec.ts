@@ -60,7 +60,7 @@ for (const state of ["btc", "btc-edit", "btc-price", "btc-sheet", "nvda", "nova"
     if (state === "nova") {
       expect((await page.locator(".coin-fidelity-crumb").boundingBox())!.y).toBe(54);
       expect((await page.locator(".coin-fidelity-hero").boundingBox())!.y).toBe(144);
-      expect((await page.locator(".coin-fidelity-hero").boundingBox())!.width).toBe(1473);
+      expect((await page.locator(".coin-fidelity-hero").boundingBox())!.width).toBe(1488);
     }
     if (symbol !== "NOVA") await expect(page.locator(".coin-fidelity-plot [data-point]").first()).toHaveAttribute("aria-label", /1 Oct 2026.*\$/);
     if (state === "btc") {
@@ -79,17 +79,17 @@ for (const state of ["btc", "btc-edit", "btc-price", "btc-sheet", "nvda", "nova"
       const sourcesCard = await page.locator(".coin-fidelity-sources").boundingBox();
       const lotsCard = await page.locator(".coin-fidelity-lots").boundingBox();
       const transactionCard = await page.locator(".coin-fidelity-transactions").boundingBox();
-      expect(sourceHeader?.x).toBeCloseTo(973.58, 0);
+      expect(sourceHeader?.x).toBeCloseTo(982.33, 0);
       expect(await page.locator(".coin-fidelity-sources table").first().evaluate((node) => getComputedStyle(node).tableLayout)).toBe("auto");
-      expect(sourceHeader?.width).toBeGreaterThan(223);
-      expect(sourceHeader?.width).toBeLessThan(224);
+      expect(sourceHeader?.width).toBeGreaterThan(225.5);
+      expect(sourceHeader?.width).toBeLessThan(226.5);
       expect(sourceRow?.y).toBeCloseTo(502.5, 0);
       expect(lotsHeading?.y).toBeCloseTo((lotsCard?.y ?? 0) + 21, 0);
       expect(lotsCard?.x).toBeCloseTo(chartCard?.x ?? 0, 0);
       expect(lotsCard?.y).toBeCloseTo((chartCard?.y ?? 0) + (chartCard?.height ?? 0) + 16, 0);
       expect(chartHeading?.y).toBeCloseTo(451, 0);
       expect(coinHeading?.y).toBeCloseTo(76, 0);
-      expect(secondLabel?.x).toBeCloseTo(362.5, 0);
+      expect(secondLabel?.x).toBeCloseTo(365, 0);
       expect(secondValue?.y).toBeCloseTo(185, 0);
       expect(secondNote?.y).toBeCloseTo(213, 0);
       expect(chartCard?.height).toBeCloseTo(554, 0);
@@ -260,12 +260,12 @@ test("Coin rail, chart ranges and transaction filter follow source positions", a
     nodes.slice(0, 9).map((node) => node.getBoundingClientRect().y));
   expect(rail).toEqual([79, 136, 180, 224, 268, 325, 369, 413, 457]);
   const range = (await page.locator(".coin-fidelity-chart-controls .coin-fidelity-controls").nth(1).boundingBox())!;
-  expect([range.x, range.width]).toEqual([823.578125, 92]);
+  expect([range.x, range.width]).toEqual([832.328125, 92]);
   const filter = (await page.locator(".coin-fidelity-transactions .coin-fidelity-controls").boundingBox())!;
   const filterButtons = await page.locator(".coin-fidelity-transactions .coin-fidelity-controls button").evaluateAll((nodes) =>
     nodes.map((node) => { const box = node.getBoundingClientRect(); return [box.x, box.width]; }));
-  expect(filterButtons).toEqual([[1200, 52], [1252, 57], [1309, 58], [1367, 78], [1445, 89]]);
-  expect([filter.x, filter.width]).toEqual([1198, 338]);
+  expect(filterButtons).toEqual([[1215, 52], [1267, 57], [1324, 58], [1382, 78], [1460, 89]]);
+  expect([filter.x, filter.width]).toEqual([1213, 338]);
   expect((await page.locator(".coin-fidelity-transactions").boundingBox())!.height).toBe(556.5);
   expect((await page.locator(".coin-fidelity-position-header h2").boundingBox())!.y).toBe(284);
   expect((await page.locator(".coin-fidelity-metrics.bottom").boundingBox())!.y).toBe(322);
@@ -687,7 +687,7 @@ test("Coin subtitle and cost basis action follow the source heading grid", async
   expect((await page.locator(".coin-fidelity-heading p").boundingBox())!.y).toBeCloseTo(110, 0);
   const action = (await page.locator(".coin-fidelity-heading-actions > button").boundingBox())!;
   expect(action.y).toBeCloseTo(93, 0);
-  expect(action.x).toBeCloseTo(1408, 0);
+  expect(action.x).toBeCloseTo(1423, 0);
 });
 
 test("Coin chart, tables and transaction heading use the source geometry", async ({ page }) => {
@@ -703,12 +703,12 @@ test("Coin chart, tables and transaction heading use the source geometry", async
   const transactions = (await page.locator(".coin-fidelity-transactions").boundingBox())!;
   expect(transactions.y).toBeCloseTo(Math.max(chart.y + chart.height, lots.y + lots.height) + 16, 0);
   expect((await page.locator(".coin-fidelity-plot svg").boundingBox())!.x).toBeCloseTo(149.2, 0);
-  expect(await page.locator(".coin-fidelity-plot svg path").evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(696.6, 0);
+  expect(await page.locator(".coin-fidelity-plot svg path").evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(705.3, 0);
   expect(await page.locator(".coin-fidelity-plot svg path").evaluate((node) => {
     const style = getComputedStyle(node);
     return { width: style.strokeWidth, cap: style.strokeLinecap, join: style.strokeLinejoin };
   })).toEqual({ width: "2px", cap: "round", join: "round" });
-  expect((await page.locator(".coin-fidelity-chart:not(.coin-fidelity-manual-history) .coin-fidelity-xlabels span").nth(5).boundingBox())!.x).toBeCloseTo(709.5, 0);
+  expect((await page.locator(".coin-fidelity-chart:not(.coin-fidelity-manual-history) .coin-fidelity-xlabels span").nth(5).boundingBox())!.x).toBeCloseTo(716.8, 0);
   const plot = page.locator(".coin-fidelity-plot");
   const textTop = (selector: string, last = false) => (last ? page.locator(selector).last() : page.locator(selector).first()).evaluate((node) => {
     const range = document.createRange();
@@ -727,7 +727,7 @@ test("Coin chart, tables and transaction heading use the source geometry", async
     const box = range.getBoundingClientRect();
     return { x: box.x, y: box.y };
   });
-  expect(label.x).toBeCloseTo(851.8, 0);
+  expect(label.x).toBeCloseTo(860.3, 0);
   expect(label.y).toBeCloseTo(537.6, 0);
 });
 
@@ -764,9 +764,9 @@ test("Coin chart controls and source tags match source positioning", async ({ pa
   await installTauriBridge(page, { fidelityDesktop: "full" });
   await page.goto("/#/coins/BTC");
   await expect(page.locator(".coin-fidelity-sources tbody tr").first()).toBeVisible({ timeout: 40_000 });
-  expect((await page.locator(".coin-fidelity-chart-controls .coin-fidelity-controls").first().boundingBox())!.x).toBeCloseTo(699.6, 0);
+  expect((await page.locator(".coin-fidelity-chart-controls .coin-fidelity-controls").first().boundingBox())!.x).toBeCloseTo(708.3, 0);
   const range = (await page.locator(".coin-fidelity-position-header [role=combobox]").boundingBox())!;
-  expect(range.x).toBeCloseTo(1405, 0);
+  expect(range.x).toBeCloseTo(1420, 0);
   expect(range.y).toBe(280);
   expect(range.width).toBe(131);
   expect(range.height).toBe(30);
@@ -785,8 +785,8 @@ test("NVDA chart reserves the smaller axis and end-label widths", async ({ page 
   await expect(page.locator(".coin-fidelity-plot > b")).toHaveText("$31,075");
   await page.evaluate(() => document.fonts.ready);
   expect((await page.locator(".coin-fidelity-plot svg").boundingBox())!.x).toBeCloseTo(141.2, 0);
-  expect(await page.locator(".coin-fidelity-plot svg path").evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(712.6, 0);
-  expect((await page.locator(".coin-fidelity-xlabels span").nth(5).boundingBox())!.x).toBeCloseTo(714.8, 0);
+  expect(await page.locator(".coin-fidelity-plot svg path").evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(721.3, 0);
+  expect((await page.locator(".coin-fidelity-xlabels span").nth(5).boundingBox())!.x).toBeCloseTo(722.1, 0);
 });
 
 test("NVDA gridlines land on the source pixel rows", async ({ page }) => {
@@ -810,7 +810,7 @@ test("NVDA gridlines land on the source pixel rows", async ({ page }) => {
   expect(rows).toEqual([509, 550, 592, 633, 675]);
 });
 
-for (const [symbol, sourceQuantityX] of [["BTC", 1197.1], ["NVDA", 1206.6], ["NOVA", 1156.9]] as const) {
+for (const [symbol, sourceQuantityX] of [["BTC", 1208.3], ["NVDA", 1217.9], ["NOVA", 1167.7]] as const) {
   test(`${symbol} source columns size themselves to their content`, async ({ page }) => {
     await installTauriBridge(page, { fidelityDesktop: symbol === "NOVA" ? "nova" : "full" });
     await page.goto(`/#/coins/${symbol}${symbol === "NVDA" ? "?assetType=stock" : ""}`);

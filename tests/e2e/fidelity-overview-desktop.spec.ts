@@ -100,7 +100,7 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
       if (state.name === "overview-range") {
         await page.getByRole("button", { name: "Choose date range" }).click();
         const popover = await page.locator(".t3-date-popover").boundingBox();
-        expect(Math.abs(popover!.x - 837)).toBeLessThan(1);
+        expect(Math.abs(popover!.x - 852)).toBeLessThan(1);
         expect(Math.abs(popover!.y - 136)).toBeLessThan(1);
         await page.getByRole("textbox", { name: "From" }).fill("8 Oct 2026");
         await page.getByRole("textbox", { name: "To" }).fill("24 Oct 2026");
@@ -185,7 +185,7 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
         const hero = await page.locator(".t3-grid-hero").boundingBox();
         expect(Math.round(hero!.x)).toBe(84);
         expect(Math.round(hero!.y)).toBe(144);
-        expect(Math.round(hero!.width)).toBe(870);
+        expect(Math.round(hero!.width)).toBe(880);
         expect(Math.round(hero!.height)).toBe(449);
         const rail = await page.locator("aside").boundingBox();
         expect(Math.round(rail!.height)).toBe(900);
@@ -237,9 +237,9 @@ for (const state of states) test(`Overview desktop captures ${state.name} with s
         await expect(page.locator(".t3-moved-list li").last()).toContainText("AAPL");
         const firstBar = await page.locator(".t3-moved-list li:first-child .t3-moved-track > span").boundingBox();
         const lastBar = await page.locator(".t3-moved-list li:last-child .t3-moved-track > span").boundingBox();
-        expect(Math.abs(firstBar!.x - 1097.4)).toBeLessThan(2);
+        expect(Math.abs(firstBar!.x - 1108)).toBeLessThan(2);
         expect(Math.abs(firstBar!.width - 193)).toBeLessThan(3);
-        expect(Math.abs(lastBar!.x + lastBar!.width - 1097.4)).toBeLessThan(2);
+        expect(Math.abs(lastBar!.x + lastBar!.width - 1108)).toBeLessThan(2);
         await expect(page.locator(".t3-top-head")).toContainText("24h");
         await expect(page.locator(".t3-top-head")).toContainText("7D");
         await expect(page.getByTestId("overview-coin-row").first()).toContainText("+6.4%");

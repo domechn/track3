@@ -15,28 +15,26 @@ test("Pro switches layouts as the window crosses the desktop design width", asyn
   await expect(page.locator(".t3-b-pro")).toBeVisible();
 });
 
-test("wide settings keep refresh and date range reachable with sync status", async ({ page }) => {
+test("wide settings keep refresh reachable with sync status and no date range", async ({ page }) => {
   await seedSettingsB(page, "sync", "default");
   await page.goto("/#/settings/sync");
-  // Refresh and sync status live in the unified top bar; the date range sits in the settings title row.
+  // Refresh and sync status live in the unified top bar. No settings section reads the date range,
+  // so the settings title row has no date picker.
   const topbar = page.getByTestId("desktop-topbar");
-  const titleRow = page.locator(".t3-settings-design-header");
   await expect(topbar).toBeVisible();
   await expect(topbar.getByRole("button", { name: "Refresh" })).toBeVisible();
-  await expect(titleRow.getByRole("button", { name: "Choose date range" })).toBeVisible();
   await expect(page.locator(".desktop-sync-status-indicator")).toHaveCount(1);
   const status = await topbar.locator(".desktop-sync-status-indicator button").boundingBox();
-  const date = await titleRow.getByRole("button", { name: "Choose date range" }).boundingBox();
   const refresh = await topbar.getByRole("button", { name: "Refresh" }).boundingBox();
   await expect(topbar.getByRole("link", { name: "Goals & alerts" })).toBeVisible();
   const bell = await topbar.locator(".t3-topbar-bell").boundingBox();
-  expect(date!.y).toBeGreaterThanOrEqual(48);
   expect(status!.x + status!.width).toBeLessThanOrEqual(refresh!.x);
   expect(refresh!.x + refresh!.width).toBeLessThanOrEqual(bell!.x);
   expect(1600 - bell!.x - bell!.width).toBe(28);
+  await expect(page.getByRole("button", { name: "Choose date range" })).toHaveCount(0);
   await page.setViewportSize({ width: 1400, height: 900 });
   await expect(topbar.getByRole("button", { name: "Refresh" })).toBeVisible();
-  await expect(titleRow.getByRole("button", { name: "Choose date range" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose date range" })).toHaveCount(0);
 });
 
 test("resizing sync settings keeps one status pill", async ({ page }) => {

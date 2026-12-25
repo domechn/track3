@@ -39,8 +39,8 @@ test("saved IBKR USD cash appears in History beside crypto USD while dust can be
 });
 // Keep the source column positions as the reference while reserving room for the 32px delete target.
 function reflowedDetailHeader(sourceX: number, sourceFirstWidth: number) {
-  const left = 973.58;
-  const right = 1536;
+  const left = 982.33;
+  const right = 1551;
   const firstWidth = 72;
   return left + firstWidth + (sourceX - left - sourceFirstWidth)
     * (right - left - firstWidth) / (right - left - sourceFirstWidth);
@@ -162,7 +162,7 @@ test("populated history shows the selected snapshot beside the list", async ({ p
     .getByRole("button", { name: "Delete BTC from snapshot" })).toBeAttached();
   await expect(page.getByTestId("history-desktop-detail")).toContainText("5 of 5 sources");
   const detailHeaders = page.getByTestId("history-desktop-detail").locator("table").first().locator("thead th");
-  const sourceHeaders = [973.58, 1024.19, 1167.88, 1299.19, 1442.88];
+  const sourceHeaders = [982.33, 1033.5, 1178.79, 1311.56, 1456.85];
   for (const [index, sourceLeft] of sourceHeaders.entries()) {
     const left = index === 0 ? sourceLeft : reflowedDetailHeader(sourceLeft, sourceHeaders[1] - sourceHeaders[0]);
     expect(Math.abs((await detailHeaders.nth(index).boundingBox())!.x - left)).toBeLessThan(1);
@@ -178,9 +178,9 @@ test("populated history shows the selected snapshot beside the list", async ({ p
     .toHaveCSS("background-color", "rgb(42, 42, 48)");
   expect((await page.locator(".fidelity-history-filters .fidelity-date-input").first().boundingBox())!.x).toBeCloseTo(454, 0);
   const showGroup = page.locator(".fidelity-history-show");
-  expect((await showGroup.boundingBox())!.x).toBeCloseTo(1280.89, 0);
+  expect((await showGroup.boundingBox())!.x).toBeCloseTo(1295.89, 0);
   await expect(showGroup).toHaveCSS("gap", "8px");
-  expect((await showGroup.locator(".fidelity-segment").boundingBox())!.x).toBeCloseTo(1319.89, 0);
+  expect((await showGroup.locator(".fidelity-segment").boundingBox())!.x).toBeCloseTo(1334.89, 0);
   await expect(page.locator(".fidelity-history-filters .fidelity-date-input").first())
     .toHaveCSS("color", "rgb(155, 157, 163)");
   await expect(page.getByRole("button", { name: "With issues 2" })).toBeVisible();
@@ -247,9 +247,9 @@ test("delete confirmation and undo show the designed overlays", async ({ page })
   await expect(toast.locator(".fidelity-undo-action")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(toast.locator(".fidelity-undo-action")).toHaveCSS("border", "1px solid rgb(58, 58, 62)");
   await expect(toast.locator(".fidelity-undo-action")).toHaveCSS("color", "rgb(154, 156, 162)");
-  expect((await page.locator(".fidelity-history-list th").first().boundingBox())!.width).toBeCloseTo(147.83, 0);
+  expect((await page.locator(".fidelity-history-list th").first().boundingBox())!.width).toBeCloseTo(149.34, 0);
   expect((await page.locator(".fidelity-history-detail th").nth(2).boundingBox())!.x)
-    .toBeCloseTo(reflowedDetailHeader(1159.61, (1536 - 973.58) * .092), 0);
+    .toBeCloseTo(reflowedDetailHeader(1170.43, (1551 - 982.33) * .092), 0);
   await capture(page, "history-undo");
 });
 

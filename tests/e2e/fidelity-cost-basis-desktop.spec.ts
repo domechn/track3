@@ -227,7 +227,7 @@ test("cost table headings align with their data and holding days can be edited",
     .toHaveCSS("text-align", "right");
   await expect(page.locator(".fidelity-cost-table th").first()).toHaveCSS("padding-left", "0px");
   const rule = (await page.locator(".fidelity-holding-rule").boundingBox())!;
-  expect(rule.x).toBeCloseTo(1218, 0);
+  expect(rule.x).toBeCloseTo(1233, 0);
   expect(rule.y).toBeCloseTo(167, 0);
   expect(rule.height).toBeCloseTo(18, 0);
   const field = page.getByRole("spinbutton", { name: "Long-term after (days)" });

@@ -894,6 +894,8 @@ body:not(:has(.app-layout)) .t3-grid-moved .t3-moved-list { height: auto; align-
 .t3-live-trigger strong { font-size: 13px; font-variant-numeric: tabular-nums; }
 .t3-live-value, .mobile-header-total-reading { display: inline-flex; align-items: center; gap: 6px; }
 .t3-live-value { min-width: calc(12ch + 14px); }
+/* The amount loads only once the popover is opened; until then the dot sits next to the label. */
+.t3-live-value[data-empty] { min-width: 0; }
 .mobile-header-total-reading { min-width: 0; }
 .t3-live-amount { display: inline-flex; align-items: center; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .t3-live-amount[data-state="connecting"] { opacity: .65; }
@@ -2084,6 +2086,8 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
 }
 
 .t3-fidelity-source-page { display: none; }
+/* The add button sits in the settings title row; like the rest of the wide source page it shows from 1500px. */
+.t3-settings-title-actions .t3-fidelity-source-add { display: none; }
 :is(.t3-fidelity-source-logo, .ios-d3-source-avatar, .t3-config-source-logo)[data-logo-tile] { --t3-source-logo-background: var(--raised); }
 .dark :is(.t3-fidelity-source-logo, .ios-d3-source-avatar, .t3-config-source-logo)[data-logo-tone="light"] { --t3-source-logo-background: var(--foreground); }
 .dark :is(.t3-fidelity-source-logo, .ios-d3-source-avatar, .t3-config-source-logo)[data-logo-tone="dark"] { --t3-source-logo-background: var(--primary-foreground); }
@@ -2095,7 +2099,9 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-foot,
   .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-banner { display: none; }
   .t3-fidelity-source-page[data-editor-open="true"] .t3-fidelity-source-tabs button[aria-pressed] { gap: 0; }
-  .t3-fidelity-source-add { position: absolute; right: 0; top: 40px; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-radius: 999px; background: hsl(var(--foreground)); color: hsl(var(--background)); font-weight: 500; }
+  .t3-fidelity-source-page > .t3-fidelity-source-add { position: absolute; right: 0; top: 40px; }
+  .t3-settings-title-actions .t3-fidelity-source-add { display: inline-flex; flex: none; }
+  .t3-fidelity-source-add { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-radius: 999px; background: hsl(var(--foreground)); color: hsl(var(--background)); font-weight: 500; }
   .t3-fidelity-source-add svg { width: 14px; height: 14px; }
   .t3-fidelity-source-tabs { display: flex; align-items: stretch; gap: 2px; height: 34px; margin-bottom: 16px; border-bottom: 1px solid hsl(var(--border)); }
   .t3-fidelity-source-tabs button[aria-pressed] { position: relative; display: inline-flex; align-items: center; gap: 17px; padding: 0 24px 2px 14px; color: hsl(var(--muted-foreground)); font-size: 13px; white-space: nowrap; }
@@ -3354,7 +3360,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
   .t3-cmp-swap { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 7px; border: 1px solid hsl(var(--control)); border-radius: 999px; color: hsl(var(--faint)); font-size: 18px; }
   .t3-cmp-quick > div { display: flex; gap: 8px; white-space: nowrap; }
   .t3-cmp-quick button { height: 34px; border: 1px solid hsl(var(--control)); border-radius: 999px; padding: 0 14px; color: hsl(var(--muted-foreground)); }
-  .t3-cmp-quick button[aria-pressed="true"] { border-color: hsl(var(--accent-data)); background: hsl(var(--accent-data) / .14); color: white; }
+  .t3-cmp-quick button[aria-pressed="true"] { border-color: hsl(var(--accent-data)); background: hsl(var(--accent-data) / .14); color: hsl(var(--foreground)); }
   .t3-cmp-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); align-items: end; margin-top: 16px; border-top: 1px solid hsl(var(--rule)); padding-top: 16px; }
   .t3-cmp-kpis > div { display: grid; gap: 2px; min-width: 0; padding: 0 20px; border-left: 1px solid hsl(var(--border)); }
   .t3-cmp-kpis > div:first-child { padding-left: 0; border-left: 0; }
@@ -3470,7 +3476,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
   .t3-wallet-card-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
   .t3-wallet-card-head h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
   .t3-wallet-card-head > span { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: hsl(var(--faint)); font-size: 12px; white-space: nowrap; }
-  .t3-wallet-card-head button { height: 28px; margin-left: 9px; padding: 0 11px; color: #fff; font-size: 12px; }
+  .t3-wallet-card-head button { height: 28px; margin-left: 9px; padding: 0 11px; color: hsl(var(--foreground)); font-size: 12px; }
   .t3-wallet-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); align-items: start; }
   .t3-wallet-kpis > div { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 0 20px; border-left: 1px solid hsl(var(--border)); }
   .t3-wallet-kpis > div:first-child { padding-left: 0; border-left: 0; }
@@ -3489,7 +3495,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
   .t3-wallet-grid:has(.t3-wallet-matrix) .t3-wallet-legend { margin-top: 20px; }
   .t3-wallet-legend span { white-space: nowrap; }
   .t3-wallet-legend i, .t3-wallet-table-scroll tbody th i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
-  .t3-wallet-legend b { margin-left: 3px; color: #fff; font-weight: 500; }
+  .t3-wallet-legend b { margin-left: 3px; color: hsl(var(--foreground)); font-weight: 500; }
   .t3-wallet-table-scroll { width: 100%; flex: 1; overflow-x: auto; }
   .t3-wallet-table-scroll:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
   .t3-wallet-table-scroll table { width: 100%; height: 100%; border-collapse: collapse; }
@@ -3605,7 +3611,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
   .t3-wallet-allocation .t3-wallet-card-head > span > span.neg:first-child::before { background: hsl(var(--negative)); }
 }
 @media (min-width: 1400px) {
-  .t3-cmp-heading p b, .t3-wallet-heading p b { color: #fff; font-weight: 500; }
+  .t3-cmp-heading p b, .t3-wallet-heading p b { color: hsl(var(--foreground)); font-weight: 500; }
 }
 .coin-fidelity { color: #fff; font-family: "Fidelity Public Sans", sans-serif; font-variant-numeric: tabular-nums; }
 .coin-fidelity button, .coin-fidelity-dialog button { font-variant-numeric: inherit; }
@@ -3839,7 +3845,7 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
 .light :is(.fidelity-card, .coin-fidelity-card) { background: hsl(var(--card)); border-color: hsl(var(--border)); box-shadow: var(--shadow-card); }
 .light :is(.fidelity-month-card, .fidelity-year-card, .coin-fidelity-position-header [role="combobox"], .coin-fidelity-imported) { background: hsl(var(--sunken)); border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
 .light :is(.fidelity-attribution-options > div, .coin-fidelity-controls, .t3-fidelity-ranges) { background: hsl(var(--raised)); border-color: hsl(var(--border)); }
-.light :is(.fidelity-attribution-options button[aria-pressed="true"], .coin-fidelity-controls button.active, .t3-fidelity-ranges button[aria-pressed="true"]) { background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.light :is(.fidelity-attribution-options button[aria-pressed="true"], .coin-fidelity-controls button.active, .t3-fidelity-ranges button[aria-pressed="true"], .t3-wallet-ranges button[aria-pressed="true"]) { background: hsl(var(--card)); color: hsl(var(--foreground)); }
 .light :is(.fidelity-empty, .coin-fidelity-sources td, .coin-fidelity-transactions th, .coin-fidelity-transactions td, .coin-fidelity-sheet-row) { border-color: hsl(var(--border)); }
 .light :is(.coin-fidelity-dialog, .coin-fidelity-sheet) { background: hsl(var(--card)) !important; color: hsl(var(--foreground)); border-color: hsl(var(--border)) !important; }
 .light .coin-fidelity-price-input, .light .coin-fidelity-custom-settings output { background: hsl(var(--sunken)); }
@@ -4397,6 +4403,8 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
    page-specific controls sit on its right. Crumbs use the gutter above the title. */
 @media (min-width: 761px) {
   .t3-desktop-column > #app-main-content { padding-top: 28px !important; }
+  /* Content ends where the top bar's bell ends: a classic scrollbar's width comes out of the right padding. */
+  .t3-desktop-column > #app-main-content { padding-right: max(0px, calc(28px - var(--t3-main-gutter, 0px))) !important; }
   .t3-desktop-column .t3-page-head {
     position: relative; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
     gap: 12px 16px; height: auto; min-height: 52px; margin-top: 0 !important; padding-top: 0 !important; margin-bottom: 16px;
@@ -4413,11 +4421,9 @@ body:not(:has(.app-layout)) .t3-date-popover .t3-fidelity-presets, body:not(:has
   }
   .t3-page-actions, .t3-page-controls, .coin-fidelity-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
   .t3-page-actions:empty { display: none; }
-  .t3-desktop-column :is(.t3-manage-rebalance, .t3-manage-goals) { margin-left: 0; }
+  /* Manage pages fill the column like every other route, so their title-row actions end under the bell. */
+  .t3-desktop-column :is(.t3-manage-rebalance, .t3-manage-goals) { max-width: none; margin-inline: 0; }
   .t3-desktop-column .t3-settings-design-header { display: flex; }
-}
-@media (min-width: 1500px) {
-  .t3-page-controls-settings .t3-topbar-ranges { display: none; }
 }
 @media (min-width: 761px) and (max-width: 1499px) {
   /* The settings title row above the menu replaces each section's own title block. */
