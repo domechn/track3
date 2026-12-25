@@ -176,7 +176,18 @@ stateDiagram-v2
 
 ## Share image dialog
 
-State: `useShareCard()` in `src/components/share-card/use-share-card.ts` (data phase) and the `action` state in `src/components/share-card/share-dialog.tsx` and `src/mobile/components/share-sheet.tsx`. The options are component state that is mounted only while the dialog or sheet is open, so every opening starts from `defaultShareOptions()` with the money options off. Nothing is persisted.
+Entry points: on desktop and iPad the Share item in the sidebar footer, above Settings (`src/components/sidebar/index.tsx`, `MobileSidebar` in `src/mobile/components/mobile/navigation.tsx`). It is an action, not a route: the desktop `Layout` mounts the controlled `ShareDialog` and the iPad `Layout` mounts `ShareSheetPanel`, so it opens on any page and loads its own data (`useShareData`), never the current page's. The phone keeps the Share button in the Overview header. The sidebar item takes the boot phase as its availability:
+
+| boot phase | sidebar Share item |
+|---|---|
+| `ready` | enabled, opens the dialog or sheet |
+| `booting` | `aria-disabled`, reason `share.unavailable.booting` |
+| `empty` | `aria-disabled`, reason `share.unavailable.empty` |
+| `failed` | `aria-disabled`, reason `share.unavailable.failed` |
+
+- DOM: the item is `button.t3-share-nav` with `data-state` set to the boot phase and `aria-haspopup="dialog"`. When unavailable it stays focusable; the reason is its accessible description and its tooltip (desktop) or title (iPad).
+
+State: `useShareCard()` in `src/components/share-card/use-share-card.ts` (data phase) and the `action` state in `src/components/share-card/share-dialog.tsx` and `src/mobile/components/share-sheet.tsx`. The options are component state that is mounted only while the dialog or sheet is open, so every opening starts from `defaultShareOptions()` with the money options off and Allocation and Return on. Nothing is persisted.
 
 ```mermaid
 stateDiagram-v2
@@ -214,7 +225,7 @@ stateDiagram-v2
 - DOM: `.t3-share-layout` carries `data-state` (`loading`, `ready`, `failed`) and `data-action` (`idle`, `working`, `copied`, `exported`, `shared`, `failed`). A range return that is still loading is drawn as "—" with a loading note; it is not a separate dialog state, but while it loads with Return % or P/L on, `useShareCard().exportable` is false and Copy image, Save PNG and Share image are disabled.
 - Options are disabled while `data-action` is `working`, so the exported PNG always matches the options shown.
 - Money rule: `applyShareOption()` in `model.ts` turns Total value on with Per-coin amount and price, and turns Per-coin amount and price off with Total value. The hint under the money options states what each option reveals in combination.
-- Tests: `src/components/share-card/share-dialog.test.tsx`, `src/mobile/components/share-sheet.test.tsx`, `tests/e2e/share-card.spec.ts`, `tests/e2e/ios-share-card.spec.ts`.
+- Tests: `src/components/share-card/share-dialog.test.tsx`, `src/mobile/components/share-sheet.test.tsx`, `tests/e2e/share-card.spec.ts`, `tests/e2e/share-card-fit.spec.ts`, `tests/e2e/ios-share-card.spec.ts`, `tests/e2e/ios-share-card-fit.spec.ts`.
 
 ## Sources configuration auto-save
 

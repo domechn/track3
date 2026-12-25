@@ -60,14 +60,22 @@ export function ShareButton({ className = "", onClick }: { className?: string; o
   </button>;
 }
 
-export default function ShareSheet({ currency, quoteColor, className }: { currency: CurrencyRateDetail; quoteColor: QuoteColor; className?: string }) {
+// Controlled sheet without a trigger: on iPad the Share item in the sidebar opens it from any page.
+export function ShareSheetPanel({ currency, quoteColor, open, onOpenChange }: {
+  currency: CurrencyRateDetail; quoteColor: QuoteColor; open: boolean; onOpenChange: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
+  return <BottomSheet open={open} onOpenChange={onOpenChange} title={t("share.title")} detents={["large"]} className="t3-share-sheet">
+    {/* Mounted only while open, so the options reset to their defaults on every opening. */}
+    {open && <ShareSheetBody currency={currency} quoteColor={quoteColor} />}
+  </BottomSheet>;
+}
+
+// Phone: the Overview header button and its sheet.
+export default function ShareSheet({ currency, quoteColor, className }: { currency: CurrencyRateDetail; quoteColor: QuoteColor; className?: string }) {
   const [open, setOpen] = useState(false);
   return <>
     <ShareButton className={className} onClick={() => setOpen(true)} />
-    <BottomSheet open={open} onOpenChange={setOpen} title={t("share.title")} detents={["large"]} className="t3-share-sheet">
-      {/* Mounted only while open, so the options reset to their defaults on every opening. */}
-      {open && <ShareSheetBody currency={currency} quoteColor={quoteColor} />}
-    </BottomSheet>
+    <ShareSheetPanel currency={currency} quoteColor={quoteColor} open={open} onOpenChange={setOpen} />
   </>;
 }

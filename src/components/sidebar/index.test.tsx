@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import Sidebar from "./index";
 
 vi.mock("../use-alert-badge", () => ({ useAlertBadge: () => 0 }));
@@ -62,4 +62,41 @@ it.each(["/overview", "/summary", "/history"])("uses the same rail rows and foot
   expect(rail.querySelectorAll("nav [aria-current='page']")).toHaveLength(1);
   expect(rail.querySelector(".t3-rail-footer .t3-records-control")).toBeTruthy();
   expect(rail.querySelector(".t3-rail-footer .t3-nav-item")).toBeTruthy();
+});
+
+describe("Share action", () => {
+  it.each([false, true])("sits in the footer above Settings and opens the dialog when collapsed is %s", (collapsed) => {
+    const onOpen = vi.fn();
+    render(<MemoryRouter initialEntries={["/summary"]}>
+      <Sidebar collapsed={collapsed} onToggle={() => {}} isProUser={false} share={{ state: "ready", onOpen }} />
+    </MemoryRouter>);
+    const share = screen.getByRole("button", { name: "Share" });
+    const settings = screen.getByRole("link", { name: "Settings" });
+    expect(share.closest(".t3-rail-footer")).toBe(settings.closest(".t3-rail-footer"));
+    expect(share.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(share).toHaveClass("t3-nav-item");
+    expect(share).toHaveAttribute("aria-haspopup", "dialog");
+    expect(share).toHaveAttribute("data-state", "ready");
+    expect(share.querySelector("svg")).toBeTruthy();
+    if (collapsed) expect(share).not.toHaveTextContent("Share");
+    else expect(share).toHaveTextContent("Share");
+    expect(share).not.toHaveAttribute("aria-current");
+    fireEvent.click(share);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["empty", "Nothing to share yet. Add a source and refresh first."],
+    ["booting", "Share is available once your portfolio has loaded."],
+    ["failed", "Your portfolio data didn't load, so there is nothing to share."],
+  ] as const)("is unavailable and explains itself when the portfolio is %s", (state, reason) => {
+    const onOpen = vi.fn();
+    render(<MemoryRouter><Sidebar collapsed={false} onToggle={() => {}} isProUser={false} share={{ state, onOpen }} /></MemoryRouter>);
+    const share = screen.getByRole("button", { name: "Share" });
+    expect(share).toHaveAttribute("aria-disabled", "true");
+    expect(share).toHaveAttribute("data-state", state);
+    expect(share).toHaveAccessibleDescription(reason);
+    fireEvent.click(share);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
 });
