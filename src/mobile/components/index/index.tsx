@@ -418,7 +418,7 @@ function Layout({
       data-height-class={sizeClass.height} data-sidebar-collapsed={sidebarCollapsed}
       data-header-collapsed={headerCollapsed}>
       <MobileSidebar unread={unread} collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((value) => !value)}
-        onTabSwitch={onTabSwitch} share={{ state: bootState, onOpen: () => setShareOpen(true) }} />
+        onTabSwitch={onTabSwitch} share={sizeClass.width === "compact" ? undefined : { state: bootState, onOpen: () => setShareOpen(true) }} />
       {/* iPad: the sidebar Share item opens this from any page. The phone has no sidebar and keeps its Overview button. */}
       <ShareSheetPanel currency={currentCurrency} quoteColor={quoteColor}
         open={shareOpen && bootState === "ready" && sizeClass.width !== "compact"} onOpenChange={setShareOpen} />
