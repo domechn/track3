@@ -3,6 +3,11 @@ import { useLayoutEffect, useState, type RefObject } from "react"
 export const POPOVER_MARGIN = 16
 export const POPOVER_GAP = 6
 
+// The source status trigger first: during a refresh the progress pill replaces Refresh on the right of the
+// top bar, but the popover still belongs under the trigger on the left. The pill is the fallback for layouts
+// that hide the trigger while refreshing.
+export const STATUS_POPOVER_ANCHORS = [".t3-refresh-source-trigger", ".t3-refresh-progress-pill"]
+
 type Rect = { left: number; bottom: number }
 type Viewport = { width: number; height: number }
 
