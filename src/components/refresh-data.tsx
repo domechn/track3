@@ -45,7 +45,7 @@ import { invalidateUsageCache, isProVersion, LicenseCenter } from "@/middlelayer
 import { getUsageWarnings, type UsageWarning } from "@/middlelayers/usage-preflight";
 import { useRefreshQuota } from "./refresh-quota";
 import { FULL_REFRESH_REQUEST_EVENT } from "./refresh-request";
-import { useAnchoredPopover } from "./refresh-popover-anchor";
+import { STATUS_POPOVER_ANCHORS, useAnchoredPopover } from "./refresh-popover-anchor";
 
 let lastRetryResult: RefreshAllDataResult | undefined;
 type NearQuota = { resource: "ERC20" | "TRON"; used: number; limit: number; periodEnd: string };
@@ -466,10 +466,10 @@ const App = ({
     "IBKR not ready": "refresh.detail.ibkrNotReady",
   };
 
-  // Each popover opens under the visible control that leads to it; toast actions use the same controls.
+  // The status popover always opens under the source status trigger, however it was opened (Refresh,
+  // the progress pill, a toast action); the progress pill is only a fallback where the trigger is hidden.
   const popoverScope = anchorScope ?? controlsRef;
-  const statusPopoverRef = useAnchoredPopover(statusDialogOpen, popoverScope,
-    [".t3-refresh-progress-pill", ".t3-refresh-source-trigger"]);
+  const statusPopoverRef = useAnchoredPopover(statusDialogOpen, popoverScope, STATUS_POPOVER_ANCHORS);
   const preflightPopoverRef = useAnchoredPopover(!!preflight, popoverScope,
     [".t3-refresh-button", ".t3-refresh-source-trigger"]);
 
