@@ -21,7 +21,8 @@ function sourceStatuses() {
 function tenSourceStatuses() {
   return Array.from({ length: 10 }, (_, index) => ({
     sourceId: `source:${index}`, label: `Source ${index + 1}`, kind: "exchange", provider: "binance",
-    status: "ok", startedAt: "2026-10-31T09:40:57.000Z", finishedAt: "2026-10-31T09:41:00.000Z",
+    status: "ok", category: undefined, detail: undefined,
+    startedAt: "2026-10-31T09:40:57.000Z", finishedAt: "2026-10-31T09:41:00.000Z",
     lastSuccessAt: "2026-10-30T21:14:00.000Z",
   }));
 }
