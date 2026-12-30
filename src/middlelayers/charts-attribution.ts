@@ -43,7 +43,8 @@ function holdings(snapshot: AttributionSnapshot, blacklist: Set<string>): Map<st
  * transaction value + residual. Known P&L uses opening quantity and each transaction's
  * own price. Unrecorded quantity changes remain in residual, and an unpaired withdrawal
  * removes only its coin's interval from known P&L.
- * Blacklisted symbols are excluded from both endpoint values and every component.
+ * Blacklisted symbols are excluded from both endpoint values and every component, except
+ * fiat holdings, which the hide list never hides (see isHiddenAsset).
  * USD results are converted with the current base-currency rate by the caller; historical
  * FX moves are unavailable in these USD snapshots and are not presented as market profit.
  */
@@ -88,7 +89,7 @@ export function attributeSnapshots(
     const transactionHoldings = new Map<string, Holding>();
     const unknownCoins = new Set<string>();
     for (const txn of ordered[index].transactions) {
-      if (excluded.has(txn.symbol.trim().toUpperCase())) continue;
+      if (isHiddenAsset(excluded, txn)) continue;
       const key = keyOf({ assetType: txn.assetType ?? "crypto", symbol: txn.symbol, wallet: txn.wallet ?? "" });
       transactionHoldings.set(key, {
         symbol: txn.symbol.trim().toUpperCase(), assetType: txn.assetType ?? "crypto",
@@ -132,15 +133,15 @@ export function attributeSnapshots(
   }
 
   // Coin and portfolio P&L use the same interval calculation as month and year cards.
-  const included = (symbol: string) => !excluded.has(symbol.trim().toUpperCase());
+  const included = (item: { symbol: string; assetType?: AssetType }) => !isHiddenAsset(excluded, item);
   const profit = calculateSnapshotProfit(
     ordered.map((snapshot) => ({
       ...snapshot,
-      assets: snapshot.assets.filter((asset) => included(asset.symbol)),
-      transactions: snapshot.transactions.filter((txn) => included(txn.symbol)),
+      assets: snapshot.assets.filter(included),
+      transactions: snapshot.transactions.filter(included),
     })),
     { start: new Date(ordered[0].createdAt), end: new Date(ordered.at(-1)!.createdAt) },
-    transactions.filter((txn) => included(txn.symbol)),
+    transactions.filter(included),
   );
   const coinKey = (item: { assetType: AssetType; symbol: string }) =>
     JSON.stringify([item.assetType, item.symbol.trim().toUpperCase()]);

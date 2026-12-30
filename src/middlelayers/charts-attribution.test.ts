@@ -125,6 +125,24 @@ describe("attribution from consecutive snapshots", () => {
     expect(result.entries.map((entry) => entry.symbol)).toEqual(["USDT"]);
   });
 
+  it("keeps a fiat holding's transactions and P&L when a same-code crypto is hidden", () => {
+    const fiatAsset = (day: number, amount: number, value: number): AssetModel =>
+      ({ ...asset(day, "cash", "CAD", amount, value), assetType: "fiat" });
+    const deposit: TransactionModel = {
+      ...txn(2, "cash", "CAD", 1000, "deposit"), assetType: "fiat", price: 0.7,
+    };
+    const result = attributeSnapshots([
+      snapshot(1, [fiatAsset(1, 0, 0), asset(1, "w", "CAD", 5, 1)]),
+      snapshot(2, [fiatAsset(2, 1000, 700), asset(2, "w", "CAD", 5, 3)], [
+        deposit, txn(2, "w", "CAD", 5, "buy"),
+      ]),
+    ], ["CAD"]);
+    expect(result.entries.map((entry) => [entry.assetType, entry.symbol])).toEqual([["fiat", "CAD"]]);
+    expect(result.totals.flowEffect).toBeCloseTo(700);
+    expect(result.totals.residual).toBeCloseTo(0);
+    expect(result.totals.totalChange).toBeCloseTo(700);
+  });
+
   it("sums interval effects and preserves the value-change invariant by every grouping", () => {
     const result = attributeSnapshots([
       snapshot(1, [asset(1, "ex", "ABC", 1, 100), asset(1, "chain", "ABC", 1, 100), asset(1, "broker", "ABC", 1, 50, "stock")]),
