@@ -166,6 +166,12 @@ export async function loadRebalanceHoldings(currency: CurrencyRateDetail): Promi
   };
 }
 
+// Fiat Others holdings are shown but not targeted: 0.9.32 rejects a saved profile with a
+// fiat target, and rebalance profiles sync to older devices.
+export function canTargetHolding(holding: { assetType?: AssetType }): boolean {
+  return holding.assetType !== "fiat";
+}
+
 /**
  * Base-currency trades are rounded to 0.01 before allocation, so their signed sum
  * (including the CASH reserve row) equals injected cash exactly to that precision.

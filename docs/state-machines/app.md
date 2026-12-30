@@ -1,6 +1,6 @@
 # App domain state machines
 
-Updater, Pro checkout, encryption key rotation dialog, share image dialog, sources auto-save, alert rules and background auto backup. The iOS startup gate is in [startup.md](startup.md). The general conventions are in [README.md](README.md).
+Updater, Pro checkout, encryption key rotation dialog, share image dialog, sources auto-save, the Others fiat question, alert rules and background auto backup. The iOS startup gate is in [startup.md](startup.md). The general conventions are in [README.md](README.md).
 
 ## Conventions for UI machines
 
@@ -252,6 +252,35 @@ In `error` the form still shows the values that were not stored. The next edit s
 
 - DOM: `data-save-state="<state>"` on the page root. On iPhone the Sources root carries it. The iPhone Currency page has no marker.
 - Tests: `src/components/configuration/configuration-save-state.test.tsx`, `src/mobile/components/configuration/configuration-save-state.test.tsx`, `src/components/configuration/rename-save.test.tsx`.
+
+## Others fiat question
+
+State: `useFiatKindQuestion()` in `src/components/configuration/fiat-kind-question.tsx`, used by the desktop Others list and add dialog (`others-section.tsx`), the wide desktop source list and editor (`source-design.tsx`, `source-editor-design.tsx`) and the phone and iPad editor (`src/mobile/components/configuration/mobile-others.tsx`). Sources auto-save writes every edit, so the answer is collected before the row reaches the form.
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> idle: save an entry without a fiat code, or with an answer
+  idle --> asking: save an entry whose fiat code has no answer
+  idle --> asking: change the answer of a fiat row
+  asking --> idle: Yes (saved with kind fiat)
+  asking --> idle: No (saved with kind crypto)
+  asking --> idle: dismiss (nothing saved)
+```
+
+| event | from | to |
+|---|---|---|
+| add or rename to a symbol in `src/middlelayers/entities/currency.ts` without `kind` | idle | asking |
+| add or rename to any other symbol, or an entry that already has `kind` | idle | idle (saved at once) |
+| "Fiat" row action (change the answer) | idle | asking |
+| Yes | asking | idle (row saved with `kind: "fiat"`, symbol upper case, stored price kept) |
+| No | asking | idle (row saved with `kind: "crypto"`) |
+| Escape, backdrop or close | asking | idle (nothing saved; an add form keeps its values, a list rename shows the old symbol) |
+
+Renaming to another code drops the old answer (`withOtherSymbol()` in `src/middlelayers/others-fiat.ts`), so the new code is asked about once. "Set as fiat" on an unanswered row and the editor switch on phone and iPad set `kind` directly without the question.
+
+- DOM: `data-state="idle|asking"` and `data-testid="fiat-kind-question"` on the question body. Desktop add dialogs show the body in place of their form; list actions show it in an alert dialog; phone and iPad show it in a bottom sheet over the editor.
+- Tests: `src/components/configuration/others-section-fiat.test.tsx`, `src/components/configuration/source-design-fiat.test.tsx`, `src/mobile/components/configuration/mobile-others-fiat.test.tsx`, `tests/e2e/others-fiat.spec.ts`, `tests/e2e/ios-others-fiat.spec.ts`.
 
 ## Alert rule lifecycle
 

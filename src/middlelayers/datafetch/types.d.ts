@@ -1,4 +1,6 @@
-export type AssetType = "crypto" | "stock";
+// "fiat" is a manual Others entry the user confirmed as a fiat currency. It has its own
+// identity (fiat:<CODE>) so it never merges with a crypto or stock that shares the code.
+export type AssetType = "crypto" | "stock" | "fiat";
 
 export type WalletCoin = {
   symbol: string;
@@ -79,6 +81,8 @@ export type OtherAttachment =
   | { kind: "cex"; type: string; identity: string }
   | { kind: "wallet"; type: string; identity: string };
 
+export type OtherKind = "fiat" | "crypto";
+
 export type OtherPrice =
   | { kind: "manual"; usd: number; setAt: string; note?: string }
   | { kind: "follow"; assetType: AssetType; symbol: string; ratio: number };
@@ -101,6 +105,8 @@ export type TokenConfig = {
     // when set, the asset is merged into the matching CEX/wallet
     attachTo?: OtherAttachment;
     price?: OtherPrice;
+    // Answer to "is this the fiat currency <CODE>?". Missing means not asked: valued as today.
+    kind?: OtherKind;
   }[];
 };
 

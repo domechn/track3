@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateRebalance,
+  canTargetHolding,
   normalizeTargets,
   suggestionsToCsv,
   validateProfile,
@@ -295,5 +296,27 @@ describe("rebalance calculator", () => {
     ], [{ kind: "asset", assetType: "crypto", symbol: "sk-abcdefghijklmnop1234567890", percent: 100 }]);
     const csv = suggestionsToCsv(result, "USD", (key) => (en as Record<string, string>)[key] ?? key);
     expect(csv.toLowerCase()).not.toContain("sk-abcdefghijklmnop1234567890");
+  });
+});
+
+describe("rebalance with fiat Others holdings", () => {
+  const mixed: RebalanceHolding[] = [
+    { symbol: "CAD", assetType: "fiat", amount: 100, value: 70, price: 0.7 },
+    { symbol: "CAD", assetType: "crypto", amount: 10, value: 30, price: 3 },
+  ];
+
+  it("keeps a fiat holding and a crypto with the same symbol as separate rows", () => {
+    const result = calculateRebalance(mixed, [{ kind: "asset", assetType: "crypto", symbol: "CAD", percent: 100 }]);
+    expect(result.rows.map((row) => [row.assetType, row.symbol, row.value, row.targetPercent])).toEqual([
+      ["fiat", "CAD", 70, 0], ["crypto", "CAD", 30, 100],
+    ]);
+    expect(result.rows.find((row) => row.assetType === "crypto")?.price).toBe(3);
+  });
+
+  it("does not offer fiat as a target, so saved profiles stay readable by older versions", () => {
+    expect(canTargetHolding(mixed[0])).toBe(false);
+    expect(canTargetHolding(mixed[1])).toBe(true);
+    expect(() => validateProfile({ targets: [{ kind: "asset", assetType: "fiat", symbol: "CAD", percent: 100 }], tolerancePercent: 0 }))
+      .toThrow();
   });
 });

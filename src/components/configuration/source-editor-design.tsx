@@ -12,6 +12,9 @@ import { PublicIpInfo } from "./public-ip-info";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useTranslation } from "@/i18n";
 import { externalLinks } from "@/lib/external-links";
+import type { OtherKind } from "@/middlelayers/datafetch/types";
+import { needsFiatKindAnswer } from "@/middlelayers/others-fiat";
+import { FiatKindQuestionBody, useFiatKindQuestion } from "./fiat-kind-question";
 
 type Tab = "exchanges" | "wallets" | "brokers" | "custom";
 type Props = {
@@ -59,8 +62,15 @@ function EditorField({ label, optional, children, hint, error, success }: {
   </div>;
 }
 
+function QuestionFooter({ children }: { children: React.ReactNode }) {
+  return <div className="t3-fidelity-editor-footer">{children}</div>;
+}
+
 export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet, onSaveBroker, onSaveCustom, exchanges: configuredExchanges, wallets: configuredWallets, brokers: configuredBrokers, usage }: Props) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const question = useFiatKindQuestion();
+  // The fiat answer for the symbol it was given for; another symbol is asked about again.
+  const [customKind, setCustomKind] = useState<{ symbol: string; kind: OtherKind }>();
   const [step, setStep] = useState<"pick" | "form">("pick");
   const [selectedExchange, setSelectedExchange] = useState("bitget");
   const [exchange, setExchange] = useState<ExchangeDraft>({ type: "bitget", apiKey: "", secret: "", passphrase: "", active: true });
@@ -113,20 +123,39 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
       setSaving(false);
       if (okay) onClose(); else setSaveError(t("fidelity.editor.brokerRejected"));
     } else {
-      const price = Number(custom.price.replace(/,/g, ""));
       const qty = Number(custom.amount);
-      if (!custom.symbol.trim() || !Number.isFinite(qty) || qty < 0 ||
-        (!custom.follow && (!Number.isFinite(price) || price <= 0)) ||
-        (custom.follow && !custom.followSymbol.trim())) return;
-      const row: OtherRow = {
-        symbol: custom.symbol.trim().toUpperCase(), alias: custom.alias.trim() || undefined, amount: qty,
+      const symbol = custom.symbol.trim().toUpperCase();
+      if (!symbol || !Number.isFinite(qty) || qty < 0) return;
+      const answered = customKind?.symbol === symbol ? customKind.kind : undefined;
+      const entry: OtherRow = {
+        symbol, alias: custom.alias.trim() || undefined, amount: qty,
         attachTo: attachmentOptions[attachmentIndex]?.attachment,
-        price: custom.follow
-          ? { kind: "follow", assetType: "stock", symbol: custom.followSymbol.trim().toUpperCase(), ratio: 1 }
-          : { kind: "manual", usd: price, setAt: new Date().toISOString() },
+        ...(answered ? { kind: answered } : {}),
       };
-      if (onSaveCustom(row)) onClose(); else setSaveError(t("fidelity.editor.customRejected"));
+      if (needsFiatKindAnswer(entry)) {
+        question.request(entry, (saved) => {
+          setCustomKind({ symbol, kind: saved.kind! });
+          addCustom(saved);
+        });
+        return;
+      }
+      addCustom(entry);
     }
+  }
+
+  function customPrice(): OtherRow["price"] | undefined {
+    const price = Number(custom.price.replace(/,/g, ""));
+    if (custom.follow) return custom.followSymbol.trim()
+      ? { kind: "follow", assetType: "stock", symbol: custom.followSymbol.trim().toUpperCase(), ratio: 1 } : undefined;
+    return Number.isFinite(price) && price > 0 ? { kind: "manual", usd: price, setAt: new Date().toISOString() } : undefined;
+  }
+
+  function addCustom(entry: OtherRow) {
+    const price = customPrice();
+    // Fiat is valued from currency rates: a price is optional and only kept for a later No.
+    if (entry.kind !== "fiat" && !price) return;
+    const row: OtherRow = { ...entry, ...(price ? { price } : {}) };
+    if (onSaveCustom(row)) onClose(); else setSaveError(t("fidelity.editor.customRejected"));
   }
   const title = tab === "exchanges" ? step === "pick" ? t("fidelity.source.addExchange") : t("fidelity.editor.addNamedExchange").replace("{name}", exchangeName(exchange.type))
     : tab === "wallets" ? t("fidelity.source.addWallet") : tab === "brokers" ? t("fidelity.source.addBroker") : t("fidelity.source.addCustom");
@@ -135,7 +164,11 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
   const info = <div className="t3-fidelity-editor-banner">{shield}<div><b>{t(tab === "wallets" ? "fidelity.editor.publicAddress" : "fidelity.editor.readOnly")}</b><span>{t(tab === "wallets" ? "fidelity.editor.publicAddressDetail" : "fidelity.editor.readOnlyDetail")}</span></div></div>;
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
-    <DialogContent ref={setEditorDialog} className="t3-fidelity-editor" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }}>
+    <DialogContent ref={setEditorDialog} className="t3-fidelity-editor" onEscapeKeyDown={(event) => {
+      if (saving) event.preventDefault();
+      // Escape on the fiat question goes back to the form with its values.
+      else if (question.state === "asking") { event.preventDefault(); question.dismiss(); }
+    }}>
       <div className="t3-fidelity-editor-head">
         {tab === "exchanges" && step === "form" && <button type="button" className="t3-fidelity-editor-back" onClick={() => setStep("pick")}><ChevronLeftIcon />{t("fidelity.editor.chooseExchange")}</button>}
         <div className="t3-fidelity-editor-heading">
@@ -197,7 +230,9 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
           <p>{t("fidelity.editor.brokerTokenExpiry")}</p>
           <div className="t3-fidelity-editor-banner">{shield}<div><b>{t("fidelity.editor.localOnly")}</b><span>{t("fidelity.editor.localOnlyDetail")}</span></div></div>
         </>}
-        {tab === "custom" && <>
+        {tab === "custom" && question.state === "asking" && <FiatKindQuestionBody question={question} t={t} locale={locale}
+          Title="h3" Description="p" Footer={QuestionFooter} />}
+        {tab === "custom" && question.state !== "asking" && <>
           <EditorField label={t("fidelity.editor.symbol")} hint={t("fidelity.editor.symbolHint")}><input aria-label={t("fidelity.editor.symbol")} value={custom.symbol} onChange={(event) => setCustom({ ...custom, symbol: event.target.value })} /></EditorField>
           <EditorField label={t("fidelity.editor.name")} optional><input aria-label={t("fidelity.editor.name")} value={custom.alias} onChange={(event) => setCustom({ ...custom, alias: event.target.value })} /></EditorField>
           <EditorField label={t("fidelity.editor.amount")} hint={t("fidelity.editor.amountHint")}><input aria-label={t("fidelity.editor.amount")} value={custom.amount} onChange={(event) => setCustom({ ...custom, amount: event.target.value })} inputMode="decimal" /></EditorField>
@@ -213,7 +248,7 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
           </EditorField>
         </>}
       </div>
-      <div className="t3-fidelity-editor-footer">
+      {question.state !== "asking" && <div className="t3-fidelity-editor-footer">
         {saving && <span className="t3-fidelity-editor-saving"><ReloadIcon />{tab === "exchanges"
           ? t("fidelity.editor.checkingName").replace("{name}", exchangeName(exchange.type))
           : t(tab === "wallets" ? "fidelity.editor.reading" : "fidelity.editor.saving")}</span>}
@@ -222,7 +257,7 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
           ? <button className="primary" type="button" onClick={() => { setExchange({ type: selectedExchange, apiKey: "", secret: "", password: "", passphrase: "", active: true }); setStep("form"); }}>{t("fidelity.editor.continue").replace("{name}", exchangeName(selectedExchange))}</button>
           : <button className="primary" type="button" disabled={saving || (tab === "wallets" && !addressValid) || (tab === "brokers" && !brokerIdValid)}
             onClick={() => void submit()}>{saving ? t("fidelity.editor.savingShort") : t(tab === "wallets" ? "fidelity.source.addWallet" : tab === "custom" ? "fidelity.editor.addAsset" : "fidelity.editor.saveTest")}</button>}
-      </div>
+      </div>}
     </DialogContent>
   </Dialog>;
 }

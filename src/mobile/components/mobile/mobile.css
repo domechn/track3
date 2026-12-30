@@ -3573,6 +3573,7 @@ body:has(.fidelity-history, .fidelity-history-detail) {
   .fidelity-custom-actions { display: flex; align-items: center; gap: 8px; margin-top: -4px; }
   .fidelity-custom-actions button { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; border: 1px solid #3a3a3e; border-radius: 999px; background: transparent; color: #b4b6bc; padding: 0; }
   .fidelity-custom-actions button:first-child { flex: 1; width: auto; gap: 8px; color: white; font-size: 13px; font-weight: 500; }
+  .fidelity-custom-actions button.fidelity-custom-fiat { width: auto; padding: 0 14px; color: white; font-size: 13px; font-weight: 500; }
   .fidelity-custom-actions button.is-danger { border-color: #4a2530; color: #ee6a82; }
   .fidelity-custom-actions button svg { width: 18px; height: 18px; }
   .fidelity-custom-actions button:first-child svg { width: 14px; height: 14px; }

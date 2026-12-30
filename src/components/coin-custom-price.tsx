@@ -1,13 +1,14 @@
+import { isFiatOther } from "@/middlelayers/others-fiat";
 import { useEffect, useState } from "react";
 import { getConfiguration } from "@/middlelayers/configuration";
-import type { OtherPrice } from "@/middlelayers/datafetch/types";
+import type { AssetType, OtherPrice } from "@/middlelayers/datafetch/types";
 import { validateCustomPrice } from "@/middlelayers/custom-price";
 
 export default function CoinCustomPrice({
   symbol, assetType, locale, t,
 }: {
   symbol: string;
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   locale: string;
   t: (key: string) => string;
 }) {
@@ -17,8 +18,7 @@ export default function CoinCustomPrice({
     Promise.resolve().then(() => getConfiguration()).then((config) => {
       if (!active) return;
       const row = assetType === "crypto" ? config?.others.find((item) =>
-        !item.attachTo && item.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()
-      ) : undefined;
+        !item.attachTo && !isFiatOther(item) && item.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()) : undefined;
       setPrice(row?.price && validateCustomPrice(row.price, config!.others.map((item) => item.symbol), row.symbol)
         ? row.price : undefined);
     }).catch(() => { if (active) setPrice(undefined); });

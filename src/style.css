@@ -2114,6 +2114,7 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-fidelity-source-head { height: 36px; border-bottom: 1px solid hsl(var(--border)); color: hsl(var(--faint)); font-size: 12px; }
   .t3-fidelity-source-head span:nth-child(4), .t3-fidelity-source-value { text-align: right; }
   .t3-fidelity-source-head span:nth-child(5) { text-align: center; }
+  .t3-fidelity-source-head.fiat-actions, .t3-fidelity-source-row.fiat-actions, .t3-fidelity-source-foot.fiat-actions { grid-template-columns: minmax(220px,1fr) 110px 120px 140px 64px 260px; }
   .t3-fidelity-source-row { min-height: 64px; border-top: 1px solid hsl(var(--rule)); }
   .t3-fidelity-source-skeleton { display: block; height: 14px; border-radius: 4px; background: hsl(var(--raised)); }
   .t3-fidelity-source-skeleton.logo { width: 28px; height: 28px; border-radius: 7px; }

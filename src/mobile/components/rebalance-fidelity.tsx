@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { RebalanceHolding, RebalanceResult, RebalanceTarget } from "@/middlelayers/rebalance";
+import { canTargetHolding } from "@/middlelayers/rebalance";
 import type { CurrencyRateDetail } from "@/middlelayers/types";
 import { useTranslation } from "@/mobile/i18n";
 import PlanIcon from "@/mobile/components/plan-icon";
@@ -160,7 +161,7 @@ export default function RebalanceFidelity({
         <div className="pf-alloc-row" key={`${holding.assetType}:${holding.symbol}`}>
           <div className="pf-asset"><b>{holding.symbol}</b><small>{planAssetName(holding)}</small></div>
           <span className="pf-current">{pct(current)}</span>
-          <label className="pf-target">
+          {canTargetHolding(holding) ? <label className="pf-target">
             <span className="sr-only">{t("rebalance.percentFor").replace("{asset}", holding.symbol)}</span>
             {!target && editingTarget?.key !== `${holding.assetType}:${holding.symbol}` &&
               <span className="pf-set-face" aria-hidden="true"><PlanIcon name="plus" />{t("fidelity.rebalance.setWord")}</span>}
@@ -175,7 +176,7 @@ export default function RebalanceFidelity({
                 onTarget(holding, text === "" ? null : Number(text));
               }} />
             {target && <span>%</span>}
-          </label>
+          </label> : <span className="pf-target" />}
           <div className="pf-alloc-bar" aria-label={t("fidelity.rebalance.barLabel")
             .replace("{asset}", holding.symbol).replace("{current}", pct(current))
             .replace("{target}", target ? pct(target.percent) : t("fidelity.rebalance.notSetLower"))}>

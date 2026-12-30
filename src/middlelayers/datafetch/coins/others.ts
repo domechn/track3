@@ -6,6 +6,9 @@ import {
   WalletCoin,
 } from "../types";
 import { validateCustomPrice } from "@/middlelayers/custom-price";
+import { listAllCurrencyRates, listStoredCurrencyRates } from "@/middlelayers/configuration";
+import { isFiatOther } from "@/middlelayers/others-fiat";
+import { recordOptionalSourceFailure } from "../utils/source-failure";
 
 // Static map from chain analyzer type to the `chain` value the matching
 // analyzer emits. Used only as informational metadata on the merged entry.
@@ -86,22 +89,67 @@ export class OthersAnalyzer implements Analyzer {
     };
   }
 
+  // USD per unit for each fiat code, from fresh rates, else the last stored rate (with a
+  // source warning). A code with no rate at all is left out, like IBKR cash.
+  private async fiatPrices(codes: string[]): Promise<Map<string, number>> {
+    const prices = new Map<string, number>();
+    if (!codes.length) return prices;
+    const usable = (rates: { currency: string; rate: number }[]) => new Map(rates
+      .filter((rate) => Number.isFinite(rate.rate) && rate.rate > 0)
+      .map((rate) => [rate.currency.toUpperCase(), 1 / rate.rate]));
+    let failure: unknown;
+    const fresh = await listAllCurrencyRates().then(usable, (error: unknown) => {
+      failure = error;
+      return new Map<string, number>();
+    });
+    const missing = codes.filter((code) => code !== "USD" && !fresh.has(code));
+    const stored = missing.length
+      ? await listStoredCurrencyRates().then(usable, () => new Map<string, number>())
+      : new Map<string, number>();
+    for (const code of codes) {
+      const price = code === "USD" ? 1 : fresh.get(code) ?? stored.get(code);
+      if (price !== undefined) prices.set(code, price);
+    }
+    if (missing.length) {
+      const error = failure ?? new Error("Fiat rate unavailable");
+      recordOptionalSourceFailure(this, error, "Fiat rate");
+      if (codes.some((code) => !prices.has(code))) recordOptionalSourceFailure(this, error, "Fiat rate missing");
+    }
+    return prices;
+  }
+
   async loadPortfolio(): Promise<WalletCoin[]> {
-    const customSymbols = (this.config.others ?? []).map((item) => item.symbol);
-    return (this.config.others ?? [])
-      .map((o) => {
+    const others = this.config.others ?? [];
+    const customSymbols = others.map((item) => item.symbol);
+    const fiatPrices = await this.fiatPrices(Array.from(new Set(
+      others.filter(isFiatOther).map((o) => o.symbol.trim().toUpperCase()))));
+    return others
+      .flatMap((o): WalletCoin[] => {
         const attached = o.attachTo
           ? this.resolveAttachTo(o.attachTo)
           : null;
-        return {
+        const location = {
+          wallet: attached?.wallet ?? OthersAnalyzer.wallet,
+          chain: attached?.chain ?? "unknown",
+        };
+        if (isFiatOther(o)) {
+          const symbol = o.symbol.trim().toUpperCase();
+          const value = fiatPrices.get(symbol);
+          // Never value fiat at zero: without any rate the entry is reported and skipped.
+          if (value === undefined) return [];
+          return [{
+            symbol, assetType: "fiat", amount: +o.amount, ...location,
+            price: { base: "usd", value },
+          }];
+        }
+        return [{
           symbol: o.symbol,
           assetType: "crypto" as const,
           amount: +o.amount,
-          wallet: attached?.wallet ?? OthersAnalyzer.wallet,
-          chain: attached?.chain ?? "unknown",
+          ...location,
           ...(o.attachTo || !o.price || !validateCustomPrice(o.price, customSymbols, o.symbol)
             ? {} : { customPrice: o.price }),
-        };
+        }];
       });
   }
 

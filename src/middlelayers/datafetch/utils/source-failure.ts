@@ -88,6 +88,8 @@ export const partialEndpointKeys: Record<string, string> = {
   "USDC-FUTURES": "usdcFutures",
   "IBKR cash": "ibkrCash",
   "IBKR cash rate": "ibkrCashRate",
+  "Fiat rate": "fiatRate",
+  "Fiat rate missing": "fiatRateMissing",
 };
 
 export function safePartialEndpoint(label: string): string | undefined {

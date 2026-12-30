@@ -43,6 +43,9 @@ import { BackpackIcon } from "@radix-ui/react-icons";
 import EmptyState from "@/components/empty-state";
 import { AliasRename } from "./alias-rename";
 import { sourceAliasFallback } from "@/components/source-display-name";
+import { canSetAsFiat, isFiatOther, withOtherKind, withOtherSymbol } from "@/middlelayers/others-fiat";
+import { FiatKindDialog, FiatKindQuestionBody, useFiatKindQuestion } from "./fiat-kind-question";
+import type { OtherRow } from "./types";
 
 const CONFIG_LIST_PAGE_SIZE = 30;
 
@@ -64,10 +67,30 @@ const OthersSection = memo(function OthersSection({
   onOthersPageChange,
   onRemove,
   onRename,
+  onOtherUpdate,
   onOpenAttachModal,
   getAttachDisplayLabel,
 }: OthersSectionProps) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const question = useFiatKindQuestion();
+  // The symbol is committed on blur or Enter, so the fiat question is asked once per rename.
+  const [symbolDrafts, setSymbolDrafts] = useState<Record<number, string>>({});
+  const applyRow = (idx: number, row: OtherRow) => {
+    if (onOtherUpdate) onOtherUpdate(idx, row);
+    else onOthersChange(idx, "symbol", row.symbol);
+  };
+  function commitSymbol(idx: number) {
+    const draft = symbolDrafts[idx];
+    if (draft === undefined) return;
+    setSymbolDrafts((current) => {
+      const next = { ...current };
+      delete next[idx];
+      return next;
+    });
+    const row = others[idx];
+    if (!row || draft === row.symbol) return;
+    question.request(withOtherSymbol(row, draft), (saved) => applyRow(idx, saved));
+  }
   const [priceEditor, setPriceEditor] = useState<number | null>(null);
   const [priceValue, setPriceValue] = useState<PriceDraft>(priceDraft());
   const [priceError, setPriceError] = useState(false);
@@ -101,6 +124,7 @@ const OthersSection = memo(function OthersSection({
               onAdd={onAdd}
               others={others}
               baseCurrency={baseCurrency}
+              locale={locale}
             />
           </div>
         </CardHeader>
@@ -150,15 +174,16 @@ const OthersSection = memo(function OthersSection({
                             maxLength={50}
                             name="symbol"
                             placeholder={t("config.placeholder.symbol")}
-                            value={o.symbol}
+                            value={symbolDrafts[globalIdx] ?? o.symbol}
                             autoComplete="off"
-                            onChange={(e) =>
-                              onOthersChange(
-                                globalIdx,
-                                "symbol",
-                                e.target.value,
-                              )
-                            }
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setSymbolDrafts((current) => ({ ...current, [globalIdx]: value }));
+                            }}
+                            onBlur={() => commitSymbol(globalIdx)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") commitSymbol(globalIdx);
+                            }}
                           />
                         </TableCell>
                         <TableCell>
@@ -219,7 +244,17 @@ const OthersSection = memo(function OthersSection({
                                 <Link2Icon className="h-4 w-4 text-muted-foreground/50 hover:text-muted-foreground" />
                               </Button>
                             )}
-                            {!o.attachTo && <Button size="sm" variant="ghost" className="min-h-11"
+                            {isFiatOther(o) && <Button size="sm" variant="ghost" className="min-h-11"
+                              aria-label={t("config.others.fiat.change").replace("{code}", o.symbol)}
+                              onClick={() => question.change(o, (saved) => applyRow(globalIdx, saved))}>
+                              {t("config.others.fiat.label")}
+                            </Button>}
+                            {canSetAsFiat(o) && <Button size="sm" variant="ghost" className="min-h-11"
+                              aria-label={t("config.others.fiat.setAsFiatFor").replace("{code}", o.symbol)}
+                              onClick={() => applyRow(globalIdx, withOtherKind(o, "fiat"))}>
+                              {t("config.others.fiat.setAsFiat")}
+                            </Button>}
+                            {!o.attachTo && !isFiatOther(o) && <Button size="sm" variant="ghost" className="min-h-11"
                               aria-label={`${t("config.customPrice.editFor").replace("{symbol}", o.symbol)}, ${priceLabel}`}
                               onClick={() => { setPriceEditor(globalIdx); setPriceValue(priceDraft(o.price, baseCurrency?.rate)); setPriceError(false); }}>
                               {priceLabel}
@@ -273,6 +308,7 @@ const OthersSection = memo(function OthersSection({
           )}
         </CardContent>
       </Card>
+      <FiatKindDialog question={question} t={t} locale={locale} />
       <Dialog open={priceEditor !== null} onOpenChange={(open) => { if (!open) setPriceEditor(null); }}>
         <DialogContent className="t3-source-editor sm:max-w-[425px]">
           <DialogHeader>
@@ -295,12 +331,15 @@ function AddOtherDialog({
   onAdd,
   others,
   baseCurrency,
+  locale,
 }: {
   t: (key: string) => string;
   onAdd: (val: OtherDraft) => void;
   others: OthersSectionProps["others"];
   baseCurrency?: OthersSectionProps["baseCurrency"];
+  locale: string;
 }) {
+  const question = useFiatKindQuestion();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<OtherDraft>({
     symbol: "",
@@ -316,16 +355,18 @@ function AddOtherDialog({
     }
     const parsed = parsePriceDraft(priceValue, others, draft.symbol, undefined, baseCurrency?.rate);
     if (!parsed.valid) { setPriceError(true); return; }
-    onAdd({
+    question.request({
       ...draft,
       amount: parseAmountInput(amountDraft),
       ...(parsed.price ? { price: parsed.price } : {}),
+    }, (entry) => {
+      onAdd(entry);
+      setDraft({ symbol: "", amount: 0 });
+      setAmountDraft("");
+      setPriceValue(priceDraft());
+      setPriceError(false);
+      setOpen(false);
     });
-    setDraft({ symbol: "", amount: 0 });
-    setAmountDraft("");
-    setPriceValue(priceDraft());
-    setPriceError(false);
-    setOpen(false);
   }
 
   return (
@@ -336,7 +377,12 @@ function AddOtherDialog({
           {t("config.addSymbol")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="t3-source-editor sm:max-w-[425px]">
+      <DialogContent className="t3-source-editor sm:max-w-[425px]" onEscapeKeyDown={(event) => {
+        // Escape on the fiat question goes back to the form with its values.
+        if (question.state === "asking") { event.preventDefault(); question.dismiss(); }
+      }}>
+        {question.state === "asking" ? <FiatKindQuestionBody question={question} t={t} locale={locale}
+          Title={DialogTitle} Description={DialogDescription} Footer={DialogFooter} /> : <>
         <DialogHeader>
           <DialogTitle>{t("config.addOther")}</DialogTitle>
           <DialogDescription>
@@ -396,6 +442,7 @@ function AddOtherDialog({
             {t("config.saveChanges")}
           </Button>
         </DialogFooter>
+        </>}
       </DialogContent>
     </Dialog>
   );

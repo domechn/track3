@@ -1,3 +1,4 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { CurrencyRateDetail, LatestAssetsPercentageData, TDateRange, TopCoinsRankData } from "@/middlelayers/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/mobile/components/ui/card";
@@ -73,7 +74,7 @@ const App = ({ dateRange, currency }: { dateRange: TDateRange; currency?: Curren
       .filter(Boolean)
       .sort((a, b) => a!.rank - b!.rank) as {
       coin: string;
-      assetType: "crypto" | "stock";
+      assetType: AssetType;
       rank: number;
       change: number;
     }[];

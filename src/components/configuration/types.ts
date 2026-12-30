@@ -1,5 +1,6 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { CurrencyRateDetail } from "@/middlelayers/types";
-import { OtherAttachment, OtherPrice } from "@/middlelayers/datafetch/types";
+import { OtherAttachment, OtherKind, OtherPrice } from "@/middlelayers/datafetch/types";
 
 // --- Row data types for each config section ---
 
@@ -34,6 +35,7 @@ export interface OtherRow {
   amount: number;
   attachTo?: OtherAttachment;
   price?: OtherPrice;
+  kind?: OtherKind;
 }
 
 // --- Draft config types for add dialogs ---
@@ -69,6 +71,7 @@ export interface OtherDraft {
   amount: number;
   attachTo?: OtherAttachment;
   price?: OtherPrice;
+  kind?: OtherKind;
 }
 
 // --- Option types for selects ---
@@ -83,7 +86,7 @@ export interface SelectOption {
 export interface QuickLookItem {
   symbol: string;
   amount: number;
-  assetType?: "crypto" | "stock";
+  assetType?: AssetType;
 }
 
 // --- Summary cards props ---
@@ -212,6 +215,8 @@ export interface OthersSectionProps {
   onOthersPageChange: (page: number) => void;
   onRemove: (idx: number) => void;
   onRename?: (idx: number, alias: string) => void;
+  // Replaces a whole row: symbol commits and fiat answers change more than one field.
+  onOtherUpdate?: (idx: number, row: OtherRow) => void;
   onOpenAttachModal: (idx: number) => void;
   getAttachDisplayLabel: (a: OtherAttachment) => string;
 }

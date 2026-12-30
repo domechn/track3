@@ -58,7 +58,7 @@ export async function getStockPrices(symbols: string[], signal?: AbortSignal): P
 export async function knownCryptoSymbols(): Promise<Set<string>> {
   try {
     const all = await ASSET_HANDLER.listAssetsAfterCreatedAt(undefined, 5000);
-    return new Set(all.filter((asset) => asset.assetType !== "stock").map((asset) => asset.symbol.toUpperCase()));
+    return new Set(all.filter((asset) => asset.assetType !== "stock" && asset.assetType !== "fiat").map((asset) => asset.symbol.toUpperCase()));
   } catch {
     return new Set();
   }

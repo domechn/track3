@@ -4,7 +4,7 @@ import {
 } from "@/middlelayers/charts";
 import { Asset, CurrencyRateDetail, QuoteColor } from "@/middlelayers/types";
 import { getAssetIdentity, getAssetType } from "@/middlelayers/datafetch/utils/coins";
-import { isBrokerCashSymbol } from "@/middlelayers/entities/currency";
+import { isCashHolding } from "@/middlelayers/entities/currency";
 import { positiveNegativeTextClass } from "@/utils/color";
 import {
   currencyWrapper,
@@ -94,7 +94,7 @@ const App = ({
     function getPriceChangePercentage(asset: Asset) {
       const basePrice = basePriceMap.get(getAssetIdentity(asset));
 
-      if (getAssetType(asset) === "stock" && isBrokerCashSymbol(asset.symbol) ||
+      if (isCashHolding({ assetType: getAssetType(asset), symbol: asset.symbol }) ||
         !Number.isFinite(asset.price) || asset.price <= 0 ||
         basePrice === undefined || !Number.isFinite(basePrice) || basePrice <= 0) {
         return null;

@@ -1,3 +1,4 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   getCachedPreferCurrency,
@@ -154,7 +155,7 @@ const App = ({
   const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [quickLookLoading, setQuickLookLoading] = useState(false);
   const [quickLookData, setQuickLookData] = useState<
-    { symbol: string; amount: number; assetType?: "crypto" | "stock" }[]
+    { symbol: string; amount: number; assetType?: AssetType }[]
   >([]);
   const [quickLookTitle, setQuickLookTitle] = useState("");
   const [quickLookRefresh, setQuickLookRefresh] = useState<() => void>();

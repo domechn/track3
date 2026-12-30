@@ -1,3 +1,4 @@
+import { hasActiveCustomPrice } from "@/middlelayers/others-fiat";
 import { Doughnut } from "react-chartjs-2";
 import {
   CurrencyRateDetail,
@@ -73,7 +74,7 @@ const App = ({
       if (active) setStableSymbols(new Set(symbols.map((symbol) => symbol.toUpperCase())));
     }).catch(() => undefined);
     void getConfiguration().then((config) => {
-      if (active) setCustomSymbols(new Set(config?.others?.filter((item) => !!item.price)
+      if (active) setCustomSymbols(new Set(config?.others?.filter(hasActiveCustomPrice)
         .map((item) => item.symbol.toUpperCase()) ?? []));
     }).catch(() => undefined);
     return () => { active = false; };

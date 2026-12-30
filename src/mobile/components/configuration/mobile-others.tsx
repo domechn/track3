@@ -19,6 +19,23 @@ import { encodedAttachTo, parseAttachTo } from "@/utils/attach-to";
 import type { SelectOption } from "@/components/configuration/types";
 import { AliasRename } from "@/components/configuration/alias-rename";
 import { sourceAliasFallback } from "@/components/source-display-name";
+import { Switch } from "@/components/ui/switch";
+import { canSetAsFiat, isFiatCode, isFiatOther, withOtherKind, withOtherSymbol } from "@/middlelayers/others-fiat";
+import { fiatQuestionText, useFiatKindQuestion, type FiatKindQuestion } from "@/components/configuration/fiat-kind-question";
+
+// The fiat question as a bottom sheet over the editor; closing it keeps the editor open.
+function FiatKindSheet({ question, t, locale }: { question: FiatKindQuestion; t: (key: string) => string; locale: string }) {
+  if (question.state !== "asking") return null;
+  const text = fiatQuestionText(t, locale, question.code ?? "");
+  return <ConfirmSheet title={text.title} onDismiss={question.dismiss}>
+    <div data-testid="fiat-kind-question" data-state={question.state} className="space-y-2">
+      <p className="pt-2 text-center font-semibold">{text.title}</p>
+      <p className="pb-2 text-center text-sm text-muted-foreground">{text.detail}</p>
+      <Button className="min-h-12 w-full" onClick={() => question.answer("fiat")}>{t("config.others.fiat.yes")}</Button>
+      <Button variant="outline" className="min-h-12 w-full" onClick={() => question.answer("crypto")}>{t("config.others.fiat.no")}</Button>
+    </div>
+  </ConfirmSheet>;
+}
 
 function displayPriceAmount(value: string) {
   if (!/^\d+(?:\.\d*)?$/.test(value)) return value;
@@ -43,7 +60,8 @@ export function MobileOthers(props: {
   attachOptions?: SelectOption[];
   attachLabel?: (attachment: NonNullable<OtherRow["attachTo"]>) => string;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const question = useFiatKindQuestion();
   const [editor, setEditor] = useState<{ index: number | null; value: OtherRow; amount: string; priceDraft: PriceDraft }>();
   const [removal, setRemoval] = useState<number | null>(null);
   const [menu, setMenu] = useState<number | null>(null);
@@ -90,15 +108,44 @@ export function MobileOthers(props: {
       setError(t("mobile.others.invalid"));
       return;
     }
-    const parsed = parsePriceDraft(editor.priceDraft, props.others, editor.value.symbol, editor.value.price, props.baseCurrency?.rate);
-    if (!parsed.valid) { setError(t("config.customPrice.invalid")); return; }
-    const value = { ...editor.value, symbol: editor.value.symbol.trim().toUpperCase(), amount };
-    if (parsed.price) value.price = parsed.price;
-    else delete value.price;
+    const symbol = editor.value.symbol.trim().toUpperCase();
+    const original = editor.index === null ? undefined : props.others[editor.index];
+    // A new symbol drops an earlier answer, so the new code is asked about.
+    const entry = original ? withOtherSymbol({ ...editor.value, symbol: original.symbol, amount }, symbol)
+      : { ...editor.value, symbol, amount };
+    question.request(entry, (answered) => {
+      if (answered.kind !== entry.kind) setEditor({ ...editor, value: { ...editor.value, kind: answered.kind } });
+      finishSave(answered);
+    });
+  };
+  const finishSave = (entry: OtherRow) => {
+    if (!editor) return;
+    const value = { ...entry };
+    if (!isFiatOther(value)) {
+      const parsed = parsePriceDraft(editor.priceDraft, props.others, value.symbol, editor.value.price, props.baseCurrency?.rate);
+      if (!parsed.valid) { setError(t("config.customPrice.invalid")); return; }
+      if (parsed.price) value.price = parsed.price;
+      else delete value.price;
+    }
+    // A fiat entry keeps the price it had, unused, so switching back to No restores it.
     props.onSave(editor.index, value);
     setEditor(undefined);
   };
-  const unitPrice = (other: OtherRow) => other.price?.kind === "manual" ? other.price.usd
+  const fiatEditor = !!editor && isFiatOther(editor.value);
+  const fiatSwitch = editor && isFiatCode(editor.value.symbol) && editor.value.kind !== undefined &&
+    (editor.index === null || editor.value.symbol.trim().toUpperCase() === props.others[editor.index]?.symbol.trim().toUpperCase())
+    ? <div className="flex items-start justify-between gap-3 py-1">
+      <div><span id="fiat-kind-switch-label" className="block text-sm font-medium">{t("config.others.fiat.switch")}</span>
+        <small className="block text-xs text-muted-foreground">{t("config.others.fiat.switchHint")}</small></div>
+      <Switch aria-labelledby="fiat-kind-switch-label" checked={editor.value.kind === "fiat"}
+        onCheckedChange={(checked) => setEditor({ ...editor, value: withOtherKind(editor.value, checked ? "fiat" : "crypto") })} />
+    </div> : null;
+  const fiatActions = (other: OtherRow, index: number, className = "ios-d3-text-action min-h-11 text-sm") => canSetAsFiat(other)
+    ? <button type="button" className={className}
+      aria-label={t("config.others.fiat.setAsFiatFor").replace("{code}", other.symbol)}
+      onClick={() => props.onSave(index, withOtherKind(other, "fiat"))}>{t("config.others.fiat.setAsFiat")}</button> : null;
+  const unitPrice = (other: OtherRow) => isFiatOther(other) ? referencePrices[`fiat:${other.symbol.trim().toUpperCase()}`] ?? 0
+    : other.price?.kind === "manual" ? other.price.usd
     : other.price?.kind === "follow" ? (referencePrices[`${other.price.assetType}:${other.price.symbol}`] ?? 0) * other.price.ratio
     : 0;
   const assetValue = (other: OtherRow) => other.amount * unitPrice(other);
@@ -118,7 +165,7 @@ export function MobileOthers(props: {
           <div><button type="button" className="fidelity-custom-name" aria-label={`${t("goals.edit")} ${other.symbol}`}
             aria-describedby={`fidelity-custom-detail-${index}`} onClick={() => open(index)}><strong id={`fidelity-custom-symbol-${index}`}>{other.symbol}</strong></button><small id={`fidelity-custom-detail-${index}`} title={other.alias || other.symbol}>{other.alias || other.symbol} · {other.amount.toLocaleString("en-US")}</small></div></div>
         <div className="fidelity-custom-details">
-          <div><span>{other.price?.kind === "manual" ? t("fidelity.settings.custom.manual") : other.price?.kind === "follow"
+          <div><span>{isFiatOther(other) ? t("config.others.fiat.label") : other.price?.kind === "manual" ? t("fidelity.settings.custom.manual") : other.price?.kind === "follow"
             ? t("fidelity.settings.custom.follows").replace("{symbol}", other.price.symbol)
             : t("fidelity.settings.custom.market")} · {unitPrice(other) ? money(unitPrice(other)) : "—"}</span>
             <small>{t("fidelity.settings.custom.attached").replace("{source}", other.attachTo
@@ -130,6 +177,7 @@ export function MobileOthers(props: {
           <button type="button" aria-labelledby={`fidelity-custom-attach-${index} fidelity-custom-symbol-${index}`}
             onClick={() => props.onAttach(index)}><Link2Icon aria-hidden="true" />
             <span id={`fidelity-custom-attach-${index}`}>{t("fidelity.settings.custom.attach")}</span></button>
+          {fiatActions(other, index, "fidelity-custom-fiat")}
           <AliasRename alias={other.alias} name={other.alias || other.symbol} fallback={sourceAliasFallback("custom", other.symbol)}
             names={props.renameNames ?? props.others.map((item) => item.alias || item.symbol)}
             index={(props.renameOffset ?? 0) + index}
@@ -168,7 +216,8 @@ export function MobileOthers(props: {
             <div className="fidelity-editor-input"><input id="fidelity-custom-amount" inputMode="decimal" value={editor.amount}
               onChange={(event) => setEditor({ ...editor, amount: event.target.value })} /></div>
             <small>{t("fidelity.settings.custom.amountHint")}</small></div>
-          <div className="fidelity-editor-field"><label>{t("fidelity.settings.custom.price")}</label>
+          {fiatSwitch && <div className="fidelity-editor-field">{fiatSwitch}</div>}
+          {!fiatEditor && <><div className="fidelity-editor-field"><label>{t("fidelity.settings.custom.price")}</label>
             <div className="fidelity-custom-segment" role="radiogroup" aria-label={t("fidelity.settings.custom.price")}>
               {(["market", "manual", "follow"] as const).map((kind, kindIndex, kinds) => <button key={kind} type="button"
                 role="radio" aria-checked={editor.priceDraft.kind === kind}
@@ -204,7 +253,7 @@ export function MobileOthers(props: {
               onChange={(event) => setEditor({ ...editor, priceDraft: { ...editor.priceDraft, symbol: event.target.value } })} /></div></div>
             <div className="fidelity-editor-field"><label htmlFor="fidelity-custom-ratio">{t("fidelity.settings.custom.ratio")}</label>
               <div className="fidelity-editor-input"><input id="fidelity-custom-ratio" inputMode="decimal" value={editor.priceDraft.ratio}
-                onChange={(event) => setEditor({ ...editor, priceDraft: { ...editor.priceDraft, ratio: event.target.value } })} /></div></div></>}
+                onChange={(event) => setEditor({ ...editor, priceDraft: { ...editor.priceDraft, ratio: event.target.value } })} /></div></div></>}</>}
           <div className="fidelity-editor-field"><label htmlFor="fidelity-custom-attach">{t("fidelity.settings.custom.attachSource")}</label>
             <Select value={editor.value.attachTo ? encodedAttachTo(editor.value.attachTo) : "__none__"} onValueChange={(value) => setEditor({ ...editor, value: { ...editor.value, attachTo: parseAttachTo(value === "__none__" ? "" : value) } })}><SelectTrigger id="fidelity-custom-attach" className="min-w-0"><SelectValue /></SelectTrigger><SelectContent>
               <SelectItem value="__none__">{t("fidelity.settings.custom.standalone")}</SelectItem>
@@ -216,6 +265,7 @@ export function MobileOthers(props: {
           <button type="button" className="is-primary" onClick={save}>{t(editor.index === null ? "fidelity.settings.custom.addAsset" : "common.save")}</button></footer>
       </div>
     </ModalPage>}
+    <FiatKindSheet question={question} t={t} locale={locale} />
     {removal !== null && <ConfirmSheet title={t("config.removeDialogTitle")} onDismiss={() => setRemoval(null)}>
       <p className="py-2 text-center">{t("config.removeDialogDesc")}</p>
       <Button variant="destructive" className="min-h-12 w-full" onClick={() => { props.onRemove(removal); setRemoval(null); }}>{t("common.delete")}</Button>
@@ -237,10 +287,11 @@ export function MobileOthers(props: {
         <button className="min-h-11 min-w-0 flex-1 text-left" aria-label={`${t("goals.edit")} ${other.symbol}`} onClick={() => open(index)}>
           <span className="block truncate font-medium">{other.alias || other.symbol}</span>
           <span className="block truncate text-xs text-muted-foreground">{other.amount.toLocaleString()} {other.symbol}
-            {!other.attachTo && other.price ? ` · ${t(validateCustomPrice(other.price, customSymbols, other.symbol)
+            {isFiatOther(other) ? ` · ${t("config.others.fiat.label")}` : !other.attachTo && other.price ? ` · ${t(validateCustomPrice(other.price, customSymbols, other.symbol)
               ? `config.customPrice.${other.price.kind}` : "config.customPrice.invalidRule")}` : ""}
           </span>
         </button>
+        {fiatActions(other, index)}
         <AliasRename alias={other.alias} name={other.alias || other.symbol} fallback={sourceAliasFallback("custom", other.symbol)}
           names={props.renameNames ?? props.others.map((item) => item.alias || item.symbol)}
           index={(props.renameOffset ?? 0) + index}
@@ -262,12 +313,14 @@ export function MobileOthers(props: {
         <div className="space-y-2"><Label htmlFor="other-alias">{t("config.formAlias")}</Label><Input id="other-alias" className="min-h-12 text-base" autoComplete="off" value={editor.value.alias ?? ""} onChange={(event) => setEditor({ ...editor, value: { ...editor.value, alias: event.target.value } })} /></div>
         <div className="space-y-2"><Label htmlFor="other-symbol">{t("config.formSymbol")}</Label><Input id="other-symbol" className="min-h-12 text-base" autoComplete="off" autoCapitalize="characters" value={editor.value.symbol} onChange={(event) => setEditor({ ...editor, value: { ...editor.value, symbol: event.target.value } })} /></div>
         <div className="space-y-2"><Label htmlFor="other-amount">{t("config.formAmount")}</Label><Input id="other-amount" className="min-h-12 text-base" inputMode="decimal" value={editor.amount} onChange={(event) => setEditor({ ...editor, amount: event.target.value })} /></div>
-        {!editor.value.attachTo && <CustomPriceFields draft={editor.priceDraft}
+        {fiatSwitch}
+        {!editor.value.attachTo && !fiatEditor && <CustomPriceFields draft={editor.priceDraft}
           onChange={(next) => setEditor({ ...editor, priceDraft: next })} t={t}
           currency={props.baseCurrency?.currency} rate={props.baseCurrency?.rate} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
     </ModalPage>}
+    <FiatKindSheet question={question} t={t} locale={locale} />
     {removal !== null && <ConfirmSheet title={t("config.removeDialogTitle")} onDismiss={() => setRemoval(null)}>
         <p className="py-2 text-center">{t("config.removeDialogDesc")}</p>
         <Button variant="destructive" className="min-h-12 w-full" onClick={() => { props.onRemove(removal); setRemoval(null); }}>{t("common.delete")}</Button>

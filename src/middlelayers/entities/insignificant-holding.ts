@@ -1,5 +1,5 @@
 import type { AssetType } from "../datafetch/types";
-import { isBrokerCashSymbol } from "./currency";
+import { isCashHolding } from "./currency";
 
 export const INSIGNIFICANT_HOLDING_USD = 1;
 
@@ -17,6 +17,5 @@ export function isInsignificantHolding(holding: {
     holding.value < INSIGNIFICANT_HOLDING_USD &&
     holding.symbol.toUpperCase() !== "USDT" &&
     !holding.customPrice &&
-    !(holding.isBrokerCash ??
-      (holding.assetType === "stock" && isBrokerCashSymbol(holding.symbol)));
+    !(holding.isBrokerCash ?? isCashHolding(holding));
 }

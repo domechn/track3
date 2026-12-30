@@ -1,3 +1,4 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckIcon, ExclamationTriangleIcon, ReloadIcon } from "@radix-ui/react-icons";
@@ -108,7 +109,7 @@ export default function PartialOverviewFidelity({ view, statuses, currency, quot
       </section>
       <section className="fd-card fd-partial-holdings"><div className="fd-card-heading"><h3>{t("overview.design.holdings")}</h3><span>{t("fidelity.refresh.holdingsCount").replace("{count}", String(holdings.length)).replace("{source}", provider)}</span></div>
         <div className="fd-partial-table"><div className="fd-partial-table-head"><span>{t("fidelity.loading.asset")}</span><span>{t("fidelity.loading.value")}</span><span>7D</span></div>
-          {holdings.map((asset) => <Link key={`${asset.assetType}:${asset.symbol}`} to={buildAssetDetailsPath({ symbol: asset.symbol, assetType: asset.assetType as "crypto" | "stock" })}>
+          {holdings.map((asset) => <Link key={`${asset.assetType}:${asset.symbol}`} to={buildAssetDetailsPath({ symbol: asset.symbol, assetType: asset.assetType as AssetType })}>
             <span><b>{asset.symbol}</b><small>{asset.missing ? t("fidelity.refresh.onlyIn").replace("{source}", provider) : total ? `${(asset.value / total * 100).toFixed(1)}%` : "—"}</small></span>
             <span>{asset.missing ? "—" : amount(asset.value, currency)}</span><span>—</span>
           </Link>)}</div>

@@ -585,6 +585,10 @@ export async function listAllCurrencyRates() {
   return CURRENCY_RATE_HANDLER.listCurrencyRates();
 }
 
+export async function listStoredCurrencyRates() {
+  return CURRENCY_RATE_HANDLER.listStoredCurrencyRates();
+}
+
 export function getDefaultCurrencyRate() {
   return CURRENCY_RATE_HANDLER.getDefaultCurrencyRate();
 }
