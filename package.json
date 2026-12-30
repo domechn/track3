@@ -92,7 +92,7 @@
     "undici": "^7.29.1",
     "nanoid": "^3.3.17",
     "@babel/core": "^7.29.6",
-    "tar": "^8.1.0",
+    "tar": "^8.1.9",
     "postcss": "^8.5.24",
     "browserslist": "^4.29.0",
     "decode-uri-component": "^0.5.0",
