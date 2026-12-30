@@ -1,3 +1,4 @@
+import { isHiddenAsset } from "./hidden-symbols";
 import type { AssetType } from "@/middlelayers/datafetch/types";
 import { invoke } from "@tauri-apps/api/core";
 import { v4 as uuidv4 } from "uuid";
@@ -45,6 +46,7 @@ import { fetchStockPrices } from "./datafetch/utils/price";
 import { COIN_PRICE_ISSUES, normalizedCoinSymbol, supportedCoinSymbol, type CoinPriceResult } from "./datafetch/coins/price";
 import { isBrokerCashSymbol, isCashHolding } from "./entities/currency";
 import { hasActiveCustomPrice, isFiatOther } from "./others-fiat";
+import { encodeStoredAssetRows } from "./entities/fiat-storage";
 import { isInsignificantHolding } from "./entities/insignificant-holding";
 import { WalletAnalyzer } from "./wallet";
 import { OthersAnalyzer } from "./datafetch/coins/others";
@@ -547,8 +549,9 @@ export async function refreshAllData(
           payload: {
             operationUuid: operation.operationUuid,
             createdAt: refreshCreatedAt,
-            assets: refreshAssets,
-            txns: transactions,
+            // Fiat holdings go out in the stored form that 0.9.32 also accepts.
+            assets: encodeStoredAssetRows(refreshAssets),
+            txns: encodeStoredAssetRows(transactions),
             ...(partial ? { partial } : {}),
           },
           result: {
@@ -709,7 +712,7 @@ export function generateTransactions(
           currentPrices[getAssetIdentity(lastAsset)] > 0 &&
           Number.isFinite(lastAsset.price) && lastAsset.price > 0 &&
           (Number.isFinite(lastAsset.value) ? lastAsset.value : lastAsset.amount * lastAsset.price) < 1) &&
-        !blacklisted.has(lastAsset.symbol.toUpperCase()),
+        !isHiddenAsset(blacklisted, lastAsset),
     )
     .map((la) => {
       if (amountsMatchForRefresh(la.amount, 0, la.price)) {
@@ -899,7 +902,7 @@ async function queryWalletCoinValueContext(
   const now = Date.now();
   const blacklisted = new Set(blacklistedSymbols);
   const lastTotal = lastAssets.reduce((total, asset) =>
-    total + (!blacklisted.has(asset.symbol.toUpperCase()) &&
+    total + (!isHiddenAsset(blacklisted, asset) &&
       Number.isFinite(asset.value) && asset.value > 0 ? asset.value : 0), 0);
   const lastValues = new Map<string, number>();
   for (const asset of lastAssets) {
@@ -1173,7 +1176,7 @@ function resolveWalletCoins(
   const blacklistedSymbols = canonicalization.blacklistedSymbols ?? [];
   if (blacklistedSymbols.length > 0) {
     return filteredTotals.filter(
-      (t) => !blacklistedSymbols.includes(t.symbol.toUpperCase()),
+      (t) => !isHiddenAsset(blacklistedSymbols, t),
     );
   }
 
@@ -1255,14 +1258,14 @@ async function queryCoinsDataByWalletCoins(
   const lastValueByIdentity = new Map<string, number>();
   const lastTotal = lastAssets.reduce((sum, asset) => {
     if (!Number.isFinite(asset.value) || asset.value <= 0 ||
-      blacklistedSymbols.includes(asset.symbol.toUpperCase())) return sum;
+      isHiddenAsset(blacklistedSymbols, asset)) return sum;
     const identity = getAssetIdentity(asset);
     lastValueByIdentity.set(identity, (lastValueByIdentity.get(identity) ?? 0) + asset.value);
     return sum + asset.value;
   }, 0);
   const unresolved = new Map<string, LiveMissingSymbol>();
   for (const asset of assets) {
-    if (asset.amount <= 0 || blacklistedSymbols.includes(asset.symbol.toUpperCase())) continue;
+    if (asset.amount <= 0 || isHiddenAsset(blacklistedSymbols, asset)) continue;
     const identity = getAssetIdentity(asset);
     if (pricedIdentities.has(identity)) continue;
     unresolved.set(identity, {

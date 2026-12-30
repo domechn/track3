@@ -90,7 +90,7 @@ export class OthersAnalyzer implements Analyzer {
   }
 
   // USD per unit for each fiat code, from fresh rates, else the last stored rate (with a
-  // source warning). A code with no rate at all is left out, like IBKR cash.
+  // source warning). A code with no rate at all has no price here.
   private async fiatPrices(codes: string[]): Promise<Map<string, number>> {
     const prices = new Map<string, number>();
     if (!codes.length) return prices;
@@ -135,11 +135,12 @@ export class OthersAnalyzer implements Analyzer {
         if (isFiatOther(o)) {
           const symbol = o.symbol.trim().toUpperCase();
           const value = fiatPrices.get(symbol);
-          // Never value fiat at zero: without any rate the entry is reported and skipped.
-          if (value === undefined) return [];
+          // Never value fiat at zero. Without any rate the holding goes out unpriced: the
+          // refresh then keeps the latest snapshot price for it (a missing quote, so no
+          // transaction), and without one it is left out of the snapshot.
           return [{
             symbol, assetType: "fiat", amount: +o.amount, ...location,
-            price: { base: "usd", value },
+            ...(value === undefined ? {} : { price: { base: "usd" as const, value } }),
           }];
         }
         return [{

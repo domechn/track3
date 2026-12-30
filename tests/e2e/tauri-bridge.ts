@@ -45,6 +45,7 @@ type BridgeOptions = {
   seedPartialSnapshot?: boolean;
   customPriceFixture?: boolean;
   // Others entries with fiat codes: a confirmed fiat row, an unanswered one and a crypto one.
+  // The saved fiat row uses the stored form (stock "HKD..FIAT", see entities/fiat-storage.ts).
   othersFiatFixture?: boolean;
   summaryRangeFixture?: "many" | "one";
   dailyChangesFixture?: 30 | 90 | 264;
@@ -359,14 +360,14 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
   }
   if (othersFiatFixture) {
     db.run("UPDATE configuration SET data = ? WHERE id = 12", [
-      "configs:\n  groupUSD: false\nothers:\n  - symbol: HKD\n    alias: Bank account\n    amount: 8000\n    kind: fiat\n" +
+      "configs:\n  groupUSD: false\nothers:\n  - symbol: HKD\n    alias: Bank account\n    amount: 8000\n    kind: fiat\n    kindSymbol: HKD\n" +
       "  - symbol: CAD\n    amount: 250\n  - symbol: NOVA\n    amount: 1200\n    price:\n      kind: manual\n      usd: 0.42\n      setAt: '2026-11-01T10:00:00.000Z'\n",
     ]);
     db.run(`INSERT INTO currency_rates (currency, alias, symbol, rate, priority, updatedAt) VALUES
       ('HKD', 'Hong Kong dollar', '$', 7.8, 1, '2099-01-01T00:00:00.000Z'),
       ('CAD', 'Canadian dollar', '$', 1.37, 2, '2099-01-01T00:00:00.000Z')`);
     db.run(`INSERT INTO assets_v2 (uuid, createdAt, wallet, asset_type, symbol, amount, value, price) VALUES
-      ('snapshot-new', '2024-01-02T00:00:00.000Z', ?, 'fiat', 'HKD', 8000, 1025.64, 0.128205)`, [md5("others")]);
+      ('snapshot-new', '2024-01-02T00:00:00.000Z', ?, 'stock', 'HKD..FIAT', 8000, 1025.64, 0.128205)`, [md5("others")]);
   }
   if (customPriceFixture) {
     db.run("UPDATE configuration SET data = ? WHERE id = 12", [

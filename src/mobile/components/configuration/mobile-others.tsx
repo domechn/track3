@@ -20,7 +20,7 @@ import type { SelectOption } from "@/components/configuration/types";
 import { AliasRename } from "@/components/configuration/alias-rename";
 import { sourceAliasFallback } from "@/components/source-display-name";
 import { Switch } from "@/components/ui/switch";
-import { canSetAsFiat, isFiatCode, isFiatOther, withOtherKind, withOtherSymbol } from "@/middlelayers/others-fiat";
+import { answeredKind, canSetAsFiat, isFiatCode, isFiatOther, withOtherKind, withOtherSymbol } from "@/middlelayers/others-fiat";
 import { fiatQuestionText, useFiatKindQuestion, type FiatKindQuestion } from "@/components/configuration/fiat-kind-question";
 
 // The fiat question as a bottom sheet over the editor; closing it keeps the editor open.
@@ -114,7 +114,9 @@ export function MobileOthers(props: {
     const entry = original ? withOtherSymbol({ ...editor.value, symbol: original.symbol, amount }, symbol)
       : { ...editor.value, symbol, amount };
     question.request(entry, (answered) => {
-      if (answered.kind !== entry.kind) setEditor({ ...editor, value: { ...editor.value, kind: answered.kind } });
+      if (answeredKind(answered) !== answeredKind(entry)) {
+        setEditor({ ...editor, value: { ...editor.value, kind: answered.kind, kindSymbol: answered.kindSymbol } });
+      }
       finishSave(answered);
     });
   };
@@ -132,12 +134,12 @@ export function MobileOthers(props: {
     setEditor(undefined);
   };
   const fiatEditor = !!editor && isFiatOther(editor.value);
-  const fiatSwitch = editor && isFiatCode(editor.value.symbol) && editor.value.kind !== undefined &&
+  const fiatSwitch = editor && isFiatCode(editor.value.symbol) && answeredKind(editor.value) !== undefined &&
     (editor.index === null || editor.value.symbol.trim().toUpperCase() === props.others[editor.index]?.symbol.trim().toUpperCase())
     ? <div className="flex items-start justify-between gap-3 py-1">
       <div><span id="fiat-kind-switch-label" className="block text-sm font-medium">{t("config.others.fiat.switch")}</span>
         <small className="block text-xs text-muted-foreground">{t("config.others.fiat.switchHint")}</small></div>
-      <Switch aria-labelledby="fiat-kind-switch-label" checked={editor.value.kind === "fiat"}
+      <Switch aria-labelledby="fiat-kind-switch-label" checked={answeredKind(editor.value) === "fiat"}
         onCheckedChange={(checked) => setEditor({ ...editor, value: withOtherKind(editor.value, checked ? "fiat" : "crypto") })} />
     </div> : null;
   const fiatActions = (other: OtherRow, index: number, className = "ios-d3-text-action min-h-11 text-sm") => canSetAsFiat(other)

@@ -1,3 +1,4 @@
+import { isStoredFiatSymbol } from "@/middlelayers/entities/fiat-storage";
 import { listAllCurrencyRates } from "../../../configuration";
 import { HttpRequestError, sendHttpTextRequest } from "../../utils/http";
 import { StockBroker, applyMarketSuffix } from "./stock-broker";
@@ -119,7 +120,9 @@ function parseIbkrFlexReport(xml: string): {
         excluded[category] = (excluded[category] ?? 0) + 1;
         return;
       }
-      if (!rawSymbol || (assetCategory === "CRYPTO" && !supportedCryptoSymbols.has(rawSymbol))) {
+      // `<CODE>..FIAT` is the stored form of an Others fiat holding; no listed ticker has it.
+      if (!rawSymbol || isStoredFiatSymbol(rawSymbol) ||
+        (assetCategory === "CRYPTO" && !supportedCryptoSymbols.has(rawSymbol))) {
         excluded[assetCategory || "OTHER"] = (excluded[assetCategory || "OTHER"] ?? 0) + 1;
         return;
       }

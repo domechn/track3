@@ -1,3 +1,4 @@
+import { plainSymbol, storedSymbolCondition } from "./fiat-storage";
 import {
   deleteFromDatabase,
   saveModelsInWriteWork,
@@ -84,11 +85,12 @@ class AssetHandler implements AssetHandlerImpl {
     end?: Date,
     symbol?: string,
   ): Promise<AssetModel[]> {
-    const conditions = `1=1 ${start ? " AND createdAt >= ?" : ""} ${end ? " AND createdAt <= ?" : ""} ${symbol ? " AND symbol = ?" : ""}`;
+    const symbolMatch = symbol ? storedSymbolCondition(symbol) : undefined;
+    const conditions = `1=1 ${start ? " AND createdAt >= ?" : ""} ${end ? " AND createdAt <= ?" : ""} ${symbolMatch ? ` AND ${symbolMatch.sql}` : ""}`;
     const sql = `SELECT t1.* FROM ${this.assetTableName} t1 JOIN (SELECT uuid, asset_type, symbol, MAX(createdAt) as maxCreatedAt FROM ${this.assetTableName} WHERE ${conditions} GROUP BY asset_type, symbol) t2 ON t1.symbol = t2.symbol and t1.asset_type = t2.asset_type and t1.uuid = t2.uuid`;
     const results = await selectFromDatabaseWithSql<AssetDatabaseModel>(
       sql,
-      [...(start ? [start.toISOString()] : []), ...(end ? [end.toISOString()] : []), ...(symbol ? [symbol] : [])],
+      [...(start ? [start.toISOString()] : []), ...(end ? [end.toISOString()] : []), ...(symbolMatch?.values ?? [])],
     );
     return this.normalizeAssetModels(results);
   }
@@ -98,11 +100,12 @@ class AssetHandler implements AssetHandlerImpl {
     end?: Date,
     symbol?: string,
   ): Promise<AssetModel[]> {
-    const conditions = `1=1 ${start ? " AND createdAt >= ?" : ""} ${end ? " AND createdAt <= ?" : ""} ${symbol ? " AND symbol = ?" : ""}`;
+    const symbolMatch = symbol ? storedSymbolCondition(symbol) : undefined;
+    const conditions = `1=1 ${start ? " AND createdAt >= ?" : ""} ${end ? " AND createdAt <= ?" : ""} ${symbolMatch ? ` AND ${symbolMatch.sql}` : ""}`;
     const sql = `SELECT t1.* FROM ${this.assetTableName} t1 JOIN (SELECT uuid, asset_type, symbol, MIN(createdAt) as maxCreatedAt FROM ${this.assetTableName} WHERE ${conditions} GROUP BY asset_type, symbol) t2 ON t1.symbol = t2.symbol and t1.asset_type = t2.asset_type and t1.uuid = t2.uuid`;
     const results = await selectFromDatabaseWithSql<AssetDatabaseModel>(
       sql,
-      [...(start ? [start.toISOString()] : []), ...(end ? [end.toISOString()] : []), ...(symbol ? [symbol] : [])],
+      [...(start ? [start.toISOString()] : []), ...(end ? [end.toISOString()] : []), ...(symbolMatch?.values ?? [])],
     );
     return this.normalizeAssetModels(results);
   }
@@ -216,7 +219,8 @@ class AssetHandler implements AssetHandlerImpl {
     const sql = `SELECT distinct(symbol) FROM ${this.assetTableName}`;
     const models = await selectFromDatabaseWithSql<{ symbol: string }>(sql, []);
 
-    return models.map((m) => m.symbol);
+    // A stored fiat row ("CAD..FIAT") is listed by its plain code.
+    return [...new Set(models.map((m) => plainSymbol(m.symbol)))];
   }
 
   async listSymbolGroupedAssetsByUUID(uuid: string): Promise<AssetModel[]> {
@@ -320,9 +324,10 @@ class AssetHandler implements AssetHandlerImpl {
     start?: Date,
     end?: Date,
   ): Promise<number> {
-    const sql = `SELECT sum(amount) as amount FROM ${this.assetTableName} WHERE symbol = ? ${start ? "AND createdAt >= ?" : ""} ${end ? "AND createdAt <= ?" : ""} GROUP BY uuid ORDER BY amount DESC LIMIT 1`;
+    const symbolMatch = storedSymbolCondition(symbol);
+    const sql = `SELECT sum(amount) as amount FROM ${this.assetTableName} WHERE ${symbolMatch.sql} ${start ? "AND createdAt >= ?" : ""} ${end ? "AND createdAt <= ?" : ""} GROUP BY uuid ORDER BY amount DESC LIMIT 1`;
     const models = await selectFromDatabaseWithSql<AssetDatabaseModel>(sql, [
-      symbol,
+      ...symbolMatch.values,
       ...[start, end].filter((d): d is Date => d != null).map((d) => d.toISOString()),
     ]);
 
@@ -330,8 +335,9 @@ class AssetHandler implements AssetHandlerImpl {
   }
 
   async getLatestCreatedAt(symbol?: string): Promise<string | undefined> {
-    const sql = `SELECT createdAt FROM ${this.assetTableName} WHERE 1=1 ${symbol ? ` AND symbol = ?` : ""} ORDER BY createdAt DESC LIMIT 1`;
-    const params = symbol ? [symbol] : [];
+    const symbolMatch = symbol ? storedSymbolCondition(symbol) : undefined;
+    const sql = `SELECT createdAt FROM ${this.assetTableName} WHERE 1=1 ${symbolMatch ? ` AND ${symbolMatch.sql}` : ""} ORDER BY createdAt DESC LIMIT 1`;
+    const params = symbolMatch?.values ?? [];
     const models = await selectFromDatabaseWithSql<{ createdAt: string }>(
       sql,
       params,
@@ -457,11 +463,12 @@ class AssetHandler implements AssetHandlerImpl {
     size?: number,
     symbol?: string,
   ): Promise<AssetModel[][]> {
-    const symbolCondition = symbol ? " AND symbol = ?" : "";
+    const symbolMatch = symbol ? storedSymbolCondition(symbol) : undefined;
+    const symbolCondition = symbolMatch ? ` AND ${symbolMatch.sql}` : "";
     const allValues: (string | number)[] = [];
 
-    if (symbol) {
-      allValues.push(symbol, symbol); // twice: once for outer WHERE, once for inner subquery
+    if (symbolMatch) {
+      allValues.push(...symbolMatch.values, ...symbolMatch.values); // twice: once for outer WHERE, once for inner subquery
     }
     if (size && size > 0) {
       allValues.push(size);
@@ -486,8 +493,9 @@ class AssetHandler implements AssetHandlerImpl {
     const values: string[] = [];
 
     if (symbol) {
-      conditions.push("symbol = ?");
-      values.push(symbol);
+      const symbolMatch = storedSymbolCondition(symbol);
+      conditions.push(symbolMatch.sql);
+      values.push(...symbolMatch.values);
     }
     if (start) {
       conditions.push("createdAt >= ?");

@@ -1,3 +1,4 @@
+import { storedIdentity, storedSymbolCondition } from "./entities/fiat-storage";
 import { generateRandomColors } from "../utils/color";
 import {
   AssetChangeData,
@@ -301,17 +302,19 @@ export async function queryCoinsAmountChange(
   maxSize = Infinity,
   assetType?: AssetType,
 ): Promise<CoinsAmountAndValueChangeData | undefined> {
+  const stored = assetType ? storedIdentity({ assetType, symbol }) : undefined;
+  const symbolMatch = stored ? { sql: "symbol = ?", values: [stored.symbol] } : storedSymbolCondition(symbol);
   const records = await selectFromDatabaseWithSql<{
     uuid: string; createdAt: string; amount: number; value: number;
   }>(
     `SELECT uuid, MAX(createdAt) AS createdAt,
             SUM(amount) AS amount, SUM(value) AS value
      FROM assets_v2
-     WHERE symbol = ? AND createdAt >= ? AND createdAt <= ?
+     WHERE ${symbolMatch.sql} AND createdAt >= ? AND createdAt <= ?
        AND assets_v2.uuid NOT IN (SELECT uuid FROM snapshot_partial)
-       ${assetType ? "AND asset_type = ?" : ""}
+       ${stored ? "AND asset_type = ?" : ""}
      GROUP BY uuid ORDER BY createdAt ASC, uuid ASC`,
-    [symbol, dateRange.start.toISOString(), dateRange.end.toISOString(), ...(assetType ? [assetType] : [])],
+    [...symbolMatch.values, dateRange.start.toISOString(), dateRange.end.toISOString(), ...(stored ? [stored.assetType] : [])],
   );
   if (records.length === 0) {
     return;

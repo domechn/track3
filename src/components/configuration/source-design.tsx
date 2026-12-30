@@ -1,4 +1,4 @@
-import { isFiatCode, isFiatOther, withOtherKind } from "@/middlelayers/others-fiat";
+import { answeredKind, isFiatCode, isFiatOther, withOtherKind } from "@/middlelayers/others-fiat";
 import { FiatKindDialog, useFiatKindQuestion } from "./fiat-kind-question";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -311,7 +311,7 @@ export function SourceDesign({
             {isFiatOther(row) && <button className="t3-fidelity-source-quick" type="button"
               aria-label={t("config.others.fiat.change").replace("{code}", row.symbol)}
               onClick={() => question.change(row, (saved) => onOtherUpdate?.(index, saved))}>{t("config.others.fiat.label")}</button>}
-            {!isFiatOther(row) && isFiatCode(row.symbol) && row.kind !== "fiat" && <button className="t3-fidelity-source-quick" type="button"
+            {!isFiatOther(row) && isFiatCode(row.symbol) && answeredKind(row) !== "fiat" && <button className="t3-fidelity-source-quick" type="button"
               aria-label={t("config.others.fiat.setAsFiatFor").replace("{code}", row.symbol)}
               onClick={() => onOtherUpdate?.(index, withOtherKind(row, "fiat"))}>{t("config.others.fiat.setAsFiat")}</button>}
             <button className="t3-fidelity-source-quick" type="button" data-testid={`source-attach-${row.symbol}`} onClick={() => { setSelectedAttachment(row.attachTo); setOverlay({ kind: "attach", index }); }}><Link2Icon />{t("fidelity.source.attach")}</button>

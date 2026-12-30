@@ -34,7 +34,7 @@ describe("OthersSection fiat question", () => {
     expect(question()).toHaveAttribute("data-state", "asking");
     expect(question()).toHaveTextContent(/Is this the fiat currency HKD \(Hong Kong dollar\)\?/i);
     fireEvent.click(within(question()).getByRole("button", { name: "Yes" }));
-    expect(props.onAdd).toHaveBeenCalledWith(expect.objectContaining({ symbol: "HKD", amount: 5, kind: "fiat" }));
+    expect(props.onAdd).toHaveBeenCalledWith(expect.objectContaining({ symbol: "HKD", amount: 5, kind: "fiat", kindSymbol: "HKD" }));
     expect(screen.queryByTestId("fiat-kind-question")).toBeNull();
   });
 
@@ -42,7 +42,7 @@ describe("OthersSection fiat question", () => {
     const props = setup();
     addSymbol("CAD");
     fireEvent.click(within(question()).getByRole("button", { name: "No" }));
-    expect(props.onAdd).toHaveBeenCalledWith(expect.objectContaining({ symbol: "CAD", amount: 5, kind: "crypto" }));
+    expect(props.onAdd).toHaveBeenCalledWith(expect.objectContaining({ symbol: "CAD", amount: 5, kind: "crypto", kindSymbol: "CAD" }));
   });
 
   it("does not ask for other symbols and saves them as today", () => {
@@ -70,7 +70,7 @@ describe("OthersSection fiat question", () => {
     expect(screen.queryByTestId("fiat-kind-question")).toBeNull();
     fireEvent.blur(input);
     fireEvent.click(within(question()).getByRole("button", { name: "Yes" }));
-    expect(props.onOtherUpdate).toHaveBeenCalledWith(0, { symbol: "TWD", amount: 1, price: manual, kind: "fiat" });
+    expect(props.onOtherUpdate).toHaveBeenCalledWith(0, { symbol: "TWD", amount: 1, price: manual, kind: "fiat", kindSymbol: "TWD" });
     expect(props.onOthersChange).not.toHaveBeenCalledWith(0, "symbol", expect.anything());
   });
 
@@ -85,7 +85,7 @@ describe("OthersSection fiat question", () => {
   });
 
   it("renaming a fiat row to a non-fiat symbol drops the answer without asking", () => {
-    const props = setup([{ symbol: "HKD", amount: 1, kind: "fiat" }]);
+    const props = setup([{ symbol: "HKD", amount: 1, kind: "fiat", kindSymbol: "HKD" }]);
     const input = screen.getByDisplayValue("HKD");
     fireEvent.change(input, { target: { value: "NOVA" } });
     fireEvent.blur(input);
@@ -95,7 +95,7 @@ describe("OthersSection fiat question", () => {
 
   it("labels fiat rows, offers Set as fiat on unanswered fiat codes, and lets the answer change", () => {
     const others: OtherRow[] = [
-      { symbol: "HKD", amount: 1, kind: "fiat", price: manual },
+      { symbol: "HKD", amount: 1, kind: "fiat", kindSymbol: "HKD", price: manual },
       { symbol: "CAD", amount: 2 },
       { symbol: "NOVA", amount: 3 },
     ];
@@ -103,10 +103,10 @@ describe("OthersSection fiat question", () => {
     expect(screen.getAllByRole("button", { name: /^Set \w+ as fiat currency$/ })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /Set price for HKD/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Set CAD as fiat currency" }));
-    expect(props.onOtherUpdate).toHaveBeenCalledWith(1, { symbol: "CAD", amount: 2, kind: "fiat" });
+    expect(props.onOtherUpdate).toHaveBeenCalledWith(1, { symbol: "CAD", amount: 2, kind: "fiat", kindSymbol: "CAD" });
 
     fireEvent.click(screen.getByRole("button", { name: "Fiat: change the type of HKD" }));
     fireEvent.click(within(question()).getByRole("button", { name: "No" }));
-    expect(props.onOtherUpdate).toHaveBeenLastCalledWith(0, { symbol: "HKD", amount: 1, kind: "crypto", price: manual });
+    expect(props.onOtherUpdate).toHaveBeenLastCalledWith(0, { symbol: "HKD", amount: 1, kind: "crypto", kindSymbol: "HKD", price: manual });
   });
 });

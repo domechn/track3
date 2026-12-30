@@ -3,6 +3,7 @@ import yaml from "yaml"
 import { getDatabase, executeWrite, executeWriteWork } from "./database"
 import { exportConfigurationString, getConfiguration, saveConfiguration } from "./configuration"
 import { configurationFromForm, configurationToForm } from "./ui-state/config-form"
+import { isFiatOther, needsFiatKindAnswer } from "./others-fiat"
 
 // Written against the 0.9.32 release: an Others entry carrying `kind` must keep it
 // through every path an older build uses to load, edit and save configuration.
@@ -24,8 +25,8 @@ vi.mock("./database", () => ({
 const general = yaml.stringify({
   configs: { groupUSD: true, hideInactive: false },
   others: [
-    { symbol: "HKD", amount: 1000, kind: "fiat", price: { kind: "manual", usd: 0.5, setAt: "2026-01-01" } },
-    { symbol: "CAD", amount: 3, kind: "crypto" },
+    { symbol: "HKD", amount: 1000, kind: "fiat", kindSymbol: "HKD", price: { kind: "manual", usd: 0.5, setAt: "2026-01-01" } },
+    { symbol: "CAD", amount: 3, kind: "crypto", kindSymbol: "CAD" },
     { symbol: "NOVA", amount: 1 },
   ],
 })
@@ -67,9 +68,9 @@ describe("Others kind survives load, edit and save", () => {
       .map((row, index) => index === 1 ? { ...row, attachTo: { kind: "cex" as const, type: "binance", identity: "k" } } : row)
     await saveConfiguration(configurationFromForm({ ...form, others }))
     const saved = savedGeneral().others
-    expect(saved[0]).toMatchObject({ symbol: "HKD", amount: 2000, alias: "Cash", kind: "fiat",
+    expect(saved[0]).toMatchObject({ symbol: "HKD", amount: 2000, alias: "Cash", kind: "fiat", kindSymbol: "HKD",
       price: { kind: "manual", usd: 0.5 } })
-    expect(saved[1]).toMatchObject({ symbol: "CAD", kind: "crypto" })
+    expect(saved[1]).toMatchObject({ symbol: "CAD", kind: "crypto", kindSymbol: "CAD" })
     expect(saved[2]).not.toHaveProperty("kind")
   })
 
@@ -77,5 +78,16 @@ describe("Others kind survives load, edit and save", () => {
     const exported = await exportConfigurationString("passphrase-123")
     expect(exported).toContain("kind: fiat")
     expect(exported).toContain("kind: crypto")
+  })
+
+  it("drops the answer when a 0.9.32 build renames the entry, so the new code is asked about", async () => {
+    const form = configurationToForm((await getConfiguration())!)
+    // 0.9.32 renames by spreading the row, so kind and kindSymbol stay behind unchanged.
+    const others = form.others.map((row, index) => index === 0 ? { ...row, symbol: "TWD" } : row)
+    await saveConfiguration(configurationFromForm({ ...form, others }))
+    const renamed = savedGeneral().others[0] as { symbol: string; kind?: "fiat"; kindSymbol?: string }
+    expect(renamed).toMatchObject({ symbol: "TWD", kind: "fiat", kindSymbol: "HKD" })
+    expect(isFiatOther(renamed)).toBe(false)
+    expect(needsFiatKindAnswer(renamed)).toBe(true)
   })
 })

@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useTranslation } from "@/i18n";
 import { externalLinks } from "@/lib/external-links";
 import type { OtherKind } from "@/middlelayers/datafetch/types";
-import { needsFiatKindAnswer } from "@/middlelayers/others-fiat";
+import { isFiatOther, needsFiatKindAnswer } from "@/middlelayers/others-fiat";
 import { FiatKindQuestionBody, useFiatKindQuestion } from "./fiat-kind-question";
 
 type Tab = "exchanges" | "wallets" | "brokers" | "custom";
@@ -130,7 +130,7 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
       const entry: OtherRow = {
         symbol, alias: custom.alias.trim() || undefined, amount: qty,
         attachTo: attachmentOptions[attachmentIndex]?.attachment,
-        ...(answered ? { kind: answered } : {}),
+        ...(answered ? { kind: answered, kindSymbol: symbol } : {}),
       };
       if (needsFiatKindAnswer(entry)) {
         question.request(entry, (saved) => {
@@ -153,7 +153,7 @@ export function SourceEditorDesign({ tab, onClose, onSaveExchange, onSaveWallet,
   function addCustom(entry: OtherRow) {
     const price = customPrice();
     // Fiat is valued from currency rates: a price is optional and only kept for a later No.
-    if (entry.kind !== "fiat" && !price) return;
+    if (!isFiatOther(entry) && !price) return;
     const row: OtherRow = { ...entry, ...(price ? { price } : {}) };
     if (onSaveCustom(row)) onClose(); else setSaveError(t("fidelity.editor.customRejected"));
   }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateRebalance,
-  canTargetHolding,
   normalizeTargets,
   suggestionsToCsv,
   validateProfile,
@@ -313,10 +312,17 @@ describe("rebalance with fiat Others holdings", () => {
     expect(result.rows.find((row) => row.assetType === "crypto")?.price).toBe(3);
   });
 
-  it("does not offer fiat as a target, so saved profiles stay readable by older versions", () => {
-    expect(canTargetHolding(mixed[0])).toBe(false);
-    expect(canTargetHolding(mixed[1])).toBe(true);
+  it("accepts fiat as an asset target, like IBKR cash, but not as a type target", () => {
     expect(() => validateProfile({ targets: [{ kind: "asset", assetType: "fiat", symbol: "CAD", percent: 100 }], tolerancePercent: 0 }))
-      .toThrow();
+      .not.toThrow();
+    expect(() => validateProfile({ targets: [{ kind: "type", assetType: "fiat", percent: 100 }], tolerancePercent: 0 }))
+      .toThrow("Invalid asset type");
+    const result = calculateRebalance(mixed, [
+      { kind: "asset", assetType: "fiat", symbol: "CAD", percent: 50 },
+      { kind: "asset", assetType: "crypto", symbol: "CAD", percent: 50 },
+    ]);
+    expect(result.rows.map((row) => [row.assetType, row.symbol, row.targetPercent])).toEqual([
+      ["fiat", "CAD", 50], ["crypto", "CAD", 50],
+    ]);
   });
 });

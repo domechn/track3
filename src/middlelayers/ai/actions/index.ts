@@ -8,7 +8,7 @@ import {
 import { queryAllDataDates, queryLatestAssets } from "@/middlelayers/charts";
 import { loadCostBasisReport, exportCostBasisReport } from "@/middlelayers/cost-basis-data";
 import { getCostBasisMethod } from "@/middlelayers/configuration";
-import { getRebalanceProfile, saveRebalanceProfile, deleteRebalanceProfile, validateProfile, normalizeTargets, loadRebalanceHoldings, calculateRebalance, canTargetHolding, suggestionsToCsv } from "@/middlelayers/rebalance";
+import { getRebalanceProfile, saveRebalanceProfile, deleteRebalanceProfile, validateProfile, normalizeTargets, loadRebalanceHoldings, calculateRebalance, suggestionsToCsv } from "@/middlelayers/rebalance";
 import type { RebalanceProfile } from "@/middlelayers/rebalance";
 import {
   listAlertRules, saveAlertRule, validateAlertRule, setAlertRuleEnabled, deleteAlertRule,
@@ -313,7 +313,7 @@ export async function prepareAction(name: string, raw: unknown, toolCallId: stri
 async function rebalancePreset(preset: "equal_weight" | "current_holdings"): Promise<RebalanceProfile> {
   const currency = await queryPreferCurrency();
   const { holdings } = await loadRebalanceHoldings(currency);
-  const active = holdings.filter((item) => item.amount > 0 && item.value > 0 && canTargetHolding(item));
+  const active = holdings.filter((item) => item.amount > 0 && item.value > 0);
   if (!active.length) throw new Error("No holdings available for rebalance preset");
   return {
     targets: normalizeTargets(active.map((item) => ({

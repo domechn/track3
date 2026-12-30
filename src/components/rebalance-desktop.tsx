@@ -1,7 +1,6 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Fragment, useState, type ComponentProps } from "react";
 import type { RebalanceHolding, RebalanceResult, RebalanceTarget } from "@/middlelayers/rebalance";
-import { canTargetHolding } from "@/middlelayers/rebalance";
 import type { AssetType } from "@/middlelayers/datafetch/types";
 import type { CurrencyRateDetail } from "@/middlelayers/types";
 import { useTranslation } from "@/i18n";
@@ -177,9 +176,9 @@ export default function RebalanceDesktop(props: Props) {
               aria-label={t("rebalance.percentFor").replace("{asset}", row.symbol)}
               aria-invalid={invalid} aria-describedby={invalid ? "rebalance-target-error" : undefined}
               onValue={(percent) => props.onTarget(targetIndex, { ...row.target!, percent })} /><span>%</span></label>
-              : canTargetHolding(row) ? <button className="t3-fidelity-target t3-fidelity-set" type="button" onClick={() => {
+              : <button className="t3-fidelity-target t3-fidelity-set" type="button" onClick={() => {
                 props.onAddTarget(row); setAdvancedOpen(true);
-              }}><FidelityIcon name="plus" /> {t("rebalance.fidelity.set")}</button> : <span className="t3-fidelity-target" />}
+              }}><FidelityIcon name="plus" /> {t("rebalance.fidelity.set")}</button>}
             <span className={`t3-fidelity-num ${row.drift !== undefined && Math.abs(row.drift) > tolerance ? "t3-fidelity-warning" : "t3-fidelity-muted"}`}>
               {row.drift === undefined ? "–" : pts(row.drift)}
             </span>

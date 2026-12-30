@@ -1,3 +1,4 @@
+import { isHiddenAsset } from "./hidden-symbols";
 import type { AssetModel, TransactionModel } from "./types";
 import type { AssetType } from "./datafetch/types";
 import { fromStoredTransactions } from "./cost-basis";
@@ -23,7 +24,7 @@ const keyOf = (item: { symbol: string; assetType: AssetType; wallet: string }) =
 function holdings(snapshot: AttributionSnapshot, blacklist: Set<string>): Map<string, Holding> {
   const result = new Map<string, Holding>();
   for (const asset of snapshot.assets) {
-    if (blacklist.has(asset.symbol.trim().toUpperCase())) continue;
+    if (isHiddenAsset(blacklist, asset)) continue;
     const identity = { assetType: asset.assetType ?? "crypto", symbol: asset.symbol.trim().toUpperCase(), wallet: asset.wallet ?? "" };
     const key = keyOf(identity);
     const current = result.get(key) ?? { ...identity, amount: 0, value: 0, price: 0 };

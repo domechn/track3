@@ -18,39 +18,51 @@ describe("Others fiat kind", () => {
 
   it("asks only while a fiat-coded entry has no answer", () => {
     expect(needsFiatKindAnswer({ symbol: "HKD" })).toBe(true)
-    expect(needsFiatKindAnswer({ symbol: "HKD", kind: "fiat" })).toBe(false)
-    expect(needsFiatKindAnswer({ symbol: "HKD", kind: "crypto" })).toBe(false)
+    expect(needsFiatKindAnswer({ symbol: "HKD", kind: "fiat", kindSymbol: "HKD" })).toBe(false)
+    expect(needsFiatKindAnswer({ symbol: "HKD", kind: "crypto", kindSymbol: "HKD" })).toBe(false)
     expect(needsFiatKindAnswer({ symbol: "NOVA" })).toBe(false)
     expect(canSetAsFiat({ symbol: "cad" })).toBe(true)
-    expect(canSetAsFiat({ symbol: "CAD", kind: "crypto" })).toBe(false)
+    expect(canSetAsFiat({ symbol: "CAD", kind: "crypto", kindSymbol: "CAD" })).toBe(false)
   })
 
   it("treats only an answered fiat code as fiat", () => {
-    expect(isFiatOther({ symbol: "HKD", kind: "fiat" })).toBe(true)
+    expect(isFiatOther({ symbol: "HKD", kind: "fiat", kindSymbol: "HKD" })).toBe(true)
     expect(isFiatOther({ symbol: "HKD" })).toBe(false)
-    expect(isFiatOther({ symbol: "NOVA", kind: "fiat" })).toBe(false)
+    expect(isFiatOther({ symbol: "NOVA", kind: "fiat", kindSymbol: "NOVA" })).toBe(false)
   })
 
   it("drops the answer when the symbol changes to another code, but not for a case change", () => {
-    expect(withOtherSymbol({ symbol: "HKD", kind: "fiat" as const, amount: 1 }, "hkd"))
-      .toEqual({ symbol: "hkd", kind: "fiat", amount: 1 })
-    expect(withOtherSymbol({ symbol: "HKD", kind: "fiat" as const, amount: 1 }, "TWD"))
+    expect(withOtherSymbol({ symbol: "HKD", kind: "fiat" as const, kindSymbol: "HKD", amount: 1 }, "hkd"))
+      .toEqual({ symbol: "hkd", kind: "fiat", kindSymbol: "HKD", amount: 1 })
+    expect(withOtherSymbol({ symbol: "HKD", kind: "fiat" as const, kindSymbol: "HKD", amount: 1 }, "TWD"))
       .toEqual({ symbol: "TWD", amount: 1 })
-    expect(needsFiatKindAnswer(withOtherSymbol({ symbol: "HKD", kind: "crypto" as const }, "TWD"))).toBe(true)
+    expect(needsFiatKindAnswer(withOtherSymbol({ symbol: "HKD", kind: "crypto" as const, kindSymbol: "HKD" }, "TWD"))).toBe(true)
+  })
+
+  it("counts an answer only for the symbol it was given for", () => {
+    // A rename that kept the old answer (0.9.32 spreads the row) is the same as no answer.
+    const stale = { symbol: "TWD", kind: "fiat" as const, kindSymbol: "HKD" }
+    expect(isFiatOther(stale)).toBe(false)
+    expect(needsFiatKindAnswer(stale)).toBe(true)
+    expect(canSetAsFiat(stale)).toBe(true)
+    expect(isFiatOther({ symbol: "HKD", kind: "fiat" })).toBe(false)
+    expect(isFiatOther({ symbol: "hkd", kind: "fiat", kindSymbol: "HKD" })).toBe(true)
+    expect(withOtherKind({ symbol: "twd" }, "crypto")).toEqual({ symbol: "twd", kind: "crypto", kindSymbol: "TWD" })
+    expect(withOtherSymbol(stale, "HKD")).toEqual({ symbol: "HKD" })
   })
 
   it("keeps the stored price when switching to fiat and back", () => {
     const fiat = withOtherKind({ symbol: "hkd", amount: 3, price: manual }, "fiat")
-    expect(fiat).toEqual({ symbol: "HKD", amount: 3, price: manual, kind: "fiat" })
+    expect(fiat).toEqual({ symbol: "HKD", amount: 3, price: manual, kind: "fiat", kindSymbol: "HKD" })
     expect(hasActiveCustomPrice(fiat)).toBe(false)
     const crypto = withOtherKind(fiat, "crypto")
-    expect(crypto).toEqual({ symbol: "HKD", amount: 3, price: manual, kind: "crypto" })
+    expect(crypto).toEqual({ symbol: "HKD", amount: 3, price: manual, kind: "crypto", kindSymbol: "HKD" })
     expect(hasActiveCustomPrice(crypto)).toBe(true)
   })
 
   it("finds the Others entry for a holding by its type", () => {
     const others = [
-      { symbol: "HKD", kind: "fiat" as const, alias: "cash" },
+      { symbol: "HKD", kind: "fiat" as const, kindSymbol: "HKD", alias: "cash" },
       { symbol: "HKD", alias: "token" },
     ]
     expect(findOtherEntry(others, "hkd", "fiat")?.alias).toBe("cash")

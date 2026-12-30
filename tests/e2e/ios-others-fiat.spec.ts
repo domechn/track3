@@ -34,6 +34,8 @@ for (const device of devices) for (const locale of ["en", "zh"] as const) {
     await page.goto("/#/settings/configuration?section=sources");
     await page.getByRole("tab", { name: text.tab }).click();
     await expect(page.getByRole("button", { name: text.setAsFiat })).toBeVisible();
+    // The saved row is stored as "HKD..FIAT"; the app only ever shows the plain code.
+    await expect(page.getByText(/\.\.FIAT/)).toHaveCount(0);
     await shot(page, `${device.name}-${locale}-list`);
 
     await page.getByRole("button", { name: text.add, exact: true }).click();
@@ -48,10 +50,10 @@ for (const device of devices) for (const locale of ["en", "zh"] as const) {
     await question.getByRole("button", { name: text.yes, exact: true }).click();
     await expect(question).toHaveCount(0);
     await expect(editor).toHaveCount(0);
-    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: TWD\n\s+amount: 30000\n(?:\s+alias: .*\n)?\s+kind: fiat/);
+    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: TWD\n\s+amount: 30000\n(?:\s+alias: .*\n)?\s+kind: fiat\n\s+kindSymbol: TWD\n/);
 
     await page.getByRole("button", { name: text.setAsFiat }).click();
-    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: CAD\n\s+amount: 250\n(?:\s+alias: .*\n)?\s+kind: fiat/);
+    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: CAD\n\s+amount: 250\n(?:\s+alias: .*\n)?\s+kind: fiat\n\s+kindSymbol: CAD\n/);
     await expect(page.getByRole("button", { name: text.setAsFiat })).toHaveCount(0);
     const nova = bridge.generalConfiguration().split("- symbol: NOVA")[1].split("- symbol:")[0];
     expect(nova).toContain("kind: manual");

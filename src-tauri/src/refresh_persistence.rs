@@ -505,8 +505,10 @@ fn validate_transaction(transaction: &RefreshTransactionInput) -> Result<(), Str
 }
 
 fn validate_identity(asset_type: &str, symbol: &str) -> Result<(), String> {
-    if !matches!(asset_type, "crypto" | "stock" | "fiat") {
-        return Err("asset_type must be crypto, stock or fiat".to_string());
+    // Fiat holdings are stored as stock rows named `<CODE>..FIAT` (see
+    // src/middlelayers/entities/fiat-storage.ts) so that older versions accept them too.
+    if !matches!(asset_type, "crypto" | "stock") {
+        return Err("asset_type must be crypto or stock".to_string());
     }
     if symbol.is_empty() || symbol.trim() != symbol {
         return Err("asset symbol must be non-empty without surrounding whitespace".to_string());
@@ -1275,13 +1277,13 @@ mod tests {
     }
 
     #[test]
-    fn accepts_fiat_rows_next_to_same_symbol_crypto_and_rejects_unknown_types() {
+    fn accepts_stored_fiat_rows_next_to_same_symbol_crypto_and_rejects_fiat_type() {
         Runtime::new().unwrap().block_on(async {
             let database = TestDatabase::new().await;
-            let mut fiat = asset("wallet-a", "CAD");
-            fiat.asset_type = "fiat".to_string();
-            let mut fiat_buy = transaction("wallet-a", "CAD");
-            fiat_buy.asset_type = "fiat".to_string();
+            let mut fiat = asset("wallet-a", "CAD..FIAT");
+            fiat.asset_type = "stock".to_string();
+            let mut fiat_buy = transaction("wallet-a", "CAD..FIAT");
+            fiat_buy.asset_type = "stock".to_string();
             persist(
                 &database,
                 OPERATION_UUID,
@@ -1294,14 +1296,16 @@ mod tests {
             assert_eq!(database.count("assets_v2").await, 2);
             assert_eq!(database.count("transactions").await, 2);
 
-            let other = TestDatabase::new().await;
-            let mut unknown = asset("wallet-a", "CAD");
-            unknown.asset_type = "cash".to_string();
-            let error = persist(&other, OPERATION_UUID, CREATED_AT, &[unknown], &[])
-                .await
-                .unwrap_err();
-            assert!(error.contains("asset_type"), "{error}");
-            assert_eq!(other.count("assets_v2").await, 0);
+            for asset_type in ["fiat", "cash"] {
+                let other = TestDatabase::new().await;
+                let mut unknown = asset("wallet-a", "CAD");
+                unknown.asset_type = asset_type.to_string();
+                let error = persist(&other, OPERATION_UUID, CREATED_AT, &[unknown], &[])
+                    .await
+                    .unwrap_err();
+                assert!(error.contains("asset_type"), "{error}");
+                assert_eq!(other.count("assets_v2").await, 0);
+            }
         });
     }
 

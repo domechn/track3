@@ -20,8 +20,8 @@ const skill: Skill = {
       },
       assetType: {
         type: "string",
-        enum: ["crypto", "stock"],
-        description: "Defaults to crypto when omitted.",
+        enum: ["crypto", "stock", "fiat"],
+        description: "fiat is cash held in a currency (an Others entry). Defaults to crypto when omitted.",
       },
     },
     required: ["symbol"],
@@ -34,7 +34,7 @@ const skill: Skill = {
     }
 
     const assetType =
-      args.assetType === "stock" || args.assetType === "crypto"
+      args.assetType === "stock" || args.assetType === "crypto" || args.assetType === "fiat"
         ? args.assetType
         : undefined;
 

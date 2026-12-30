@@ -24,7 +24,7 @@ const skill: Skill = {
       },
       assetType: {
         type: "string",
-        enum: ["crypto", "stock"],
+        enum: ["crypto", "stock", "fiat"],
         description: "Optional asset type filter.",
       },
       txnType: {
@@ -52,7 +52,7 @@ const skill: Skill = {
         ? args.symbol.trim().toUpperCase()
         : undefined;
     const assetType =
-      args.assetType === "stock" || args.assetType === "crypto"
+      args.assetType === "stock" || args.assetType === "crypto" || args.assetType === "fiat"
         ? args.assetType
         : undefined;
     const txnType =

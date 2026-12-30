@@ -1,3 +1,4 @@
+import { isHiddenAsset } from "./hidden-symbols";
 import { generateRandomColors } from "../utils/color";
 import {
   Asset,
@@ -184,7 +185,7 @@ export async function queryLatestAssets(dateRange?: TDateRange): Promise<Asset[]
       [dateRange.start.toISOString(), dateRange.end.toISOString()],
     );
     const blacklist = new Set((await getBlacklistCoins()).map((symbol) => symbol.toUpperCase()));
-    return rows.filter((row) => !blacklist.has(row.symbol.toUpperCase())).map((row) => ({
+    return rows.filter((row) => !isHiddenAsset(blacklist, row)).map((row) => ({
       ...row, price: row.value / row.amount,
     }));
   }
@@ -199,7 +200,7 @@ export async function queryLatestAssets(dateRange?: TDateRange): Promise<Asset[]
   const blacklistedSymbols = blacklist.map((s) => s.toUpperCase());
   return assets[0]
     .filter((a) => a.amount !== 0)
-    .filter((a) => !blacklistedSymbols.includes(a.symbol.toUpperCase()))
+    .filter((a) => !isHiddenAsset(blacklistedSymbols, a))
     .map((a) => ({
       symbol: a.symbol,
       assetType: getAssetType(a),
@@ -232,7 +233,7 @@ export async function queryLatestAssetsPercentage(
   const latest = assets[0]
     .filter(
       (a) =>
-        a.amount !== 0 && !blacklistedSymbols.includes(a.symbol.toUpperCase()),
+        a.amount !== 0 && !isHiddenAsset(blacklistedSymbols, a),
     );
   const backgroundColors = generateRandomColors(latest.length);
 

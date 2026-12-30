@@ -107,6 +107,8 @@ export type TokenConfig = {
     price?: OtherPrice;
     // Answer to "is this the fiat currency <CODE>?". Missing means not asked: valued as today.
     kind?: OtherKind;
+    // The upper-case symbol the answer was given for. A different symbol means "not asked".
+    kindSymbol?: string;
   }[];
 };
 

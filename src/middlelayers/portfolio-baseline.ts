@@ -1,3 +1,4 @@
+import { isHiddenAsset } from "./hidden-symbols";
 import {
   addMD5PrefixToWallet,
   isSameWallet,
@@ -102,8 +103,8 @@ function createCanonicalIdentity(
       stablecoinSymbols.has(originalSymbol);
     const symbol = isGroupedStablecoin ? "USDT" : asset.symbol;
     if (
-      blacklistedSymbols.has(originalSymbol) ||
-      blacklistedSymbols.has(symbol.toUpperCase())
+      isHiddenAsset(blacklistedSymbols, asset) ||
+      isHiddenAsset(blacklistedSymbols, { ...asset, symbol })
     ) {
       return;
     }

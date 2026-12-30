@@ -36,6 +36,7 @@ export interface OtherRow {
   attachTo?: OtherAttachment;
   price?: OtherPrice;
   kind?: OtherKind;
+  kindSymbol?: string;
 }
 
 // --- Draft config types for add dialogs ---
@@ -72,6 +73,7 @@ export interface OtherDraft {
   attachTo?: OtherAttachment;
   price?: OtherPrice;
   kind?: OtherKind;
+  kindSymbol?: string;
 }
 
 // --- Option types for selects ---

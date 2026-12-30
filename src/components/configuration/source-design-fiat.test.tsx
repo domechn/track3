@@ -34,7 +34,7 @@ it("asks before adding a fiat code and saves Yes without needing a price", () =>
   expect(screen.getByTestId("fiat-kind-question")).toHaveAttribute("data-state", "asking");
   expect(screen.getByTestId("fiat-kind-question")).toHaveTextContent(/fiat currency HKD \(Hong Kong dollar\)/i);
   fireEvent.click(screen.getByRole("button", { name: "Yes" }));
-  expect(onSaveCustom).toHaveBeenCalledWith({ symbol: "HKD", amount: 800, kind: "fiat" });
+  expect(onSaveCustom).toHaveBeenCalledWith({ symbol: "HKD", amount: 800, kind: "fiat", kindSymbol: "HKD" });
 });
 
 it("answers No, then needs a price as before and does not ask twice", () => {
@@ -48,7 +48,7 @@ it("answers No, then needs a price as before and does not ask twice", () => {
   fireEvent.click(screen.getByRole("button", { name: "Add asset" }));
   expect(screen.queryByTestId("fiat-kind-question")).toBeNull();
   expect(onSaveCustom).toHaveBeenCalledWith(expect.objectContaining({
-    symbol: "CAD", amount: 3, kind: "crypto", price: expect.objectContaining({ kind: "manual", usd: 2 }),
+    symbol: "CAD", amount: 3, kind: "crypto", kindSymbol: "CAD", price: expect.objectContaining({ kind: "manual", usd: 2 }),
   }));
 });
 
@@ -62,7 +62,7 @@ it("asks again when the symbol changes to another fiat code after an answer", ()
   fireEvent.click(screen.getByRole("button", { name: "Add asset" }));
   expect(screen.getByTestId("fiat-kind-question")).toHaveTextContent(/EUR/);
   fireEvent.click(screen.getByRole("button", { name: "Yes" }));
-  expect(onSaveCustom).toHaveBeenCalledWith({ symbol: "EUR", amount: 3, kind: "fiat" });
+  expect(onSaveCustom).toHaveBeenCalledWith({ symbol: "EUR", amount: 3, kind: "fiat", kindSymbol: "EUR" });
 });
 
 it("lists fiat rows with a Fiat label, their rate value, and the type actions", async () => {
@@ -70,7 +70,7 @@ it("lists fiat rows with a Fiat label, their rate value, and the type actions", 
   const onOtherUpdate = vi.fn();
   render(<SourceDesign loading={false} tab="custom" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
     exchanges={[]} wallets={[]} brokers={[]}
-    others={[{ symbol: "HKD", amount: 800, kind: "fiat" }, { symbol: "HKD", amount: 10, price: { kind: "manual", usd: 0.5, setAt: "2026-12-01" } }, { symbol: "TWD", amount: 5 }]}
+    others={[{ symbol: "HKD", amount: 800, kind: "fiat", kindSymbol: "HKD" }, { symbol: "HKD", amount: 10, price: { kind: "manual", usd: 0.5, setAt: "2026-12-01" } }, { symbol: "TWD", amount: 5 }]}
     onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
     onExchangeRemove={noop} onWalletRemove={noop} onBrokerRemove={noop} onOtherRemove={noop} onOtherAttach={noop}
     onExchangeQuickLook={noop} onWalletQuickLook={noop} onBrokerQuickLook={noop}
@@ -79,8 +79,8 @@ it("lists fiat rows with a Fiat label, their rate value, and the type actions", 
   await waitFor(() => expect(screen.getByText("Fiat · $0.13")).toBeInTheDocument());
   expect(screen.getByText("$100.00")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Set TWD as fiat currency" }));
-  expect(onOtherUpdate).toHaveBeenCalledWith(2, { symbol: "TWD", amount: 5, kind: "fiat" });
+  expect(onOtherUpdate).toHaveBeenCalledWith(2, { symbol: "TWD", amount: 5, kind: "fiat", kindSymbol: "TWD" });
   fireEvent.click(screen.getByRole("button", { name: "Fiat: change the type of HKD" }));
   fireEvent.click(screen.getByRole("button", { name: "No" }));
-  expect(onOtherUpdate).toHaveBeenLastCalledWith(0, { symbol: "HKD", amount: 800, kind: "crypto" });
+  expect(onOtherUpdate).toHaveBeenLastCalledWith(0, { symbol: "HKD", amount: 800, kind: "crypto", kindSymbol: "HKD" });
 });

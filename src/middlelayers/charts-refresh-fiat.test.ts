@@ -152,19 +152,22 @@ describe("fiat Others entries in a refresh", () => {
     await refreshAllData(() => undefined, {}, operation);
 
     const rows = payloads[0].assets.map((row) => [row.assetType, row.symbol, row.amount, row.price, row.value]);
+    // Fiat goes to Rust in the stored form (stock "<CODE>..FIAT") that 0.9.32 also accepts.
     expect(rows).toEqual(expect.arrayContaining([
-      ["fiat", "HKD", 800, 0.125, 100],
+      ["stock", "HKD..FIAT", 800, 0.125, 100],
       ["crypto", "HKD", 10, 0.5, 5],
       ["stock", "ALL", 3, 40, 120],
-      ["fiat", "ALL", 1000, 0.01, 10],
+      ["stock", "ALL..FIAT", 1000, 0.01, 10],
       ["crypto", "ALL", 2, 3, 6],
     ]));
+    expect(payloads[0].assets.some((row) => row.assetType === "fiat")).toBe(false);
+    expect(payloads[0].txns.some((txn) => txn.assetType === "fiat")).toBe(false);
     expect(rows).toHaveLength(5);
     expect(payloads[0].txns.map((txn) => [txn.assetType, txn.symbol, txn.txnType, txn.price])).toEqual(expect.arrayContaining([
-      ["fiat", "HKD", "buy", 0.125],
+      ["stock", "HKD..FIAT", "buy", 0.125],
       ["crypto", "HKD", "buy", 0.5],
       ["stock", "ALL", "buy", 40],
-      ["fiat", "ALL", "buy", 0.01],
+      ["stock", "ALL..FIAT", "buy", 0.01],
       ["crypto", "ALL", "buy", 3],
     ]));
     // Fiat is priced by its rate only: never sent to the coin or stock quote services.
@@ -178,7 +181,7 @@ describe("fiat Others entries in a refresh", () => {
       { assetType: "fiat", wallet: "others", symbol: "KRW", amount: 500, price: { base: "usd", value: 1 / 1400 } },
     ], failedSources: [] });
     await refreshAllData(() => undefined, {}, operation);
-    expect(payloads[0].assets).toEqual([expect.objectContaining({ assetType: "fiat", symbol: "KRW", amount: 500 })]);
+    expect(payloads[0].assets).toEqual([expect.objectContaining({ assetType: "stock", symbol: "KRW..FIAT", amount: 500 })]);
   });
 
   it("records a removed fiat entry as a withdrawal at its last price, not a sale at a crypto quote", async () => {
@@ -195,11 +198,81 @@ describe("fiat Others entries in a refresh", () => {
     await refreshAllData(() => undefined, {}, operation);
     // The closing zero row is the same marker a removed crypto or broker cash row gets.
     expect(payloads[0].assets.map((row) => [row.assetType, row.symbol, row.amount, row.price])).toEqual([
-      ["crypto", "HKD", 10, 0.5], ["fiat", "HKD", 0, 0.125],
+      ["crypto", "HKD", 10, 0.5], ["stock", "HKD..FIAT", 0, 0.125],
     ]);
     expect(payloads[0].txns).toEqual([expect.objectContaining({
-      assetType: "fiat", symbol: "HKD", txnType: "withdraw", amount: 800, price: 0.125,
+      assetType: "stock", symbol: "HKD..FIAT", txnType: "withdraw", amount: 800, price: 0.125,
     })]);
+  });
+
+  const previousFiat = [
+    { id: 1, uuid: "old", createdAt: "2026-12-29T00:00:00.000Z", assetType: "fiat", wallet: others,
+      symbol: "HKD", amount: 800, price: 0.125, value: 100 },
+    { id: 2, uuid: "old", createdAt: "2026-12-29T00:00:00.000Z", assetType: "crypto", wallet: others,
+      symbol: "BTC", amount: 1, price: 100, value: 100 },
+  ];
+
+  it("carries a fiat holding at its latest snapshot price when no rate is available, with no transaction", async () => {
+    const payloads = capturePayloads();
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([previousFiat] as never);
+    vi.mocked(listAllCurrencyRates).mockRejectedValue(new Error("rate service down"));
+    // What OthersAnalyzer emits when neither fresh nor stored rates have the code: no price.
+    vi.mocked(fetchPortfolios).mockResolvedValue({ coins: [
+      { assetType: "fiat", wallet: "others", symbol: "HKD", amount: 800 },
+      { assetType: "crypto", wallet: "others", symbol: "BTC", amount: 1 },
+    ], failedSources: [] });
+    const result = await refreshAllData(() => undefined, {}, operation);
+
+    expect(payloads[0].assets.map((row) => [row.assetType, row.symbol, row.amount, row.price, row.value])).toEqual(
+      expect.arrayContaining([["stock", "HKD..FIAT", 800, 0.125, 100]]));
+    expect(payloads[0].txns).toEqual([]);
+    expect(result?.usedLastKnownData).toBe(true);
+  });
+
+  it("never withdraws a fiat holding because its rate was unavailable, even when the amount changed", async () => {
+    const payloads = capturePayloads();
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([previousFiat] as never);
+    vi.mocked(listAllCurrencyRates).mockResolvedValue([] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({ coins: [
+      { assetType: "fiat", wallet: "others", symbol: "HKD", amount: 900 },
+      { assetType: "crypto", wallet: "others", symbol: "BTC", amount: 1 },
+    ], failedSources: [] });
+    await refreshAllData(() => undefined, {}, operation);
+
+    expect(payloads[0].assets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ assetType: "stock", symbol: "HKD..FIAT", amount: 900, price: 0.125 }),
+    ]));
+    expect(payloads[0].txns.filter((txn) => txn.symbol === "HKD..FIAT")).toEqual([]);
+  });
+
+  it("leaves out a new fiat holding that has no rate and no earlier price, without any zero row", async () => {
+    const payloads = capturePayloads();
+    vi.mocked(listAllCurrencyRates).mockRejectedValue(new Error("rate service down"));
+    vi.mocked(fetchPortfolios).mockResolvedValue({ coins: [
+      { assetType: "fiat", wallet: "others", symbol: "HKD", amount: 800 },
+      { assetType: "crypto", wallet: "others", symbol: "BTC", amount: 1 },
+    ], failedSources: [] });
+    await refreshAllData(() => undefined, {}, operation);
+    expect(payloads[0].assets.filter((row) => String(row.symbol).startsWith("HKD"))).toEqual([]);
+    expect(payloads[0].txns.filter((txn) => String(txn.symbol).startsWith("HKD"))).toEqual([]);
+  });
+
+  it("keeps a fiat holding when the same code is on the hide list for tokens", async () => {
+    const payloads = capturePayloads();
+    vi.mocked(getBlacklistCoins).mockResolvedValue(["HKD"]);
+    vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([[
+      previousFiat[0],
+      { ...previousFiat[1], id: 3, symbol: "HKD", amount: 10, price: 0.5, value: 5 },
+    ]] as never);
+    vi.mocked(fetchPortfolios).mockResolvedValue({ coins: [
+      { assetType: "fiat", wallet: "others", symbol: "HKD", amount: 800, price: { base: "usd", value: 1 / 8 } },
+      { assetType: "crypto", wallet: "others", symbol: "HKD", amount: 10 },
+    ], failedSources: [] });
+    await refreshAllData(() => undefined, {}, operation);
+    const rows = payloads[0].assets.map((row) => [row.assetType, row.symbol]);
+    expect(rows).toContainEqual(["stock", "HKD..FIAT"]);
+    expect(rows).not.toContainEqual(["crypto", "HKD"]);
+    expect(payloads[0].txns.filter((txn) => txn.symbol === "HKD..FIAT")).toEqual([]);
   });
 
   it("changes nothing for entries that only share a code with a fiat currency", async () => {

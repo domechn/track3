@@ -37,6 +37,8 @@ for (const width of [1280, 1600] as const) for (const locale of ["en", "zh"] as 
     // The list labels the confirmed fiat row and offers Set as fiat on the unanswered CAD row.
     await expect(button(page, text.setAsFiat)).toBeVisible();
     await expect(button(page, text.change("HKD"))).toBeVisible();
+    // The saved row is stored as "HKD..FIAT"; the app only ever shows the plain code.
+    await expect(page.getByText(/\.\.FIAT/)).toHaveCount(0);
     await shot(page, `desktop-${width}-${locale}-list`);
 
     if (wide) {
@@ -58,10 +60,10 @@ for (const width of [1280, 1600] as const) for (const locale of ["en", "zh"] as 
     expect(bridge.generalConfiguration()).not.toContain("TWD");
     await question.getByRole("button", { name: text.yes, exact: true }).click();
     await expect(question).toHaveCount(0);
-    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: TWD\n\s+amount: 30000\n(?:\s+alias: .*\n)?\s+kind: fiat/);
+    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: TWD\n\s+amount: 30000\n(?:\s+alias: .*\n)?\s+kind: fiat\n\s+kindSymbol: TWD\n/);
 
     await button(page, text.setAsFiat).click();
-    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: CAD\n\s+amount: 250\n(?:\s+alias: .*\n)?\s+kind: fiat/);
+    await expect.poll(() => bridge.generalConfiguration()).toMatch(/- symbol: CAD\n\s+amount: 250\n(?:\s+alias: .*\n)?\s+kind: fiat\n\s+kindSymbol: CAD\n/);
     // Entries that already existed keep their fields; NOVA is untouched.
     expect(bridge.generalConfiguration()).toMatch(/- symbol: NOVA\n\s+amount: 1200\n\s+price:/);
     const nova = bridge.generalConfiguration().split("- symbol: NOVA")[1].split("- symbol:")[0];

@@ -12,6 +12,7 @@ import { TRANSACTION_HANDLER } from "./entities/transactions";
 import { invoke } from "@tauri-apps/api/core";
 import { readSnapshot } from "./snapshot";
 import { partialFromRow, type PartialRow } from "./snapshot-partial";
+import { decodeStoredAssetRows, encodeStoredAssetRows } from "./entities/fiat-storage";
 
 export type HistoricalPageRow = {
   id: string;
@@ -157,7 +158,7 @@ export async function queryHistoricalPage(
       ? record.previousTotal === null ? null : record.total - record.previousTotal
       : pageRecords[index + 1] ? record.total - pageRecords[index + 1].total : null,
     assetCount: record.assetCount,
-    topAssets: JSON.parse(record.topAssets || "[]") as HistoricalPageRow["topAssets"],
+    topAssets: decodeStoredAssetRows(JSON.parse(record.topAssets || "[]") as HistoricalPageRow["topAssets"]),
   }));
   return {
     totalCount: records[0]?.totalCount ?? 0,
@@ -288,7 +289,9 @@ export async function deleteHistoricalDataDetailById(
 export async function restoreHistoricalData(
   data: RestoreHistoricalData,
 ): Promise<void> {
-  const { assets, transactions } = data;
+  // Handler rows are in the app form; the restore commands write stored rows.
+  const assets = encodeStoredAssetRows(data.assets);
+  const transactions = encodeStoredAssetRows(data.transactions);
 
   if (data.snapshot) {
     const assetIds = new Set(data.snapshot.assets.map((asset) => asset.id));

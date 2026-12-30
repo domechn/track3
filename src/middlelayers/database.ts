@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core"
 import Database from "@tauri-apps/plugin-sql"
 import { UniqueIndexConflictResolver } from './types'
+import { decodeStoredAssetRows, encodeStoredAssetRow, encodeStoredAssetRows } from './entities/fiat-storage'
 
 export const databaseName = "track3.db"
 
@@ -78,7 +79,7 @@ export async function saveModelsInWriteWork<T extends object>(
 		return models
 	}
 
-	const filteredModes = models.map(m => Object.fromEntries(Object.entries(m).filter(([,v]) => v !== undefined)))
+	const filteredModes = encodeStoredAssetRows(models).map(m => Object.fromEntries(Object.entries(m).filter(([,v]) => v !== undefined)))
 
 	const first = filteredModes[0]
 	const keys = Object.keys(first)
@@ -88,10 +89,17 @@ export async function saveModelsInWriteWork<T extends object>(
 	const values = filteredModes.flatMap(m => keys.map(k => m[k]))
 	
 	const result = await db.select<T[]>(insertSql, values)
-	return result
+	return decodeStoredAssetRows(result)
 }
 
 export type TableName = "assets_v2" | "transactions" | "currency_rates" | "chat_sessions" | "configuration" | "asset_prices";
+
+// Rows are read in the app form (fiat holdings as fiat) and written in the stored form
+// (see entities/fiat-storage.ts). Direct db.select calls stay raw for sync and import.
+function storedWhere<T extends object>(where: Partial<T>): Partial<T> {
+	const typed = where as { symbol?: unknown }
+	return typeof typed.symbol === "string" ? encodeStoredAssetRow(where) : where
+}
 
 /** Reject plainWhere strings that contain quote patterns usable for SQL injection. */
 function assertSafePlainWhere(plainWhere: string): void {
@@ -110,7 +118,7 @@ export async function selectFromDatabase<T extends object>(table: TableName, whe
 	}
 
 	// omit kv in where whose value is undefined
-	const filteredWhere = Object.fromEntries(Object.entries(where).filter(([,v]) => v !== undefined))
+	const filteredWhere = Object.fromEntries(Object.entries(storedWhere(where)).filter(([,v]) => v !== undefined))
 
 	const whereStr = Object.keys(filteredWhere)
 		.map((k) => `${k}=?`)
@@ -125,16 +133,16 @@ export async function selectFromDatabase<T extends object>(table: TableName, whe
 		: ''
 	const sql = `SELECT * FROM ${table} WHERE 1=1 ${whereStr ? "AND " + whereStr : ''} ${plainWhere ? "AND " + plainWhere : ''} ${orderByStr} ${limitStr}`
 
-	return db.select<T[]>(sql, [...values, ...(plainWhereValues ?? [])])
+	return decodeStoredAssetRows(await db.select<T[]>(sql, [...values, ...(plainWhereValues ?? [])]))
 }
 
 export async function selectFromDatabaseWithSql<T extends object>(sql: string, values: ReadonlyArray<unknown>): Promise<T[]> {
 	const db = await getDatabase()
-	return db.select<T[]>(sql, values as unknown[])
+	return decodeStoredAssetRows(await db.select<T[]>(sql, values as unknown[]))
 }
 
 export async function deleteFromDatabase<T extends object>(table: TableName, where: Partial<T>, allowFullDelete = false) {
-	const filteredWhere = Object.fromEntries(Object.entries(where).filter(([,v]) => v !== undefined))
+	const filteredWhere = Object.fromEntries(Object.entries(storedWhere(where)).filter(([,v]) => v !== undefined))
 	const whereKeys = Object.keys(filteredWhere)
 	if (!allowFullDelete && whereKeys.length === 0) {
 		throw new Error("Delete without where is not allowed")

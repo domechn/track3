@@ -122,6 +122,7 @@ Assistant prompt, skill, orchestrator, provider, and chat-loop changes should ru
 - Encrypted config values are prefixed `!ent:` and use Rust `encrypt`/`decrypt` commands.
 - `saveLicense()` uses encrypted storage (ID `997`); do not treat license as plain text config.
 - Wallet/exchange identities are md5-hashed (`src/middlelayers/wallet.ts`).
+- Fiat Others holdings (`kind: fiat` with a matching `kindSymbol`) are `assetType: "fiat"` in the app but are never persisted with that type: rows, transactions, exports and rebalance targets store them as stock `<CODE>..FIAT` through `src/middlelayers/entities/fiat-storage.ts`, because 0.9.32 rejects any other type. Read rows through `selectFromDatabase*` or the handlers (they decode); keep sync and import reads raw. `node scripts/compat/run-fiat-0932.mjs` checks this against the release (`docs/sync.md`).
 - Keep HTTP calls in data fetchers on `@tauri-apps/plugin-http` wrapper (`src/middlelayers/datafetch/utils/http.ts`), not browser fetch.
 - Cache fetch-heavy paths via `CacheCenter` (`src/middlelayers/datafetch/utils/cache.ts`) with explicit TTL seconds.
 - Skill-related Vitest files live under `src/test/skills/`.

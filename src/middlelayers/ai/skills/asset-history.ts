@@ -18,8 +18,8 @@ const skill: Skill = {
       },
       assetType: {
         type: "string",
-        enum: ["crypto", "stock"],
-        description: "Defaults to crypto when omitted.",
+        enum: ["crypto", "stock", "fiat"],
+        description: "fiat is cash held in a currency (an Others entry). Defaults to crypto when omitted.",
       },
       from: { type: "string", description: "ISO date (inclusive)." },
       to: { type: "string", description: "ISO date (inclusive)." },
@@ -37,7 +37,7 @@ const skill: Skill = {
       return { data: { error: "symbol is required" }, text: "symbol is required." };
     }
     const assetType: AssetType =
-      args.assetType === "stock" ? "stock" : "crypto";
+      args.assetType === "stock" || args.assetType === "fiat" ? args.assetType : "crypto";
     const start = parseDateArg(args.from);
     const end = parseDateArg(args.to);
 
