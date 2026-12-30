@@ -826,7 +826,8 @@ footer span a {
   display: grid;
   gap: var(--space-1);
 }
-.page-section code {
+.page-section code,
+.page-intro code {
   font-size: 0.9em;
   background: hsl(var(--raised));
   border-radius: var(--radius);

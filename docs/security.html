@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Security and privacy review: Track3 0.9.30 — Track3 Docs</title>
+    <meta name="description" content="Track3's self-review of version 0.9.30: network connections, data storage, backdoor search, fixes and open issues." />
+    <meta property="og:title" content="Security and privacy review: Track3 0.9.30 — Track3 Docs" />
+    <meta property="og:description" content="Track3's self-review of version 0.9.30: network connections, data storage, backdoor search, fixes and open issues." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://track3.dev/docs/security.html" />
+    <meta property="og:image" content="https://track3.dev/images/social-overview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Security and privacy review: Track3 0.9.30 — Track3 Docs" />
+    <meta name="twitter:description" content="Track3's self-review of version 0.9.30: network connections, data storage, backdoor search, fixes and open issues." />
+    <meta name="twitter:image" content="https://track3.dev/images/social-overview.jpg" />
+    <link rel="canonical" href="https://track3.dev/docs/security.html" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: light)" data-icon-theme="light" href="../images/favicon-light.svg" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: dark)" data-icon-theme="dark" href="../images/favicon-dark.svg" />
+    <link rel="icon" type="image/png" href="../images/app-icon.png" />
+    <link rel="apple-touch-icon" href="../images/app-icon.png" />
+    <script src="../theme.js"></script>
+    <link rel="preload" href="../fonts/hanken-grotesk-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../site.css" />
+  </head>
+  <body class="docs-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="../index.html"><svg class="brand-mark" viewBox="0 0 28 28" width="30" height="30" aria-hidden="true"><polygon class="mark-primary" points="3.7,21.4 9.7,6.1 14.6,21.4" stroke-width="1.15" stroke-linejoin="round"/><polygon class="mark-tint" points="14.6,21.4 18.5,10 24.3,21.4" stroke-width="1.15" stroke-linejoin="round"/></svg>Track3</a>
+        <nav aria-label="Primary">
+          <a href="../index.html#features">Features</a><a href="../index.html#sources">Sources</a><a href="../index.html#privacy">Privacy</a><a href="../index.html#pro">Pro</a><a href="./index.html">Docs</a>
+        </nav>
+        <details class="mobile-menu">
+          <summary><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</summary>
+          <div class="menu-links">
+            <a href="../index.html#features">Features</a><a href="../index.html#sources">Sources</a><a href="../index.html#privacy">Privacy</a><a href="../index.html#pro">Pro</a><a href="./index.html">Docs</a>
+          </div>
+        </details>
+        <button class="theme-control" type="button" aria-label="Theme: Auto" title="Theme: Auto" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <g class="theme-icon theme-icon--auto"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></g>
+            <g class="theme-icon theme-icon--light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
+            <path class="theme-icon theme-icon--dark" d="M20.2 15.5A8.5 8.5 0 0 1 8.5 3.8 8.5 8.5 0 1 0 20.2 15.5Z"/>
+          </svg>
+        </button>
+        <a class="btn primary" href="../download.html">Download</a>
+      </div>
+    </header>
+    <main id="main">
+      <section class="page-intro">
+        <div class="wrap">
+          <p class="kicker"><a href="./index.html">Track3 Docs</a> · Security review</p>
+          <h1>Track3 security and privacy review: version 0.9.30</h1>
+          <p><strong>Version reviewed:</strong> Track3 0.9.30, source commit <code>9283fd9b1ebf4774ba2d35da063c5634b8bad26d</code> (tag <code>app-v0.9.30</code>).</p>
+          <p><strong>Date:</strong> 24 December 2026.</p>
+          <p><strong>Later versions:</strong> this report describes 0.9.30. Later releases were not reviewed. A private way to report vulnerabilities was added after the review.</p>
+        </div>
+      </section>
+      <section class="page-section tint" id="scope">
+        <div class="wrap doc-content">
+          <h2>1. What kind of review this is</h2>
+          <p>This is a <strong>self-review by the Track3 project, carried out with an AI assistant</strong>. It is <strong>not an independent third-party audit</strong>, and nobody outside the project checked it. Read it as the project's own account of what the code does, including the problems it still has.</p>
+          <p><strong>What was examined</strong></p>
+          <ul>
+          <li>The app's source code: the desktop and iPhone app logic, the Rust backend, the app permissions and the content security policy.</li>
+          <li>The release build scripts on GitHub.</li>
+          <li>The changes since the previous internal review of version 0.9.28.</li>
+          <li>A test run of a real desktop build on Linux, which checked the new encryption-key migration, the content security policy and the network restrictions.</li>
+          </ul>
+          <p><strong>What was not examined</strong></p>
+          <ul>
+          <li>The code of the third-party libraries the app uses. The only exception is the address used by the price library.</li>
+          <li>The servers run by Track3 (<code>api.track3.dev</code>, <code>currency-rate-api.track3.dev</code>), the analytics provider, and the exchanges. Nothing in this review says what those servers log or keep.</li>
+          <li>The installers you download. Nobody checked that a published installer was built from this source.</li>
+          <li>The macOS, Windows and iPhone apps: none of them was run. Only Linux was run.</li>
+          </ul>
+        </div>
+      </section>
+      <section class="page-section" id="funds">
+        <div class="wrap doc-content">
+          <h2>2. Can Track3 trade, move or withdraw your funds?</h2>
+          <p>In the code reviewed, <strong>no</strong>. We found no request that places or cancels orders, transfers funds, withdraws, or signs or sends a blockchain transaction. The app only reads balances and history.</p>
+          <p>Track3 recommends read-only API keys, but <strong>it does not check that your key is read-only</strong>. If you give it a key that can trade or withdraw, that key is stored and sent like any other, and anyone who gets hold of it gets those rights. <strong>Use read-only keys.</strong></p>
+        </div>
+      </section>
+      <section class="page-section tint" id="connections">
+        <div class="wrap doc-content">
+          <h2>3. Where the app connects to</h2>
+          <p><strong>Without any setup</strong></p>
+          <ul>
+          <li><strong>GitHub</strong> (desktop only), at every launch, to check for updates. By default an update downloads and installs 30 seconds after it is found, unless you dismiss it. You can turn off automatic install in Settings → About. The check itself still runs.</li>
+          <li><strong>Track3 stablecoin list</strong> (<code>api.track3.dev</code>), on every refresh. Each request carries a new random ID that is not tied to your install.</li>
+          <li><strong>Track3 currency rates</strong> (<code>currency-rate-api.track3.dev</code>). Each request carries a new random ID.</li>
+          <li><strong>CoinGecko</strong>, on every refresh if you hold crypto and have no Pro licence. It receives the list of coins you hold, but not the amounts.</li>
+          <li><strong>ipify.org</strong>, falling back to Cloudflare (<code>1.1.1.1</code>), when you open a screen that shows your public IP address (used for exchange IP allow-lists).</li>
+          <li><strong>Track3 plan list</strong>, when you open the About / System Info screen. It sends no ID.</li>
+          </ul>
+          <p><strong>Off unless you turn it on</strong></p>
+          <ul>
+          <li><strong>Usage analytics</strong> (Aptabase, EU). When on, the app sends app-start, refresh and subscription events with the app version, OS, browser engine string, language, and <strong>a fixed random ID for your install</strong>. That ID makes your events linkable over time. Balances, addresses and keys are not included.</li>
+          </ul>
+          <p><strong>Only after you set up the feature</strong></p>
+          <ul>
+          <li><strong>Exchanges</strong> you add: Binance, OKX, Gate, Kraken, Bybit, Bitget, Coinbase, HTX, MEXC, Backpack. Each receives your API key and a signature computed on your device.</li>
+          <li><strong>Blockchain services</strong> for wallets you add. Each receives your wallet address.</li>
+          <li><strong>Interactive Brokers.</strong> It receives your Flex token.</li>
+          <li><strong>Track3 stock prices</strong>, if you hold stocks. It receives the stock symbols and your install ID.</li>
+          <li><strong>Track3 Pro</strong>, if you add a licence. It receives your licence key, install ID, held coin symbols, and your EVM and TRON wallet addresses.</li>
+          <li><strong>Your own AI service.</strong> It receives your questions and the portfolio data the assistant looks up to answer them.</li>
+          <li><strong>Your own S3 storage</strong>, if you turn on sync. It receives encrypted data.</li>
+          </ul>
+          <p><strong>Network restrictions</strong></p>
+          <ul>
+          <li>From 0.9.30, the app can reach only the fixed list of services above, plus the AI and S3 addresses you enter. We checked this list against the app's permission files and the code, and they match.</li>
+          <li>The CoinGecko lookup runs in the app's native layer, so the app's network permission list does not cover it.</li>
+          </ul>
+        </div>
+      </section>
+      <section class="page-section" id="storage">
+        <div class="wrap doc-content">
+          <h2>4. How your data is stored, and what that does not protect</h2>
+          <ul>
+          <li><strong>Portfolio history</strong> (assets, prices, transactions) is stored on your device in a database file that is <strong>not encrypted</strong> by Track3.</li>
+          <li><strong>Exchange keys, wallet addresses, AI and sync settings, the licence and chat content</strong> are encrypted by Track3 before they are stored.
+          <ul>
+          <li><strong>Desktop (new in 0.9.30):</strong> each device gets its own random key, kept in a file next to the database. Existing installs are moved to it automatically at first start.</li>
+          <li><strong>iPhone:</strong> new installs keep their key in the iOS Keychain.</li>
+          </ul>
+          </li>
+          <li><strong>Exports:</strong> settings are included in an export only if you set a passphrase.</li>
+          <li><strong>Sync:</strong> sync is encrypted on your device with your sync passphrase before upload.</li>
+          </ul>
+          <p><strong>What this does not protect against</strong></p>
+          <ul>
+          <li><strong>Malware or another person using your computer account.</strong> The key file sits next to the database, so anything that can read your app data folder can decrypt your secrets.</li>
+          <li><strong>A full copy of the app data folder</strong> (for example a backup tool that copies the whole folder). It contains both the key and the data.</li>
+          <li><strong>Copies made before 0.9.30.</strong> Before 0.9.30, the desktop app used one key shared by every install, and that key is public. Any copy of your database made before you upgraded can still be decrypted by anyone who has it. This includes backups, synced folders and shared files. For at least 30 days after the upgrade, the app also keeps its own backup copy, still under the old key, in the same app data folder. <strong>If your database was ever copied anywhere, create new exchange API keys and revoke the old ones.</strong></li>
+          <li><strong>Older iPhone installs.</strong> iPhone installs that started before the Keychain key was introduced still use the old shared key.</li>
+          <li><strong>Device backups.</strong> On iPhone, the unencrypted portfolio history is included in device backups.</li>
+          <li><strong>Sync secrets.</strong> If you enable sync, your exchange keys are included by default, encrypted with your sync passphrase. Choose a strong passphrase, or turn off the secrets category.</li>
+          </ul>
+        </div>
+      </section>
+      <section class="page-section tint" id="backdoor">
+        <div class="wrap doc-content">
+          <h2>5. Search for backdoor-like behaviour</h2>
+          <p><strong>What we searched for</strong></p>
+          <ul>
+          <li>Code that runs text as code.</li>
+          <li>Code that loads remote scripts.</li>
+          <li>Code that starts other programs or loads hidden libraries.</li>
+          <li>Embedded binary blobs and hidden secrets.</li>
+          <li>Undocumented app commands.</li>
+          <li>Analytics or crash-reporting services other than the one listed.</li>
+          <li>Requests to exchanges that could trade or withdraw.</li>
+          <li>Changes to the release workflow.</li>
+          </ul>
+          <p><strong>Result:</strong> in the places we searched, <strong>we found nothing that looks like a backdoor.</strong> The only secrets in the code are the old shared encryption key (now used only to read old data) and the public analytics key.</p>
+          <p><strong>This is not proof that there is no backdoor.</strong> We did not inspect third-party libraries, Track3's servers, or the installers you download.</p>
+        </div>
+      </section>
+      <section class="page-section" id="fixed">
+        <div class="wrap doc-content">
+          <h2>6. Fixed in 0.9.30</h2>
+          <p>Version 0.9.29 updated some third-party libraries with known security warnings. The fixes listed below all first shipped in 0.9.30.</p>
+          <ul>
+          <li><strong>Shared encryption key.</strong> Desktop installs no longer use the encryption key shared by all installs. Each device gets a random key, and existing data is moved to it automatically. A backup is taken before the move.</li>
+          <li><strong>Analytics.</strong> Usage analytics are now <strong>off by default</strong> and only sent if you turn them on.</li>
+          <li><strong>Content security policy.</strong> The app now blocks remote and inline scripts, remote images and fonts, and connections from the page to outside addresses.</li>
+          <li><strong>Home folder access.</strong> The desktop app can no longer read or write anywhere in your home folder. It is limited to its own folders and to files and folders you pick.</li>
+          <li><strong>Network access.</strong> Instead of any address, the app can now reach only a fixed list of services plus the addresses you configure (with one weakness, see below).</li>
+          <li><strong>Install ID on default requests.</strong> The stablecoin and currency-rate requests no longer send your install ID.</li>
+          <li><strong>Saved backup folder.</strong> The backup folder saved in settings now gives the app access only to Track3's own backup files inside it, not the whole folder.</li>
+          <li><strong>Update install mode.</strong> Automatic installation of updates can be switched off.</li>
+          <li><strong>Release workflow.</strong> The release workflow now pins every third-party build step to an exact version, and no longer builds the web interface while holding the update signing key.</li>
+          </ul>
+        </div>
+      </section>
+      <section class="page-section tint" id="open">
+        <div class="wrap doc-content">
+          <h2>7. Still open</h2>
+          <p>These are known and not yet fixed:</p>
+          <ul>
+          <li><strong>Network restriction loophole.</strong> The web page inside the app can add new allowed network addresses by itself. If malicious script ever ran inside the app, the new network restriction would not stop it from sending data out. The content security policy is currently the main protection against that.</li>
+          <li><strong>Secrets readable from inside the app.</strong> Code running inside the app's page can ask the native layer to decrypt stored secrets, and, on desktop, can read the key file.</li>
+          <li><strong>macOS and iPhone script policy.</strong> The content security policy on macOS and iPhone is weaker than on Windows and Linux, so that older Apple systems keep working.</li>
+          <li><strong>Silent migration failure.</strong> In some cases the key migration is skipped, for example with very large chat histories or a damaged entry. The install then stays on the old shared key. The only sign is "Default key" under Settings → Security, and the app does not log the reason.</li>
+          <li><strong>Key storage.</strong> The desktop key is a file next to the database, not in the system keychain.</li>
+          <li><strong>Older iPhone installs.</strong> iPhone installs on the old shared key are not moved to a new key.</li>
+          <li><strong>Sync default.</strong> Sync includes exchange keys by default once you turn it on.</li>
+          <li><strong>Updates at launch.</strong> The update check runs at every desktop launch, and automatic install is the default.</li>
+          <li><strong>Update signing key.</strong> The key that signs updates is still available while the native part of the app is compiled during a release, and it has not been rotated.</li>
+          <li><strong>Library warnings.</strong> Some third-party libraries have published security warnings, and the project does not check for them automatically.</li>
+          <li><strong>Installer signing.</strong> macOS builds are not signed with an Apple developer certificate, Windows builds are not signed, and builds are not reproducible. You cannot easily confirm that an installer matches this source.</li>
+          </ul>
+        </div>
+      </section>
+      <section class="page-section" id="report">
+        <div class="wrap doc-content">
+          <h2>8. How to report a vulnerability</h2>
+          <p>Please <strong>do not post vulnerability details in a public GitHub issue</strong>.</p>
+          <p>Use GitHub's private vulnerability reporting: open the Track3 repository on GitHub (<code>github.com/domechn/track3</code>), go to the <strong>Security</strong> tab and choose <strong>Report a vulnerability</strong>.</p>
+        </div>
+      </section>
+    </main>
+    <footer><div class="wrap footer-inner"><span><svg class="footer-mark" viewBox="0 0 28 28" width="18" height="18" aria-hidden="true"><polygon class="mark-primary" points="3.7,21.4 9.7,6.1 14.6,21.4" stroke-width="1.15" stroke-linejoin="round"/><polygon class="mark-tint" points="14.6,21.4 18.5,10 24.3,21.4" stroke-width="1.15" stroke-linejoin="round"/></svg>© 2026 Track3 · <span class="nowrap">Built by <a href="https://ackalabs.xyz" rel="noopener">AckaLabs</a></span> · <a href="https://github.com/domechn/track3">Source available</a> · <a href="https://github.com/domechn/track3/blob/master/LICENSE">License</a></span><a href="../download.html">Download</a><a href="../docs/index.html">Docs</a><a href="../index.html#privacy">Privacy</a><a href="https://github.com/domechn/track3">GitHub</a></div></footer>
+  </body>
+</html>

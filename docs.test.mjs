@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 
 const root = new URL(".", import.meta.url);
 const guides = ["binance", "okx", "bybit", "bitget", "gate", "htx", "kraken", "mexc", "coinbase", "backpack", "ibkr"];
-const pages = ["docs/index.html", ...guides.map((name) => `docs/${name}.html`)];
+const reviews = ["docs/security.html"];
+const pages = ["docs/index.html", ...guides.map((name) => `docs/${name}.html`), ...reviews];
 const checkedOn = { "docs/binance.html": "2026-10-29", "docs/okx.html": "2026-10-29" };
 const read = (file) => readFileSync(new URL(file, root), "utf8");
 
@@ -24,7 +25,7 @@ test("exchange docs have one heading, page metadata, and a checked date", () => 
     assert.match(html, /name="twitter:title" content="[^"]+"/, file);
     assert.match(html, /name="twitter:description" content="[^"]+"/, file);
     assert.match(html, /name="twitter:image" content="https:\/\/track3\.dev\/images\/social-overview\.jpg"/, file);
-    assert.ok(html.includes(`Last checked: ${checkedOn[file] ?? "2026-12-24"}`), file);
+    if (!reviews.includes(file)) assert.ok(html.includes(`Last checked: ${checkedOn[file] ?? "2026-12-24"}`), file);
     assert.match(html, /class="skip-link" href="#main"/, file);
   }
 });
@@ -90,6 +91,7 @@ test("exchange docs exclude old domain and unreleased distribution terms", () =>
 test("docs index links every guide and none are still coming", () => {
   const html = read("docs/index.html");
   for (const name of guides) assert.ok(html.includes(`href="./${name}.html"`), name);
+  assert.match(html, /<section class="page-section" id="security-review">\s*<div class="wrap doc-content">\s*<h2>Security review<\/h2>[\s\S]*?href="\.\/security\.html"/);
   assert.doesNotMatch(html, /Guide coming/);
 });
 
