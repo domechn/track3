@@ -6044,7 +6044,7 @@ dependencies = [
 
 [[package]]
 name = "track3"
-version = "0.9.32"
+version = "0.9.33"
 dependencies = [
  "aes",
  "aes-gcm-siv",
