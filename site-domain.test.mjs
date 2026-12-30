@@ -35,7 +35,7 @@ test("page metadata uses the new domain", () => {
 
 test("checkout status uses the new API domain", () => {
   assert.ok(
-    read("success.html").includes(
+    read("success.js").includes(
       '"https://api.track3.dev/api/stripe?action=checkout-status&session_id="',
     ),
   );

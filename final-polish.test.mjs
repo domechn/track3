@@ -56,7 +56,7 @@ test("source icons are decoded before the source section is opened", async () =>
 test("app icon is touch-sized and has transparent corners", async () => {
   const page = await open(390);
   const data = readFileSync(new URL("images/app-icon.png", import.meta.url)).toString("base64");
-  const icon = await page.evaluate(async base64 => {
+  const icon = await (await page.context().browser().newPage()).evaluate(async base64 => {
     const image = new Image();
     image.src = `data:image/png;base64,${base64}`;
     await image.decode();

@@ -128,7 +128,7 @@ test("inline header and footer marks render on every page", async () => {
   for (const file of pages) {
     const { page, context } = await open(file);
     const screenshot = await page.locator(".brand-mark").screenshot();
-    const pixels = await page.evaluate(async (data) => {
+    const pixels = await (await page.context().newPage()).evaluate(async (data) => {
       const image = new Image();
       image.src = `data:image/png;base64,${data}`;
       await image.decode();

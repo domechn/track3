@@ -143,7 +143,7 @@ test("every mobile screenshot strip has a visible keyboard focus ring", async ()
     });
     assert.ok(visible);
     const screenshot = await page.screenshot();
-    const pixel = await page.evaluate(async ({ data, x, y }) => {
+    const pixel = await (await page.context().browser().newPage()).evaluate(async ({ data, x, y }) => {
       const image = new Image();
       image.src = `data:image/png;base64,${data}`;
       await image.decode();
@@ -266,7 +266,7 @@ test("feature captures fade into frames that follow the system theme", async () 
     for (const name of ["Cost basis", "Rebalance"]) {
       const frame = page.getByRole("group", { name: `Track3 ${name} screenshot` });
       const screenshot = await frame.screenshot();
-      const rgb = await page.evaluate(async (data) => {
+      const rgb = await (await page.context().browser().newPage()).evaluate(async (data) => {
         const image = new Image();
         image.src = `data:image/png;base64,${data}`;
         await image.decode();
