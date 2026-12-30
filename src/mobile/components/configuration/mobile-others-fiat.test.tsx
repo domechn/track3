@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { MobileOthers } from "@/mobile/components/configuration/mobile-others";
 import type { OtherRow } from "@/components/configuration/types";
 
+vi.mock("@/middlelayers/configuration", () => ({
+  listStoredCurrencyRates: vi.fn(async () => [{ currency: "CAD", rate: 1.25 }, { currency: "HKD", rate: 4 }]),
+}));
 vi.mock("@/middlelayers/entities/assets", () => ({
   ASSET_HANDLER: { listAssets: vi.fn(async () => [[
     { assetType: "fiat", symbol: "HKD", price: 0.125, amount: 800, value: 100 },
@@ -94,4 +97,11 @@ it("values a fiat row from its saved rate in the fidelity list", async () => {
   setup([{ symbol: "HKD", amount: 800, kind: "fiat", kindSymbol: "HKD", price: manual }]);
   expect(await screen.findByText(/Fiat · \$0\.13/)).toBeInTheDocument();
   expect(screen.getAllByText("$100.00").length).toBeGreaterThan(0);
+});
+
+it("values a new fiat row from the saved currency rates before the next refresh", async () => {
+  setup([{ symbol: "CAD", amount: 250, kind: "fiat", kindSymbol: "CAD" }, { symbol: "SEK", amount: 10, kind: "fiat", kindSymbol: "SEK" }]);
+  expect(await screen.findByText(/Fiat · \$0\.80/)).toBeInTheDocument();
+  expect(screen.getAllByText("$200.00").length).toBeGreaterThan(0);
+  expect(screen.getByText(/Fiat · —/)).toBeInTheDocument();
 });

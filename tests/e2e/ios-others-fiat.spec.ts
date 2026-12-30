@@ -58,6 +58,9 @@ for (const device of devices) for (const locale of ["en", "zh"] as const) {
     const nova = bridge.generalConfiguration().split("- symbol: NOVA")[1].split("- symbol:")[0];
     expect(nova).toContain("kind: manual");
     expect(nova).not.toContain("kind: fiat");
+    // CAD is valued from the saved rate (1.37 per USD) before any refresh; TWD has no rate and keeps the dash.
+    await expect(page.locator(".fidelity-custom-row").filter({ hasText: "CAD · 250" })).toContainText("$182.48");
+    await expect(page.locator(".fidelity-custom-row").filter({ hasText: "TWD · 30,000" })).toContainText(`${text.fiat} · —`);
     await shot(page, `${device.name}-${locale}-list-after`);
   });
 }

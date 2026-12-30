@@ -15,6 +15,7 @@ import { CustomPriceFields, parsePriceDraft, priceDraft } from "@/components/con
 import type { PriceDraft } from "@/components/configuration/custom-price-fields";
 import { validateCustomPrice } from "@/middlelayers/custom-price";
 import { ASSET_HANDLER } from "@/middlelayers/entities/assets";
+import { fiatUnitPrice, storedFiatUnitPrices } from "@/middlelayers/fiat-display-prices";
 import { encodedAttachTo, parseAttachTo } from "@/utils/attach-to";
 import type { SelectOption } from "@/components/configuration/types";
 import { AliasRename } from "@/components/configuration/alias-rename";
@@ -80,6 +81,14 @@ export function MobileOthers(props: {
     }).catch(() => {});
     return () => { live = false; };
   }, [props.fidelityLayout]);
+  const [fiatRates, setFiatRates] = useState<Record<string, number>>({});
+  const needsFiatRates = !!props.fidelityLayout && props.others.some(isFiatOther);
+  useEffect(() => {
+    if (!needsFiatRates) return;
+    let live = true;
+    void storedFiatUnitPrices().then((rates) => { if (live) setFiatRates(rates); });
+    return () => { live = false; };
+  }, [needsFiatRates]);
   const customSymbols = props.others.map((row) => row.symbol);
   const open = (index: number | null) => {
     const value = index === null ? { symbol: "", amount: 0, alias: "" } : props.others[index];
@@ -146,7 +155,8 @@ export function MobileOthers(props: {
     ? <button type="button" className={className}
       aria-label={t("config.others.fiat.setAsFiatFor").replace("{code}", other.symbol)}
       onClick={() => props.onSave(index, withOtherKind(other, "fiat"))}>{t("config.others.fiat.setAsFiat")}</button> : null;
-  const unitPrice = (other: OtherRow) => isFiatOther(other) ? referencePrices[`fiat:${other.symbol.trim().toUpperCase()}`] ?? 0
+  const unitPrice = (other: OtherRow) => isFiatOther(other)
+    ? fiatUnitPrice(other.symbol, referencePrices[`fiat:${other.symbol.trim().toUpperCase()}`], fiatRates) || 0
     : other.price?.kind === "manual" ? other.price.usd
     : other.price?.kind === "follow" ? (referencePrices[`${other.price.assetType}:${other.price.symbol}`] ?? 0) * other.price.ratio
     : 0;

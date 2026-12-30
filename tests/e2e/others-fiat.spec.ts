@@ -71,6 +71,12 @@ for (const width of [1280, 1600] as const) for (const locale of ["en", "zh"] as 
     expect(nova).not.toContain("kind: fiat");
     for (const code of ["HKD", "TWD", "CAD"]) await expect(button(page, text.change(code))).toBeVisible();
     await expect(button(page, text.setAsFiat)).toHaveCount(0);
+    if (wide) {
+      // CAD is valued from the saved rate (1.37 per USD) before any refresh; TWD has no rate and keeps the dash.
+      const row = (name: string) => page.locator(".t3-fidelity-source-row.custom").filter({ hasText: name });
+      await expect(row("CAD · 250")).toContainText("$182.48");
+      await expect(row("TWD · 30,000").locator(".t3-fidelity-source-value")).toHaveText("—");
+    }
     await shot(page, `desktop-${width}-${locale}-list-after`);
   });
 }

@@ -5,6 +5,9 @@ import { SourceDesign } from "./source-design";
 import { SourceEditorDesign } from "./source-editor-design";
 import type { OtherRow } from "./types";
 
+vi.mock("@/middlelayers/configuration", () => ({
+  listStoredCurrencyRates: vi.fn(async () => [{ currency: "CAD", rate: 1.25 }, { currency: "HKD", rate: 4 }]),
+}));
 vi.mock("@/middlelayers/charts-history", () => ({ queryHistoricalData: vi.fn(async () => [{
   id: "latest", createdAt: "2026-12-30T09:41:00.000Z",
   assets: [
@@ -83,4 +86,19 @@ it("lists fiat rows with a Fiat label, their rate value, and the type actions", 
   fireEvent.click(screen.getByRole("button", { name: "Fiat: change the type of HKD" }));
   fireEvent.click(screen.getByRole("button", { name: "No" }));
   expect(onOtherUpdate).toHaveBeenLastCalledWith(0, { symbol: "HKD", amount: 800, kind: "crypto", kindSymbol: "HKD" });
+});
+
+it("prices a fiat entry the last refresh did not see from the saved rates, and keeps a dash without a rate", async () => {
+  const noop = vi.fn();
+  render(<SourceDesign loading={false} tab="custom" setTab={noop} hideInactive={false} onHideInactiveChange={noop} hiddenSourceCount={0}
+    exchanges={[]} wallets={[]} brokers={[]}
+    others={[{ symbol: "CAD", amount: 250, kind: "fiat", kindSymbol: "CAD" }, { symbol: "SEK", amount: 10, kind: "fiat", kindSymbol: "SEK" }]}
+    onExchangeToggle={noop} onWalletToggle={noop} onBrokerToggle={noop}
+    onExchangeRemove={noop} onWalletRemove={noop} onBrokerRemove={noop} onOtherRemove={noop} onOtherAttach={noop}
+    onExchangeQuickLook={noop} onWalletQuickLook={noop} onBrokerQuickLook={noop}
+    onSaveExchange={async () => true} onSaveWallet={async () => true}
+    onSaveBroker={async () => true} onSaveCustom={() => true} />);
+  await waitFor(() => expect(screen.getByText(/Fiat · \$0\.80/)).toBeInTheDocument());
+  expect(screen.getAllByText("$200.00").length).toBeGreaterThan(0);
+  expect(screen.getByText(/Fiat · —/)).toBeInTheDocument();
 });

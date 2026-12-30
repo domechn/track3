@@ -1,5 +1,6 @@
 import { answeredKind, isFiatCode, isFiatOther, withOtherKind } from "@/middlelayers/others-fiat";
 import { FiatKindDialog, useFiatKindQuestion } from "./fiat-kind-question";
+import { fiatUnitPrice, storedFiatUnitPrices } from "@/middlelayers/fiat-display-prices";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { TitleActionsTargetContext } from "@/components/page-actions";
@@ -89,6 +90,7 @@ export function SourceDesign({
   const titleActions = useContext(TitleActionsTargetContext);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [holdingsLoading, setHoldingsLoading] = useState(true);
+  const [fiatRates, setFiatRates] = useState<Record<string, number>>({});
   const [refreshedAt, setRefreshedAt] = useState<string>();
   const [sourceStatuses, setSourceStatuses] = useState<PortfolioSourceStatus[]>(readStoredStatuses);
   const displayStatuses = useMemo(() => currentSourceStatusLabels(sourceStatuses, configurationFromForm({
@@ -121,6 +123,13 @@ export function SourceDesign({
     }).catch(() => { if (live) setHoldingsLoading(false); });
     return () => { live = false; };
   }, []);
+  const needsFiatRates = others.some(isFiatOther);
+  useEffect(() => {
+    if (!needsFiatRates) return;
+    let live = true;
+    void storedFiatUnitPrices().then((rates) => { if (live) setFiatRates(rates); });
+    return () => { live = false; };
+  }, [needsFiatRates]);
   useEffect(() => {
     const update = () => setSourceStatuses(readStoredStatuses());
     window.addEventListener(sourceStatusesChangedEvent, update);
@@ -130,9 +139,9 @@ export function SourceDesign({
   // A fiat-coded row adds one action; widen the action column only then so other tables keep their layout.
   const fiatActions = others.some((row) => isFiatOther(row) || isFiatCode(row.symbol));
   const otherPrice = (row: OtherRow) => {
-    // Fiat uses the rate its last refresh saved, never the custom price it keeps.
-    if (isFiatOther(row)) return holdings.find((item) => item.assetType === "fiat" &&
-      item.symbol === row.symbol.trim().toUpperCase())?.price ?? Number.NaN;
+    // Fiat uses the rate its last refresh saved, else the saved currency rate, never the custom price it keeps.
+    if (isFiatOther(row)) return fiatUnitPrice(row.symbol, holdings.find((item) => item.assetType === "fiat" &&
+      item.symbol === row.symbol.trim().toUpperCase())?.price, fiatRates);
     const price = row.price;
     if (price?.kind === "manual") return price.usd;
     if (price?.kind === "follow") return (holdings.find((item) => item.symbol === price.symbol)?.price ?? Number.NaN) * price.ratio;
