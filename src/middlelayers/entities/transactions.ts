@@ -1,3 +1,4 @@
+import { storedSymbolCondition } from "./fiat-storage";
 import { TransactionModel, UniqueIndexConflictResolver } from "../types";
 import {
   deleteFromDatabase,
@@ -57,9 +58,14 @@ class TransactionHandler implements TransactionHandlerImpl {
   }
 
   async listTransactions(symbol?: string): Promise<TransactionModel[]> {
+    const symbolMatch = symbol ? storedSymbolCondition(symbol) : undefined;
     const results = await selectFromDatabase<TransactionDatabaseModel>(
       this.transactionTableName,
-      { symbol },
+      {},
+      0,
+      undefined,
+      symbolMatch?.sql,
+      symbolMatch?.values,
     );
     return this.normalizeTransactionModels(results);
   }
@@ -114,8 +120,9 @@ class TransactionHandler implements TransactionHandlerImpl {
     const values: string[] = [];
 
     if (symbol) {
-      conditions.push("symbol = ?");
-      values.push(symbol);
+      const symbolMatch = storedSymbolCondition(symbol);
+      conditions.push(symbolMatch.sql);
+      values.push(...symbolMatch.values);
     }
     if (start) {
       conditions.push("txnCreatedAt >= ?");

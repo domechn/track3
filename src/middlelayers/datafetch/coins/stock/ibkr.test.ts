@@ -29,6 +29,16 @@ beforeEach(() => {
 });
 
 describe("IBKR Flex parser", () => {
+  it("drops a position that uses the stored Others fiat symbol form", () => {
+    const xml = `<FlexQueryResponse><FlexStatements><FlexStatement>
+      <OpenPositions>
+        <OpenPosition symbol="CAD..FIAT" assetCategory="STK" position="3" markPrice="1" />
+        <OpenPosition symbol="BRK.B" assetCategory="STK" position="1" markPrice="1" />
+      </OpenPositions>
+    </FlexStatement></FlexStatements></FlexQueryResponse>`;
+    expect(parseIbkrFlexOpenPositions(xml).map((position) => position.symbol)).toEqual(["BRK.B"]);
+  });
+
   it("extracts stock positions and USD cash from CashReport XML", () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <FlexQueryResponse>

@@ -1,3 +1,4 @@
+import { hasActiveCustomPrice } from "@/middlelayers/others-fiat";
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon } from "@radix-ui/react-icons";
 import { Link } from "react-router-dom";
@@ -192,7 +193,7 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
       if (active) setStableSymbols(new Set(symbols.map((symbol) => symbol.toUpperCase())));
     }).catch(() => undefined);
     void getConfiguration().then((config) => {
-      if (active) setCustomSymbols(new Set(config?.others?.filter((item) => !!item.price)
+      if (active) setCustomSymbols(new Set(config?.others?.filter(hasActiveCustomPrice)
         .map((item) => item.symbol.toUpperCase()) ?? []));
     }).catch(() => undefined);
     return () => { active = false; };

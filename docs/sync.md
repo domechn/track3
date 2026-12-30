@@ -274,6 +274,37 @@ snapshots. Old tombstone and version objects remain for now; compaction needs a
 device acknowledgement or retention policy so an offline device cannot
 resurrect deleted data.
 
+## Fiat holdings and older devices
+
+An Others entry confirmed as a fiat currency is a fiat holding inside the app
+(`fiat:<CODE>`), but it is never written with `asset_type = 'fiat'`. Snapshot
+rows, transactions, exports and rebalance targets store it as a stock row whose
+symbol is `<CODE>..FIAT` (for example `CAD..FIAT`). Version 0.9.32 and older
+only accept `crypto` and `stock`, and their refresh rejects a whole payload with
+any other type, so a fiat type would stop every later refresh on such a device.
+No exchange ticker contains `..`, IBKR positions in that form are dropped, and
+the form passes every 0.9.32 symbol rule, so it never meets a real crypto or
+stock identity. `src/middlelayers/entities/fiat-storage.ts` maps it at the
+database boundary: `selectFromDatabase*` and the handlers return the fiat form,
+writes and exports use the stored form, and raw `db.select` reads (sync,
+`readSnapshot`, import preview) stay in the stored form. The answer is kept as
+`kind` plus `kindSymbol` on the Others entry, which 0.9.32 preserves.
+
+What a 0.9.32 device does with a synced fiat holding (checked against the
+release by `node scripts/compat/run-fiat-0932.mjs`):
+
+- It shows a stock holding `CAD..FIAT` at the price saved in the snapshot.
+- It does not know `kind`, so its refresh values the entry as the token `CAD`.
+  It records a `withdraw` of the `CAD..FIAT` row at its last price, keeps the
+  zero marker row, and, only if a `CAD` token quote exists, a `buy` of that
+  token. The refresh is persisted; nothing is rejected.
+- The next refresh on a current device records a `buy` of the fiat holding at
+  its rate (and a sale or withdrawal of the `CAD` token, if 0.9.32 bought one).
+  While both versions refresh, the history alternates like this, so upgrade
+  every device that refreshes.
+- A rename on 0.9.32 keeps `kind` and `kindSymbol`; a current device then sees
+  an answer for a different symbol and asks again.
+
 ## Request cost and back-off
 
 Automatic refresh waits at least 60 seconds after the previous round ended;

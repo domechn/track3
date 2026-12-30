@@ -1,3 +1,4 @@
+import { decodeStoredAssetRows, encodeStoredAssetRow } from "./entities/fiat-storage";
 import { getStableCoins } from "./configuration";
 import { queryLatestAssets } from "./charts";
 import { executeWrite, getDatabase } from "./database";
@@ -92,7 +93,9 @@ export function validateProfile(profile: RebalanceProfile): void {
     if (target.kind !== "asset" && target.kind !== "type" && target.kind !== "cash") {
       throw new Error("Invalid target kind");
     }
-    if (target.kind !== "cash" && target.assetType !== "crypto" && target.assetType !== "stock") {
+    // A fiat holding can be an asset target (like IBKR cash); it is stored as its stock form.
+    if (target.kind !== "cash" && target.assetType !== "crypto" && target.assetType !== "stock" &&
+      !(target.kind === "asset" && target.assetType === "fiat")) {
       throw new Error("Invalid asset type");
     }
     if (!Number.isFinite(target.percent) || target.percent < 0 || target.percent > 100) {
@@ -120,7 +123,7 @@ export async function getRebalanceProfile(): Promise<RebalanceProfile | undefine
   );
   if (!rows[0]) return undefined;
   const profile = {
-    targets: JSON.parse(rows[0].targets) as RebalanceTarget[],
+    targets: decodeStoredAssetRows(JSON.parse(rows[0].targets) as RebalanceTarget[]),
     tolerancePercent: rows[0].tolerance_percent,
   };
   validateProfile(profile);
@@ -129,8 +132,9 @@ export async function getRebalanceProfile(): Promise<RebalanceProfile | undefine
 
 export async function saveRebalanceProfile(profile: RebalanceProfile): Promise<void> {
   validateProfile(profile);
+  // Stored in the form 0.9.32 accepts: a fiat target is the stock row `<CODE>..FIAT`.
   const targets = profile.targets.map((target) =>
-    target.kind === "asset" ? { ...target, symbol: target.symbol.trim().toUpperCase() } : target,
+    target.kind === "asset" ? encodeStoredAssetRow({ ...target, symbol: target.symbol.trim().toUpperCase() }) : target,
   );
   await executeWrite(
     "INSERT INTO rebalance_profiles (id, targets, tolerance_percent) VALUES (1, ?, ?) " +

@@ -1,3 +1,5 @@
+import { hasActiveCustomPrice } from "@/middlelayers/others-fiat";
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDataChangedVersion } from "@/contexts/data-changed";
 import { Asset, CurrencyRateDetail, QuoteColor } from "@/middlelayers/types";
@@ -49,7 +51,7 @@ type MetricRow = {
 
 export type CoinComparison = {
   symbol: string;
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   isStable?: boolean;
   amount: MetricRow;
   price: MetricRow;
@@ -132,7 +134,7 @@ const App = ({
   useEffect(() => {
     let active = true;
     void getConfiguration().then((config) => {
-      if (active) setCustomSymbols(new Set(config?.others?.filter((item) => !!item.price)
+      if (active) setCustomSymbols(new Set(config?.others?.filter(hasActiveCustomPrice)
         .map((item) => item.symbol.toUpperCase()) ?? []));
     }).catch(() => undefined);
     return () => { active = false; };

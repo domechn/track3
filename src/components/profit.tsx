@@ -1,3 +1,4 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import {
@@ -59,7 +60,7 @@ const App = ({
   const [coinsProfit, setCoinsProfit] = useState<
     {
       symbol: string;
-      assetType: "crypto" | "stock";
+      assetType: AssetType;
       percentage?: number | null;
       value: number | null;
       isUnknown?: true;
@@ -128,7 +129,7 @@ const App = ({
   const renderRows = (
     rows: {
       symbol: string;
-      assetType: "crypto" | "stock";
+      assetType: AssetType;
       percentage?: number | null;
       value: number | null;
       isUnknown?: true;

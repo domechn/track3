@@ -49,6 +49,8 @@ export function calculateTotalValue(
     const symbol = w.symbol.trim().toUpperCase();
     const assetPriceKey = getAssetIdentity(w);
     if (!w.price) {
+      // A fiat code is also a crypto ticker for some coins: never borrow the untyped quote.
+      if (getAssetType(w) === "fiat") return priceMap[assetPriceKey] ?? 0;
       return priceMap[assetPriceKey] ?? priceMap[symbol] ?? priceMap[w.symbol] ?? 0;
     }
 

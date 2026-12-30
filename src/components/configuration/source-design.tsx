@@ -1,3 +1,6 @@
+import { answeredKind, isFiatCode, isFiatOther, withOtherKind } from "@/middlelayers/others-fiat";
+import { FiatKindDialog, useFiatKindQuestion } from "./fiat-kind-question";
+import { fiatUnitPrice, storedFiatUnitPrices } from "@/middlelayers/fiat-display-prices";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { TitleActionsTargetContext } from "@/components/page-actions";
@@ -25,7 +28,7 @@ import { currentSourceStatusLabels, sourceStatusMatches } from "@/middlelayers/s
 import { configurationFromForm } from "@/middlelayers/ui-state/config-form";
 
 type Tab = "exchanges" | "wallets" | "brokers" | "custom";
-type Holding = { wallet: string; symbol: string; amount: number; value: number; price: number };
+type Holding = { wallet: string; assetType?: string; symbol: string; amount: number; value: number; price: number };
 type SourceEntry =
   | { kind: "exchange"; row: ExchangeRow; name: string; identity: string; active: boolean; index: number }
   | { kind: "wallet"; row: WalletRow; name: string; identity: string; active: boolean; index: number }
@@ -61,6 +64,7 @@ type Props = {
   onWalletRename?: (type: string, address: string, alias: string) => void;
   onBrokerRename?: (type: string, queryId: string, alias: string) => void;
   onOtherRename?: (index: number, alias: string) => void;
+  onOtherUpdate?: (index: number, row: OtherRow) => void;
 };
 
 const usd = (value: number) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -79,12 +83,14 @@ export function SourceDesign({
   onExchangeRemove, onWalletRemove, onBrokerRemove, onOtherRemove, onOtherAttach,
   onExchangeQuickLook, onWalletQuickLook, onBrokerQuickLook,
   onSaveExchange, onSaveWallet, onSaveBroker, onSaveCustom,
-  onExchangeRename, onWalletRename, onBrokerRename, onOtherRename,
+  onExchangeRename, onWalletRename, onBrokerRename, onOtherRename, onOtherUpdate,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const question = useFiatKindQuestion();
   const titleActions = useContext(TitleActionsTargetContext);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [holdingsLoading, setHoldingsLoading] = useState(true);
+  const [fiatRates, setFiatRates] = useState<Record<string, number>>({});
   const [refreshedAt, setRefreshedAt] = useState<string>();
   const [sourceStatuses, setSourceStatuses] = useState<PortfolioSourceStatus[]>(readStoredStatuses);
   const displayStatuses = useMemo(() => currentSourceStatusLabels(sourceStatuses, configurationFromForm({
@@ -106,8 +112,8 @@ export function SourceDesign({
       const snapshot = rows[0];
       const grouped = new Map<string, Holding>();
       for (const asset of snapshot?.assets ?? []) {
-        const key = `${asset.wallet ?? ""}\0${asset.symbol}`;
-        const item = grouped.get(key) ?? { wallet: asset.wallet ?? "", symbol: asset.symbol, amount: 0, value: 0, price: 0 };
+        const key = `${asset.wallet ?? ""}\0${asset.assetType ?? "crypto"}\0${asset.symbol}`;
+        const item = grouped.get(key) ?? { wallet: asset.wallet ?? "", assetType: asset.assetType ?? "crypto", symbol: asset.symbol, amount: 0, value: 0, price: 0 };
         item.amount += asset.amount;
         item.value += asset.value;
         item.price = Math.max(item.price, asset.price);
@@ -117,13 +123,25 @@ export function SourceDesign({
     }).catch(() => { if (live) setHoldingsLoading(false); });
     return () => { live = false; };
   }, []);
+  const needsFiatRates = others.some(isFiatOther);
+  useEffect(() => {
+    if (!needsFiatRates) return;
+    let live = true;
+    void storedFiatUnitPrices().then((rates) => { if (live) setFiatRates(rates); });
+    return () => { live = false; };
+  }, [needsFiatRates]);
   useEffect(() => {
     const update = () => setSourceStatuses(readStoredStatuses());
     window.addEventListener(sourceStatusesChangedEvent, update);
     return () => window.removeEventListener(sourceStatusesChangedEvent, update);
   }, []);
   const sourceValue = (identity: string) => holdings.filter((item) => item.wallet === identity).reduce((sum, item) => sum + item.value, 0);
+  // A fiat-coded row adds one action; widen the action column only then so other tables keep their layout.
+  const fiatActions = others.some((row) => isFiatOther(row) || isFiatCode(row.symbol));
   const otherPrice = (row: OtherRow) => {
+    // Fiat uses the rate its last refresh saved, else the saved currency rate, never the custom price it keeps.
+    if (isFiatOther(row)) return fiatUnitPrice(row.symbol, holdings.find((item) => item.assetType === "fiat" &&
+      item.symbol === row.symbol.trim().toUpperCase())?.price, fiatRates);
     const price = row.price;
     if (price?.kind === "manual") return price.usd;
     if (price?.kind === "follow") return (holdings.find((item) => item.symbol === price.symbol)?.price ?? Number.NaN) * price.ratio;
@@ -292,13 +310,19 @@ export function SourceDesign({
           className="t3-fidelity-source-empty-inner"
           title={t("config.filteredSourcesTitle")} hint={t("config.filteredSourcesHint")} /></div>
         : emptySource : !others.length ? emptySource : <>
-        <div className="t3-fidelity-source-head custom"><span>{t("fidelity.source.asset")}</span><span>{t("fidelity.source.price")}</span><span>{t("fidelity.source.attachedTo")}</span><span>{t("fidelity.source.value")}</span><span>{t("fidelity.source.active")}</span><span /></div>
-        {others.map((row, index) => <div className="t3-fidelity-source-row custom" key={`${row.symbol}:${index}`}>
+        <div className={`t3-fidelity-source-head custom${fiatActions ? " fiat-actions" : ""}`}><span>{t("fidelity.source.asset")}</span><span>{t("fidelity.source.price")}</span><span>{t("fidelity.source.attachedTo")}</span><span>{t("fidelity.source.value")}</span><span>{t("fidelity.source.active")}</span><span /></div>
+        {others.map((row, index) => <div className={`t3-fidelity-source-row custom${fiatActions ? " fiat-actions" : ""}`} key={`${row.symbol}:${index}`}>
           <div className="t3-fidelity-source-id"><span className="t3-fidelity-source-logo">{row.symbol === "GOLD" ? "AU" : row.symbol.slice(0, 2)}</span><div><button type="button" className="t3-fidelity-source-name" aria-label={`${t("fidelity.source.edit")} ${row.symbol}`} onClick={() => setEditor(tab)}><b>{row.symbol}</b></button><small title={row.alias || row.symbol}>{row.alias || row.symbol} · {amount(row.amount)}</small></div></div>
-          <div className="t3-fidelity-source-custom-price">{row.price?.kind === "manual" ? `${t("fidelity.source.manual")} · ${usd(row.price.usd)}` : row.price?.kind === "follow" ? `${t("fidelity.source.follows")} ${row.price.symbol} · ${Number.isFinite(otherPrice(row)) ? usd(otherPrice(row)) : "—"}` : "—"}<small>{t("fidelity.source.attachedTo")} {row.attachTo ? row.attachTo.identity : t("fidelity.source.standalone")}</small></div>
+          <div className="t3-fidelity-source-custom-price">{isFiatOther(row) ? `${t("config.others.fiat.label")} · ${Number.isFinite(otherPrice(row)) ? usd(otherPrice(row)) : "—"}` : row.price?.kind === "manual" ? `${t("fidelity.source.manual")} · ${usd(row.price.usd)}` : row.price?.kind === "follow" ? `${t("fidelity.source.follows")} ${row.price.symbol} · ${Number.isFinite(otherPrice(row)) ? usd(otherPrice(row)) : "—"}` : "—"}<small>{t("fidelity.source.attachedTo")} {row.attachTo ? row.attachTo.identity : t("fidelity.source.standalone")}</small></div>
           <div className="t3-fidelity-source-value">{Number.isFinite(otherPrice(row)) ? usd(otherPrice(row) * row.amount) : "—"}</div>
           <div className="t3-fidelity-source-switch"><span className="t3-fidelity-source-switch-static"><i /></span></div>
           <div className="t3-fidelity-source-actions">
+            {isFiatOther(row) && <button className="t3-fidelity-source-quick" type="button"
+              aria-label={t("config.others.fiat.change").replace("{code}", row.symbol)}
+              onClick={() => question.change(row, (saved) => onOtherUpdate?.(index, saved))}>{t("config.others.fiat.label")}</button>}
+            {!isFiatOther(row) && isFiatCode(row.symbol) && answeredKind(row) !== "fiat" && <button className="t3-fidelity-source-quick" type="button"
+              aria-label={t("config.others.fiat.setAsFiatFor").replace("{code}", row.symbol)}
+              onClick={() => onOtherUpdate?.(index, withOtherKind(row, "fiat"))}>{t("config.others.fiat.setAsFiat")}</button>}
             <button className="t3-fidelity-source-quick" type="button" data-testid={`source-attach-${row.symbol}`} onClick={() => { setSelectedAttachment(row.attachTo); setOverlay({ kind: "attach", index }); }}><Link2Icon />{t("fidelity.source.attach")}</button>
             <AliasRename alias={row.alias} name={row.alias || row.symbol} fallback={sourceAliasFallback("custom", row.symbol)}
               names={renameNames} index={renameOffset + index}
@@ -306,7 +330,7 @@ export function SourceDesign({
             <button type="button" aria-label={`${t("fidelity.source.remove")} ${row.symbol}`} onClick={() => setOverlay({ kind: "remove", name: row.symbol, sourceKind: "custom", apply: () => onOtherRemove(index) })}><TrashIcon /></button>
           </div>
         </div>)}
-        <div className="t3-fidelity-source-foot"><span>{others.length} {t("fidelity.source.customLower")}</span><b>{usd(others.reduce((sum, row) => sum + (Number.isFinite(otherPrice(row)) ? otherPrice(row) * row.amount : 0), 0))}</b></div>
+        <div className={`t3-fidelity-source-foot${fiatActions ? " fiat-actions" : ""}`}><span>{others.length} {t("fidelity.source.customLower")}</span><b>{usd(others.reduce((sum, row) => sum + (Number.isFinite(otherPrice(row)) ? otherPrice(row) * row.amount : 0), 0))}</b></div>
       </>}
     </div>
     <div className="t3-fidelity-source-banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></svg><div><b>{t(tab === "custom" ? "fidelity.source.customInfo" : "fidelity.source.readOnly")}</b><span>{note}</span></div></div>
@@ -337,6 +361,7 @@ export function SourceDesign({
         </>}
       </div>
     </div>}
+    <FiatKindDialog question={question} t={t} locale={locale} />
     {editor && <SourceEditorDesign tab={editor} onClose={() => setEditor(undefined)}
       exchanges={exchanges} wallets={wallets} brokers={brokers} usage={usage}
       onSaveExchange={onSaveExchange} onSaveWallet={onSaveWallet} onSaveBroker={onSaveBroker} onSaveCustom={onSaveCustom} />}

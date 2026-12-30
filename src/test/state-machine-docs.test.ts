@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { LIVE_TOTAL_REASONS, type LiveTotalState } from "@/components/use-live-total";
 import type { PortfolioSourceResult, PortfolioSourceStatus } from "@/middlelayers/portfolio-baseline";
 import type { BiometricFailure, BiometricState } from "@/middlelayers/sync/biometric-key";
+import { fiatKindQuestionStates } from "@/components/configuration/fiat-kind-question";
 
 const docs = resolve(__dirname, "../../docs/state-machines");
 const page = (name: string) => readFileSync(join(docs, name), "utf8");
@@ -43,7 +44,7 @@ const machines: Array<[file: string, values: string[]]> = [
   ["ibkr-flex.md", []],
   ["sync.md", [...Object.keys(biometricPhases), ...Object.keys(biometricReasons)]],
   ["split-transaction.md", splitDialogStates],
-  ["app.md", ["loading", "ready", "failed"]],
+  ["app.md", ["loading", "ready", "failed", ...fiatKindQuestionStates]],
 ];
 
 describe("state machine docs", () => {

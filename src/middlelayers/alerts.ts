@@ -1,3 +1,5 @@
+import { decodeStoredAssetRows } from "./entities/fiat-storage";
+import { isHiddenAsset } from "./hidden-symbols";
 import { isSameWallet } from "@/lib/utils";
 import { calculateTotalProfit } from "./charts-profit";
 import { getBlacklistCoins, getStableCoins } from "./configuration";
@@ -289,12 +291,12 @@ export async function loadAlertEvaluationData(
   const [rawLatestRows, blacklist, stablecoinSymbols] = await Promise.all([
     db.select<Array<AlertAsset & { uuid?: string; at: string }>>(
       selectAssets + "(SELECT uuid FROM assets_v2 ORDER BY createdAt DESC, id DESC LIMIT 1)",
-    ),
+    ).then(decodeStoredAssetRows),
     getBlacklistCoins(),
     getStableCoins(),
   ]);
   const excluded = new Set(blacklist.map((symbol) => symbol.toUpperCase()));
-  const latestRows = rawLatestRows.filter((asset) => !excluded.has(asset.symbol.toUpperCase()));
+  const latestRows = rawLatestRows.filter((asset) => !isHiddenAsset(excluded, asset));
   const snapshots: AlertSnapshot[] = rawLatestRows.length
     ? [{ at: rawLatestRows[0].at, assets: latestRows,
       stablecoinSymbols: readRebalanceOptions().stablecoinsAsCash === false ? [] : stablecoinSymbols.length ? stablecoinSymbols : undefined }]
@@ -319,12 +321,12 @@ export async function loadAlertEvaluationData(
   const currentTotal = latestRows.reduce((sum, asset) => sum + asset.value, 0);
   for (const window of windows) {
     const cutoffMs = now.getTime() - windowMs[window];
-    const rows = await db.select<Array<AlertAsset & { at: string }>>(
+    const rows = decodeStoredAssetRows(await db.select<Array<AlertAsset & { at: string }>>(
       selectAssets + "(SELECT uuid FROM assets_v2 WHERE createdAt <= ? AND uuid NOT IN (SELECT uuid FROM snapshot_partial) ORDER BY createdAt DESC, id DESC LIMIT 1)",
       [new Date(cutoffMs).toISOString()],
-    );
+    ));
     if (!rows.length || Date.parse(rows[0].at) < cutoffMs - windowMs[window] / 4) continue;
-    const previousTotal = rows.filter((asset) => !excluded.has(asset.symbol.toUpperCase()))
+    const previousTotal = rows.filter((asset) => !isHiddenAsset(excluded, asset))
       .reduce((sum, asset) => sum + asset.value, 0);
     if (snapshots[0] && previousTotal > 0) {
       snapshots[0].portfolioChange ??= {};

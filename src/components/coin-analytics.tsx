@@ -931,7 +931,7 @@ const App = ({
           <div className="coin-page-identity">
             <div>
               <h1>{formatAssetLabel({ symbol, assetType })}</h1>
-              <span>{assetType === "stock" ? t("coin.assetType.stock") : t("coin.assetType.crypto")}</span>
+              <span>{t(`coin.assetType.${assetType}`)}</span>
             </div>
           </div>
           <Button variant="outline" onClick={() => navigate("/cost-basis")}>{t("coin.openCostBasis")}</Button>

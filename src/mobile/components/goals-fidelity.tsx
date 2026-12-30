@@ -266,7 +266,7 @@ export default function GoalsFidelity({
                 <SelectItem value="stock:*">{t("fidelity.goals.anyStockAsset")}</SelectItem>
               </>}
               {draft.symbol && draft.symbol !== "*" && !selectedAsset && <SelectItem value={`${draft.assetType}:${draft.symbol}`}>{draft.symbol}</SelectItem>}
-              {snapshots[0]?.assets.map((asset) => <SelectItem key={`${asset.assetType}:${asset.symbol}`} value={`${asset.assetType}:${asset.symbol}`}>
+              {snapshots[0]?.assets.filter((asset) => asset.assetType !== "fiat").map((asset) => <SelectItem key={`${asset.assetType}:${asset.symbol}`} value={`${asset.assetType}:${asset.symbol}`}>
                 {asset.symbol} {planAssetName(asset)} · {usd(asset.price)}</SelectItem>)}
             </SelectContent></Select></span>
             {invalid && !draft.symbol.trim() && <small className="pf-field-error"><PlanIcon name="alert" />{t("fidelity.goals.chooseAssetError")}</small>}

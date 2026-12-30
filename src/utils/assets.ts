@@ -7,7 +7,7 @@ import {
 export function parseAssetTypeSearchParam(
   assetType?: string | null,
 ): AssetType {
-  return assetType === "stock" ? "stock" : "crypto";
+  return assetType === "stock" || assetType === "fiat" ? assetType : "crypto";
 }
 
 export function buildAssetDetailsPath(asset: {

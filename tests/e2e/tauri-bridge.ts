@@ -44,6 +44,9 @@ type BridgeOptions = {
   seedEditLog?: boolean;
   seedPartialSnapshot?: boolean;
   customPriceFixture?: boolean;
+  // Others entries with fiat codes: a confirmed fiat row, an unanswered one and a crypto one.
+  // The saved fiat row uses the stored form (stock "HKD..FIAT", see entities/fiat-storage.ts).
+  othersFiatFixture?: boolean;
   summaryRangeFixture?: "many" | "one";
   dailyChangesFixture?: 30 | 90 | 264;
   appVersion?: string;
@@ -85,6 +88,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     seedEditLog = false,
     seedPartialSnapshot = false,
     customPriceFixture = false,
+    othersFiatFixture = false,
     summaryRangeFixture,
     dailyChangesFixture,
     appVersion = "0.8.2",
@@ -353,6 +357,17 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
       (snapshot_uuid, edited_at, origin, target, action, asset_type, symbol, wallet, old_value, new_value)
       VALUES (?, '2026-11-01T10:02:00.000Z', 'local', 'asset', 'restore', 'crypto', 'ETH', 'hashed-wallet', NULL, '{"amount":3.8,"value":12000,"price":3157.89}')`,
     [uuid]);
+  }
+  if (othersFiatFixture) {
+    db.run("UPDATE configuration SET data = ? WHERE id = 12", [
+      "configs:\n  groupUSD: false\nothers:\n  - symbol: HKD\n    alias: Bank account\n    amount: 8000\n    kind: fiat\n    kindSymbol: HKD\n" +
+      "  - symbol: CAD\n    amount: 250\n  - symbol: NOVA\n    amount: 1200\n    price:\n      kind: manual\n      usd: 0.42\n      setAt: '2026-11-01T10:00:00.000Z'\n",
+    ]);
+    db.run(`INSERT INTO currency_rates (currency, alias, symbol, rate, priority, updatedAt) VALUES
+      ('HKD', 'Hong Kong dollar', '$', 7.8, 1, '2099-01-01T00:00:00.000Z'),
+      ('CAD', 'Canadian dollar', '$', 1.37, 2, '2099-01-01T00:00:00.000Z')`);
+    db.run(`INSERT INTO assets_v2 (uuid, createdAt, wallet, asset_type, symbol, amount, value, price) VALUES
+      ('snapshot-new', '2024-01-02T00:00:00.000Z', ?, 'stock', 'HKD..FIAT', 8000, 1025.64, 0.128205)`, [md5("others")]);
   }
   if (customPriceFixture) {
     db.run("UPDATE configuration SET data = ? WHERE id = 12", [
@@ -1078,6 +1093,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     setBiometricLoadError: (code?: string) => { biometricLoadError = code; }, biometricPrompts: () => biometricPrompts,
     pauseBiometricLoad: () => { biometricLoadPending = new Promise<void>((resolve) => { releaseBiometricLoad = resolve; }); },
     releaseBiometricLoad: () => { releaseBiometricLoad?.(); releaseBiometricLoad = undefined; biometricLoadPending = undefined; },
+    generalConfiguration: () => String(select("SELECT data FROM configuration WHERE id = 12")[0]?.data ?? ""),
     syncSettings: () => JSON.parse(String(select("SELECT data FROM configuration WHERE id = 991")[0]?.data ?? "!ent:e2e:{}").replace(/^!ent:e2e:/, "")),
     openedUrls: () => openedUrls, checkoutSessions: () => checkoutSessions, licenseDeviceRequests: () => licenseDeviceRequests, setCheckoutStatus: (status: "pending" | "completed" | "expired") => { checkoutStatus = status; },
     setPublicIpMode: (mode: "loading" | "value" | "error") => { publicIpMode = mode; }, publicIpRequests: () => publicIpRequests };

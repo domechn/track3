@@ -1,3 +1,5 @@
+import { isFiatOther } from "@/middlelayers/others-fiat";
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   getCachedPreferCurrency,
@@ -165,7 +167,7 @@ const App = ({
   const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [quickLookLoading, setQuickLookLoading] = useState(false);
   const [quickLookData, setQuickLookData] = useState<
-    { symbol: string; amount: number; assetType?: "crypto" | "stock" }[]
+    { symbol: string; amount: number; assetType?: AssetType }[]
   >([]);
   const [quickLookTitle, setQuickLookTitle] = useState("");
   // Identifies the quick look on screen; an answer to any earlier request is dropped.
@@ -1084,8 +1086,15 @@ const App = ({
     }
   }
 
+  function handleOtherUpdate(idx: number, row: OtherRow) {
+    setOthers((current) => current.map((item, index) => index === idx ? row : item));
+    markFormChanged();
+  }
+
   function addCustomFromDesign(row: OtherRow): boolean {
-    if (!row.price || !validateCustomPrice(row.price, others.map((item) => item.symbol), row.symbol)) return false;
+    // A fiat entry is valued from currency rates and needs no price.
+    if (!isFiatOther(row) &&
+      (!row.price || !validateCustomPrice(row.price, others.map((item) => item.symbol), row.symbol))) return false;
     handleAddOther(row);
     return true;
   }
@@ -1346,6 +1355,7 @@ const App = ({
         onOthersPageChange={setOthersPage}
         onRemove={handleRemoveOther}
         onRename={renameOther}
+        onOtherUpdate={handleOtherUpdate}
         onOpenAttachModal={(idx) => {
           setAttachModalTargetIdx(idx);
           setAttachModalOpen(true);
@@ -1383,6 +1393,7 @@ const App = ({
         onWalletRename={renameWallet}
         onBrokerRename={renameBroker}
         onOtherRename={renameOther}
+        onOtherUpdate={handleOtherUpdate}
       />}
     </div>
   );

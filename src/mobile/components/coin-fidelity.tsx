@@ -1,3 +1,4 @@
+import { findOtherEntry } from "@/middlelayers/others-fiat";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -187,7 +188,7 @@ export default function CoinFidelity({ symbol, assetType, currency, dateRange, o
       const sourceRows = rows.filter((asset: AssetModel) => asset.symbol === symbol && asset.assetType === assetType);
       const sources = sourceRows.map((row) => ({ wallet: row.wallet ?? "", name: row.wallet ?? "", amount: row.amount, value: row.value }))
         .sort((a, b) => a.wallet.localeCompare(b.wallet));
-      const custom = config?.others?.find((item) => item.symbol?.toUpperCase() === symbol.toUpperCase());
+      const custom = findOtherEntry(config?.others, symbol, assetType);
       const aliases = await new WalletAnalyzer(async () => []).listWalletAliases(
         [...new Set([...sources.map((source) => source.wallet), ...transactions.map((transaction) => transaction.wallet ?? "")])]);
       const logGroups = await Promise.all([...new Set(transactions.map((transaction) => transaction.uuid))].map((uuid) =>
@@ -255,7 +256,7 @@ export default function CoinFidelity({ symbol, assetType, currency, dateRange, o
       ? { pct: price / old.price - 1, dollars: price - old.price } : null;
   };
   const ch1=change(1),ch7=change(7),ch30=change(30);
-  const kind = data?.manual ? label("customAsset") : assetType === "stock" ? label("stock") : label("crypto");
+  const kind = data?.manual ? label("customAsset") : assetType === "fiat" ? t("coin.assetType.fiat") : assetType === "stock" ? label("stock") : label("crypto");
   const name = data?.displayName?.trim() || symbol;
   const walletOrdinals = useLatestWalletOrdinals();
   const sourceLabels = useMemo(() => {

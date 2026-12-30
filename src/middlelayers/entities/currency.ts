@@ -24,6 +24,11 @@ class CurrencyRateHandler {
     return rows.sort((a, b) => a.priority - b.priority);
   }
 
+  // Last saved rates, without trying to refresh them.
+  async listStoredCurrencyRates(): Promise<CurrencyRateDetail[]> {
+    return selectFromDatabase<CurrencyRateModel>(this.tableName, {});
+  }
+
   getDefaultCurrencyRate(): CurrencyRateDetail {
     const [alias, symbol, currency, _priority] = CURRENCY_DETAILS["USD"];
     return {
@@ -245,6 +250,11 @@ const CURRENCY_DETAILS: { [k: string]: (string | number)[] } = {
   ZWL: ["Zimbabwean dollar", "$", "ZWL", 99],
 };
 
+export function currencyAlias(symbol: string): string | undefined {
+  const detail = CURRENCY_DETAILS[symbol.trim().toUpperCase()];
+  return detail ? detail[0] as string : undefined;
+}
+
 export function isSupportedCurrencyCode(symbol: string): boolean {
   return Object.prototype.hasOwnProperty.call(CURRENCY_DETAILS, symbol.toUpperCase());
 }
@@ -257,4 +267,11 @@ const BROKER_CASH_SYMBOLS = new Set([
 
 export function isBrokerCashSymbol(symbol: string): boolean {
   return BROKER_CASH_SYMBOLS.has(symbol.toUpperCase());
+}
+
+// Cash held in a fiat currency: a confirmed fiat Others entry, or IBKR broker cash
+// (saved as a stock row whose symbol is a broker cash currency).
+export function isCashHolding(asset: { assetType?: string; symbol: string }): boolean {
+  return asset.assetType === "fiat" ||
+    (asset.assetType === "stock" && isBrokerCashSymbol(asset.symbol));
 }

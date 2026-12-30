@@ -1,3 +1,6 @@
+import { decodeStoredAssetRows } from "./entities/fiat-storage";
+import { isHiddenAsset } from "./hidden-symbols";
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { callLlm } from "./ai/orchestrator/llm";
 import type { LlmCallParams, LlmCallResult } from "./ai/orchestrator/types";
 import { ALERT_SOURCE_STATUS_STORAGE_KEY, listAlertHistory, listAlertRules } from "./alerts";
@@ -164,15 +167,15 @@ export async function loadInsightSnapshots(): Promise<InsightSnapshot[]> {
   );
   const ids = [latest[0], ...preceding, ...daily.filter((row) =>
     row.uuid !== latest[0].uuid && row.uuid !== preceding[0]?.uuid)];
-  const rows = await db.select<Array<{ uuid: string; assetType: "crypto" | "stock"; symbol: string; value: number; amount: number; price: number }>>(
+  const rows = decodeStoredAssetRows(await db.select<Array<{ uuid: string; assetType: AssetType; symbol: string; value: number; amount: number; price: number }>>(
     `SELECT uuid, asset_type AS assetType, symbol, value, amount, price FROM assets_v2 WHERE uuid IN (${ids.map(() => "?").join(",")})`,
     ids.map((row) => row.uuid),
-  );
+  ));
   const excluded = new Set((await getBlacklistCoins()).map((symbol) => symbol.trim().toUpperCase()));
   return ids.map(({ uuid, at }) => ({
     uuid, at, partialSnapshot: uuid === latest[0].uuid && !!latest[0].partialSnapshot,
     newerPartialSnapshot: uuid === latest[0].uuid && newerPartialSnapshot,
-    assets: rows.filter((row) => row.uuid === uuid && !excluded.has(row.symbol.trim().toUpperCase()))
+    assets: rows.filter((row) => row.uuid === uuid && !isHiddenAsset(excluded, row))
       .map(({ uuid: _uuid, ...asset }) => asset),
   }));
 }

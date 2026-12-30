@@ -98,7 +98,7 @@ function isValidHolding(value: unknown): value is WalletCoin {
     coin.wallet.length > 0 &&
     typeof coin.symbol === "string" &&
     coin.symbol.trim().length > 0 &&
-    (coin.assetType === "crypto" || coin.assetType === "stock") &&
+    (coin.assetType === "crypto" || coin.assetType === "stock" || coin.assetType === "fiat") &&
     typeof coin.amount === "number" &&
     Number.isFinite(coin.amount) &&
     (!coin.price || (

@@ -1,3 +1,4 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { CopyIcon, EyeClosedIcon, EyeOpenIcon, InfoCircledIcon } from "@radix-ui/react-icons";
 import type { CurrencyRateDetail, QuoteColor } from "@/middlelayers/types";
@@ -10,7 +11,7 @@ import { ComparisonSortSelect, sortComparisonRows, type ComparisonSort } from ".
 
 export type FidelityComparisonRow = {
   symbol: string;
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   isStable?: boolean;
   amount: { base: number; head: number };
   price: { base: number; head: number };

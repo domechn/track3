@@ -1,7 +1,8 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { sourceDisplayNames, type DisplaySource } from "./source-display-name";
 
 export type SnapshotAsset = {
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   symbol: string;
   wallet?: string;
   value: number;

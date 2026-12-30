@@ -1,3 +1,5 @@
+import { isHiddenAsset } from "./hidden-symbols";
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { invoke } from "@tauri-apps/api/core";
 import { v4 as uuidv4 } from "uuid";
 import { isSameWallet, normalizeWalletToMD5 } from "../lib/utils";
@@ -42,7 +44,9 @@ import {
 import { amountsMatchForRefresh } from "./refresh-amount-tolerance";
 import { fetchStockPrices } from "./datafetch/utils/price";
 import { COIN_PRICE_ISSUES, normalizedCoinSymbol, supportedCoinSymbol, type CoinPriceResult } from "./datafetch/coins/price";
-import { isBrokerCashSymbol } from "./entities/currency";
+import { isBrokerCashSymbol, isCashHolding } from "./entities/currency";
+import { hasActiveCustomPrice, isFiatOther } from "./others-fiat";
+import { encodeStoredAssetRows } from "./entities/fiat-storage";
 import { isInsignificantHolding } from "./entities/insignificant-holding";
 import { WalletAnalyzer } from "./wallet";
 import { OthersAnalyzer } from "./datafetch/coins/others";
@@ -128,7 +132,7 @@ export type RefreshOperation = {
 
 export type RefreshTransactionDraft = {
   uuid: string;
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   wallet: string;
   symbol: string;
   amount: number;
@@ -140,7 +144,7 @@ export type RefreshTransactionDraft = {
 };
 
 type RefreshAssetInput = {
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   wallet: string;
   symbol: string;
   amount: number;
@@ -474,7 +478,7 @@ export async function refreshAllData(
         const previousByIdentity = new Map(latestBaseline.map((asset) =>
           [getStoredAssetIdentity(asset), asset]));
         const customPriceHoldings = new Set(
-          readyQueryResult.config.others?.filter((entry) => !!entry.price).map((entry) =>
+          readyQueryResult.config.others?.filter((entry) => !!entry.price && !isFiatOther(entry)).map((entry) =>
             `crypto:${normalizeWalletToMD5(OthersAnalyzer.wallet)}:${entry.symbol}`) ?? [],
         );
         const stableSymbols = new Set(readyQueryResult.valueContext.upperCaseStableCoins);
@@ -485,7 +489,7 @@ export async function refreshAllData(
           if (failedWalletIdentities.some((wallet) => isSameWallet(wallet, coin.wallet))) return true;
           if (missingQuoteAssets.has(identity)) return true;
           if (coin.symbol.toUpperCase() === "USDT" || customPriceHoldings.has(identity) ||
-            (getAssetType(coin) === "stock" && isBrokerCashSymbol(coin.symbol))) return true;
+            isCashHolding({ assetType: getAssetType(coin), symbol: coin.symbol })) return true;
           if (coin.amount === 0) {
             const previousValue = previous
               ? (Number.isFinite(previous.value) ? previous.value : previous.amount * previous.price)
@@ -545,8 +549,9 @@ export async function refreshAllData(
           payload: {
             operationUuid: operation.operationUuid,
             createdAt: refreshCreatedAt,
-            assets: refreshAssets,
-            txns: transactions,
+            // Fiat holdings go out in the stored form that 0.9.32 also accepts.
+            assets: encodeStoredAssetRows(refreshAssets),
+            txns: encodeStoredAssetRows(transactions),
             ...(partial ? { partial } : {}),
           },
           result: {
@@ -616,7 +621,7 @@ export function generateTransactions(
   });
 
   const makeDraft = (
-    assetType: "crypto" | "stock",
+    assetType: AssetType,
     wallet: string,
     symbol: string,
     amount: number,
@@ -637,7 +642,7 @@ export function generateTransactions(
 
   const makeVanishedDraft = (asset: AssetModel): RefreshTransactionDraft | undefined => {
     const identity = getAssetIdentity(asset);
-    const quotedPrice = getAssetType(asset) === "stock" && isBrokerCashSymbol(asset.symbol)
+    const quotedPrice = isCashHolding({ assetType: getAssetType(asset), symbol: asset.symbol })
       ? undefined : currentPrices[identity];
     const currentPrice = quotedPrice !== undefined && Number.isFinite(quotedPrice) && quotedPrice > 0
       ? quotedPrice : undefined;
@@ -707,7 +712,7 @@ export function generateTransactions(
           currentPrices[getAssetIdentity(lastAsset)] > 0 &&
           Number.isFinite(lastAsset.price) && lastAsset.price > 0 &&
           (Number.isFinite(lastAsset.value) ? lastAsset.value : lastAsset.amount * lastAsset.price) < 1) &&
-        !blacklisted.has(lastAsset.symbol.toUpperCase()),
+        !isHiddenAsset(blacklisted, lastAsset),
     )
     .map((la) => {
       if (amountsMatchForRefresh(la.amount, 0, la.price)) {
@@ -810,7 +815,7 @@ export async function queryRealTimeAssetsValue(): Promise<LiveAssets> {
     assets
       .map((a) => {
         const custom = config.others?.find((entry) =>
-          !entry.attachTo && getAssetIdentity(entry) === getAssetIdentity(a) && entry.price &&
+          !entry.attachTo && hasActiveCustomPrice(entry) && getAssetIdentity(entry) === getAssetIdentity(a) && entry.price &&
           validateCustomPrice(entry.price, customSymbols, entry.symbol));
         const customPrice = custom && isSameWallet(a.wallet ?? "", OthersAnalyzer.wallet) &&
           lastAssets.filter((row) => getAssetIdentity(row) === getAssetIdentity(a))
@@ -891,13 +896,13 @@ async function queryWalletCoinValueContext(
   const followTargets = customFollowTargets(assets);
   const customSymbols = config.others?.map((entry) => entry.symbol) ?? [];
   const pricedInOthers = new Set(config.others?.filter((entry) =>
-    !entry.attachTo && entry.price && validateCustomPrice(entry.price, customSymbols, entry.symbol))
+    !entry.attachTo && entry.price && !isFiatOther(entry) && validateCustomPrice(entry.price, customSymbols, entry.symbol))
     .map((entry) => normalizedCoinSymbol(entry.symbol)) ?? []);
   const noPriceCache = getMemoryCacheInstance("missing-coin-prices");
   const now = Date.now();
   const blacklisted = new Set(blacklistedSymbols);
   const lastTotal = lastAssets.reduce((total, asset) =>
-    total + (!blacklisted.has(asset.symbol.toUpperCase()) &&
+    total + (!isHiddenAsset(blacklisted, asset) &&
       Number.isFinite(asset.value) && asset.value > 0 ? asset.value : 0), 0);
   const lastValues = new Map<string, number>();
   for (const asset of lastAssets) {
@@ -945,6 +950,11 @@ async function queryWalletCoinValueContext(
     needPriceAssets.filter((asset) => savedStockRows && getAssetType(asset) === "stock" && isBrokerCashSymbol(asset.symbol))
       .map((asset) => asset.symbol.toUpperCase())
   )];
+  // Saved fiat rows (Live path) are priced from currency rates, like broker cash.
+  const fiatSymbols = [...new Set(
+    needPriceAssets.filter((asset) => getAssetType(asset) === "fiat")
+      .map((asset) => asset.symbol.trim().toUpperCase())
+  )];
   let coinQuoteFailed = false;
   const [cryptoPriceMap, stockPriceMap, currencyRates]: [
     CoinPriceResult, Record<string, number>, Awaited<ReturnType<typeof listAllCurrencyRates>>,
@@ -966,7 +976,7 @@ async function queryWalletCoinValueContext(
       if (reason === "rateLimited" || !liveStatus.reason) liveStatus.reason = reason;
       return {};
     }) : Promise.resolve({}),
-    cashSymbols.some((symbol) => symbol !== "USD")
+    [...cashSymbols, ...fiatSymbols].some((symbol) => symbol !== "USD")
       ? listAllCurrencyRates().catch(() => {
         if (liveStatus) liveStatus.reason = "rateUnavailable";
         return [];
@@ -1004,10 +1014,18 @@ async function queryWalletCoinValueContext(
       liveStatus.missingRateSymbols.add(symbol);
     }
   }
+  const typedFiatPriceMap: Record<string, number> = {};
+  for (const symbol of fiatSymbols) {
+    const rate = symbol === "USD" ? 1 : currencyRates.find((entry) => entry.currency.toUpperCase() === symbol)?.rate;
+    const price = rate && rate > 0 ? 1 / rate : Number.NaN;
+    typedFiatPriceMap[getAssetIdentity({ symbol, assetType: "fiat" })] = Number.isFinite(price) ? price : Number.NaN;
+    if (liveStatus && !Number.isFinite(price)) liveStatus.missingRateSymbols.add(symbol);
+  }
   const priceMap = {
     ...cryptoPriceMap,
     ...typedCryptoPriceMap,
     ...typedStockPriceMap,
+    ...typedFiatPriceMap,
   };
   if (liveStatus && !Number.isFinite(priceMap.USDT)) priceMap.USDT = Number.NaN;
   if (addProgress) {
@@ -1158,7 +1176,7 @@ function resolveWalletCoins(
   const blacklistedSymbols = canonicalization.blacklistedSymbols ?? [];
   if (blacklistedSymbols.length > 0) {
     return filteredTotals.filter(
-      (t) => !blacklistedSymbols.includes(t.symbol.toUpperCase()),
+      (t) => !isHiddenAsset(blacklistedSymbols, t),
     );
   }
 
@@ -1212,7 +1230,8 @@ async function queryCoinsDataByWalletCoins(
     for (const asset of assets) {
       const identity = getAssetIdentity(asset);
       const saved = savedByIdentity.get(identity);
-      const current = valueContext.priceMap[identity] ?? valueContext.priceMap[asset.symbol];
+      const current = getAssetType(asset) === "fiat" ? valueContext.priceMap[identity]
+        : valueContext.priceMap[identity] ?? valueContext.priceMap[asset.symbol];
       if ((!Number.isFinite(current) || current <= 0) && !asset.customPrice &&
         saved?.valid && saved.amount > 0 && saved.quotedValue > 0) {
         valueContext.priceMap[identity] = saved.quotedValue / saved.amount;
@@ -1239,14 +1258,14 @@ async function queryCoinsDataByWalletCoins(
   const lastValueByIdentity = new Map<string, number>();
   const lastTotal = lastAssets.reduce((sum, asset) => {
     if (!Number.isFinite(asset.value) || asset.value <= 0 ||
-      blacklistedSymbols.includes(asset.symbol.toUpperCase())) return sum;
+      isHiddenAsset(blacklistedSymbols, asset)) return sum;
     const identity = getAssetIdentity(asset);
     lastValueByIdentity.set(identity, (lastValueByIdentity.get(identity) ?? 0) + asset.value);
     return sum + asset.value;
   }, 0);
   const unresolved = new Map<string, LiveMissingSymbol>();
   for (const asset of assets) {
-    if (asset.amount <= 0 || blacklistedSymbols.includes(asset.symbol.toUpperCase())) continue;
+    if (asset.amount <= 0 || isHiddenAsset(blacklistedSymbols, asset)) continue;
     const identity = getAssetIdentity(asset);
     if (pricedIdentities.has(identity)) continue;
     unresolved.set(identity, {

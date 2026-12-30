@@ -1,3 +1,4 @@
+import type { AssetType } from "@/middlelayers/datafetch/types";
 import { useState, type CSSProperties } from "react";
 import type { CurrencyRateDetail, QuoteColor } from "@/middlelayers/types";
 import { currencyWrapper, prettyNumberToLocaleString } from "@/utils/currency";
@@ -8,7 +9,7 @@ import { boundedPercentText } from "./profit-percentage";
 
 type Row = {
   symbol: string;
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   value: { base: number; head: number; changePercent: number };
 };
 

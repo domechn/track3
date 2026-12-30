@@ -1,6 +1,7 @@
+import type { AssetType } from "@/middlelayers/datafetch/types"
 type Mover = {
   symbol: string;
-  assetType: "crypto" | "stock";
+  assetType: AssetType;
   isStable?: boolean;
   value: { base: number; head: number; changePercent: number };
 };

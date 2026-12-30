@@ -1,10 +1,11 @@
+import { isHiddenAsset } from "./hidden-symbols";
 import {
   addMD5PrefixToWallet,
   isSameWallet,
   normalizeWalletToMD5,
 } from "../lib/utils";
 import { getAssetType } from "./datafetch/utils/coins";
-import { isBrokerCashSymbol } from "./entities/currency";
+import { isCashHolding } from "./entities/currency";
 import type { WalletCoin } from "./datafetch/types";
 import type { AssetModel } from "./types";
 
@@ -102,8 +103,8 @@ function createCanonicalIdentity(
       stablecoinSymbols.has(originalSymbol);
     const symbol = isGroupedStablecoin ? "USDT" : asset.symbol;
     if (
-      blacklistedSymbols.has(originalSymbol) ||
-      blacklistedSymbols.has(symbol.toUpperCase())
+      isHiddenAsset(blacklistedSymbols, asset) ||
+      isHiddenAsset(blacklistedSymbols, { ...asset, symbol })
     ) {
       return;
     }
@@ -207,8 +208,8 @@ function isFailedWallet(
 }
 
 function assetModelToLastKnownWalletCoin(asset: AssetModel): WalletCoin {
-  // A saved broker cash row needs its last price while its source is stale.
-  const savedPrice = getAssetType(asset) === "stock" && isBrokerCashSymbol(asset.symbol) &&
+  // A saved cash row (broker cash or fiat) needs its last price while its source is stale.
+  const savedPrice = isCashHolding({ assetType: getAssetType(asset), symbol: asset.symbol }) &&
     Number.isFinite(asset.price) && asset.price > 0
     ? { base: "usd" as const, value: asset.price } : undefined;
   return {

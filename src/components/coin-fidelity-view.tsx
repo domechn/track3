@@ -1,3 +1,4 @@
+import { isFiatOther } from "@/middlelayers/others-fiat";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { format } from "date-fns";
@@ -120,7 +121,7 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
     getConfiguration().then((config) => {
       if (!active) return;
       const row = assetType === "crypto" ? config?.others.find((item) =>
-        !item.attachTo && item.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()) : undefined;
+        !item.attachTo && !isFiatOther(item) && item.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()) : undefined;
       setCustomPrice(row?.price && validateCustomPrice(row.price, config!.others.map((item) => item.symbol), row.symbol)
         ? row.price : undefined);
     }).catch(() => { if (active) setCustomPrice(undefined); });
@@ -266,7 +267,7 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
   const sheetGain = sheetDisposals.reduce((total, disposal) => total + disposal.gainLoss, 0);
   return <div className={`analyze-coin coin-fidelity${assetType === "stock" ? " coin-fidelity-stock" : ""}${custom ? " coin-fidelity-custom" : ""}${quoteColor === "red-up-green-down" ? " fidelity-reverse" : ""}`} data-state={loadError || parentLoadError ? "failed" : transactionsLoading ? "loading" : "loaded"}>
     <div className="coin-fidelity-heading t3-page-head">
-      <div><div className="coin-fidelity-crumb t3-page-crumb"><span>{t("coin.fidelity.overview")}</span><CoinChevron /><span>{t("coin.fidelity.coins")}</span><CoinChevron /><span>{symbol}</span></div><h1 className="t3-page-title">{coinName} <b>{custom ? t("coin.fidelity.customAsset") : assetType === "stock" ? t("coin.assetType.stock") : t("coin.assetType.crypto")}</b></h1>{sourceNames.length > 0 && <CoinSourceSummary names={sourceNames} template={sourceTemplate} locale={locale} moreLabel={t("coin.sourcesMore")} allLabel={t("coin.sourcesAll")} lastPrefix={lastSourcePrefix} />}</div>
+      <div><div className="coin-fidelity-crumb t3-page-crumb"><span>{t("coin.fidelity.overview")}</span><CoinChevron /><span>{t("coin.fidelity.coins")}</span><CoinChevron /><span>{symbol}</span></div><h1 className="t3-page-title">{coinName} <b>{custom ? t("coin.fidelity.customAsset") : t(`coin.assetType.${assetType}`)}</b></h1>{sourceNames.length > 0 && <CoinSourceSummary names={sourceNames} template={sourceTemplate} locale={locale} moreLabel={t("coin.sourcesMore")} allLabel={t("coin.sourcesAll")} lastPrefix={lastSourcePrefix} />}</div>
       <div className="coin-fidelity-heading-actions"><PageActionsSlot /><Button variant="outline" onClick={() => navigate("/cost-basis")}><svg aria-hidden="true" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2.5v13M12 5.5c0-1.2-1.3-2-3-2s-3 .8-3 2 1.3 1.8 3 2.2 3 1 3 2.3-1.3 2-3 2-3-.8-3-2" /></svg> {t("coin.openCostBasis")}</Button></div>
     </div>
     {(loadError || parentLoadError) && <div className="fidelity-empty" role="alert">{t("summary.fidelity.loadError")} <button onClick={() => { setRetry((value) => value + 1); onRetryParentLoad?.(); }}>{t("summary.fidelity.retry")}</button></div>}

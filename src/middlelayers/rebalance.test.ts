@@ -297,3 +297,32 @@ describe("rebalance calculator", () => {
     expect(csv.toLowerCase()).not.toContain("sk-abcdefghijklmnop1234567890");
   });
 });
+
+describe("rebalance with fiat Others holdings", () => {
+  const mixed: RebalanceHolding[] = [
+    { symbol: "CAD", assetType: "fiat", amount: 100, value: 70, price: 0.7 },
+    { symbol: "CAD", assetType: "crypto", amount: 10, value: 30, price: 3 },
+  ];
+
+  it("keeps a fiat holding and a crypto with the same symbol as separate rows", () => {
+    const result = calculateRebalance(mixed, [{ kind: "asset", assetType: "crypto", symbol: "CAD", percent: 100 }]);
+    expect(result.rows.map((row) => [row.assetType, row.symbol, row.value, row.targetPercent])).toEqual([
+      ["fiat", "CAD", 70, 0], ["crypto", "CAD", 30, 100],
+    ]);
+    expect(result.rows.find((row) => row.assetType === "crypto")?.price).toBe(3);
+  });
+
+  it("accepts fiat as an asset target, like IBKR cash, but not as a type target", () => {
+    expect(() => validateProfile({ targets: [{ kind: "asset", assetType: "fiat", symbol: "CAD", percent: 100 }], tolerancePercent: 0 }))
+      .not.toThrow();
+    expect(() => validateProfile({ targets: [{ kind: "type", assetType: "fiat", percent: 100 }], tolerancePercent: 0 }))
+      .toThrow("Invalid asset type");
+    const result = calculateRebalance(mixed, [
+      { kind: "asset", assetType: "fiat", symbol: "CAD", percent: 50 },
+      { kind: "asset", assetType: "crypto", symbol: "CAD", percent: 50 },
+    ]);
+    expect(result.rows.map((row) => [row.assetType, row.symbol, row.targetPercent])).toEqual([
+      ["fiat", "CAD", 50], ["crypto", "CAD", 50],
+    ]);
+  });
+});

@@ -1,3 +1,4 @@
+import { hasActiveCustomPrice } from "@/middlelayers/others-fiat";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { zhCN } from "date-fns/locale";
@@ -93,7 +94,7 @@ export default function HistoricalDataDesktop({ currency, quoteColor, afterDataC
   useEffect(() => {
     let active = true;
     void getConfiguration().then((config) => {
-      if (active) setCustomSymbols(new Set(config?.others?.filter((item) => !!item.price)
+      if (active) setCustomSymbols(new Set(config?.others?.filter(hasActiveCustomPrice)
         .map((item) => item.symbol.toUpperCase()) ?? []));
     }).catch(() => undefined);
     return () => { active = false; };

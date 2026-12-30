@@ -1,3 +1,4 @@
+import { encodeStoredAssetRow, encodeStoredAssetRows } from "./entities/fiat-storage";
 import md5 from "md5";
 import {
   AssetModel,
@@ -103,7 +104,12 @@ class DataManagement implements DataManager {
     if (exportConfiguration && !passphrase) {
       throw new Error("Export passphrase is required");
     }
-    const historicalData = await queryHistoricalData(-1, false);
+    // Export rows in the stored form, so a 0.9.32 import accepts fiat holdings too.
+    const historicalData = (await queryHistoricalData(-1, false)).map((record) => ({
+      ...record,
+      assets: encodeStoredAssetRows(record.assets),
+      transactions: encodeStoredAssetRows(record.transactions),
+    }));
 
     const exportAt = new Date().toISOString();
 
@@ -212,20 +218,20 @@ class DataManagement implements DataManager {
     }
     const assets = record.assets.map((asset) => {
       const row = asset as AssetModel & { asset_type?: string };
-      return {
+      return encodeStoredAssetRow({
         id: asset.id, uuid: asset.uuid, createdAt: asset.createdAt,
         wallet: asset.wallet ?? "", asset_type: row.asset_type ?? asset.assetType,
         symbol: asset.symbol, amount: asset.amount, value: asset.value, price: asset.price,
-      };
+      });
     });
     const transactions = record.transactions.map((txn) => {
       const row = txn as TransactionModel & { asset_type?: string };
-      return {
+      return encodeStoredAssetRow({
         uuid: txn.uuid, assetID: txn.assetID, asset_type: row.asset_type ?? txn.assetType,
         wallet: txn.wallet, symbol: txn.symbol, amount: txn.amount, price: txn.price,
         txnType: txn.txnType, txnCreatedAt: txn.txnCreatedAt,
         createdAt: txn.createdAt, updatedAt: txn.updatedAt,
-      };
+      });
     });
     return { uuid, assets, prices: [], transactions,
       ...("partial" in record ? { partial: validatePartialSnapshot(record.partial!) } : {}) };
