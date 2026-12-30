@@ -19,12 +19,23 @@ const BASE = [
   "img-src 'self'",
   "font-src 'self'",
 ];
+// Cloudflare Web Analytics injects its beacon into every page it serves to browsers; the beacon
+// reports to cloudflareinsights.com, or to same-origin /cdn-cgi/rum when the zone sets a version.
+// success.html shows a license key, so it keeps blocking all third-party script.
+const ANALYTICS = [
+  "default-src 'none'",
+  "script-src 'self' https://static.cloudflareinsights.com",
+  "style-src 'self'",
+  "img-src 'self'",
+  "font-src 'self'",
+  "connect-src 'self' https://cloudflareinsights.com",
+];
 const TAIL = ["base-uri 'none'", "form-action 'none'", "require-trusted-types-for 'script'"];
 const EXPECTED = {
-  "download.html": [...BASE, "connect-src 'self'", ...TAIL, "trusted-types download-html"],
+  "download.html": [...ANALYTICS, ...TAIL, "trusted-types download-html"],
   "success.html": [...BASE, "connect-src https://api.track3.dev", ...TAIL, "trusted-types 'none'"],
 };
-const expectedPolicy = (file) => (EXPECTED[file] ?? [...BASE, ...TAIL, "trusted-types 'none'"]).join("; ");
+const expectedPolicy = (file) => (EXPECTED[file] ?? [...ANALYTICS, ...TAIL, "trusted-types 'none'"]).join("; ");
 
 function head(html) {
   const match = html.match(/<head>([\s\S]*?)<\/head>/);
@@ -104,7 +115,7 @@ after(async () => {
 });
 
 /** Opens a page, recording CSP violations, console errors, page errors, and failed loads. */
-async function open(file, { routes = {}, init } = {}) {
+async function open(file, { routes = {}, init, html } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addInitScript(() => {
     window.__csp = [];
@@ -130,11 +141,18 @@ async function open(file, { routes = {}, init } = {}) {
   page.on("response", (response) => {
     if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`);
   });
-  await page.route(/^https?:\/\//, (route) => {
+  await page.route(/^https?:\/\//, async (route) => {
     const url = route.request().url();
-    if (url.startsWith(origin)) return route.continue();
+    // Route prefixes may be absolute or relative to the test server.
     for (const [prefix, handler] of Object.entries(routes)) {
-      if (url.startsWith(prefix)) return handler(route, () => (cancelled.add(url), route.abort("aborted")));
+      if (url.startsWith(new URL(prefix, origin).href)) {
+        return handler(route, () => (cancelled.add(url), route.abort("aborted")));
+      }
+    }
+    if (url.startsWith(origin)) {
+      if (!html || route.request().resourceType() !== "document") return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({ response, body: html(await response.text()) });
     }
     problems.push(`unexpected external request: ${url}`);
     return route.abort();
@@ -263,4 +281,74 @@ test("success page loads a license for a cs_ session under the policy", async ()
   await page.locator("#copyLicense").click();
   await page.locator("#copyFeedback").filter({ hasText: /\S/ }).waitFor();
   await assertClean();
+});
+
+// The real Cloudflare Web Analytics beacon, fetched once; these tests skip when it is unreachable.
+const BEACON_URL = "https://static.cloudflareinsights.com/beacon.min.js";
+let beacon;
+async function realBeacon(t) {
+  beacon ??= fetch(BEACON_URL, { signal: AbortSignal.timeout(15000) })
+    .then((response) => (response.ok ? response.text() : null))
+    .catch(() => null);
+  const body = await beacon;
+  if (!body) t.skip(`could not download ${BEACON_URL}`);
+  return body;
+}
+
+/** Inserts the beacon tag before </body> the way Cloudflare's edge does for real browsers. */
+const injectBeacon = (config) => (html) =>
+  html.replace(
+    "</body>",
+    `<script defer src="${BEACON_URL}/v8c78df7c7c0f484497ecbca7046644da1771523124516" ` +
+      `data-cf-beacon='${JSON.stringify({ token: "0123456789abcdef0123456789abcdef", ...config })}' ` +
+      `crossorigin="anonymous"></script></body>`,
+  );
+
+for (const [label, config, endpoint] of [
+  ["cloudflareinsights.com", {}, "https://cloudflareinsights.com/cdn-cgi/rum"],
+  ["same-origin /cdn-cgi/rum", { version: "2024.11.0" }, "/cdn-cgi/rum"],
+]) {
+  test(`the Cloudflare beacon runs and reports under the policy (${label})`, async (t) => {
+    const script = await realBeacon(t);
+    for (const file of pages.filter((name) => name !== "success.html")) {
+      const loads = [];
+      const reports = [];
+      const { page, assertClean } = await open(file, {
+        html: injectBeacon(config),
+        routes: {
+          [BEACON_URL]: (route) => (loads.push(route.request().url()),
+            route.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: script })),
+          [endpoint]: (route) => (reports.push(route.request().url()),
+            // The beacon sends credentials, so a cross-origin endpoint must echo the origin.
+            route.fulfill({ status: 204, headers: {
+              "Access-Control-Allow-Origin": origin.slice(0, -1),
+              "Access-Control-Allow-Credentials": "true",
+            } })),
+        },
+      });
+      // The beacon reports page-load metrics and flushes again when the page is hidden.
+      await page.waitForFunction(() => window.__cfBeacon !== undefined, null, { timeout: 5000 });
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("pagehide"));
+      });
+      await page.waitForLoadState("networkidle");
+      assert.equal(loads.length, 1, `${file}: beacon loaded`);
+      assert.ok(reports.length >= 1, `${file}: beacon reported to ${endpoint}`);
+      await assertClean();
+    }
+  });
+}
+
+test("success page still blocks the Cloudflare beacon", async (t) => {
+  await realBeacon(t);
+  const { page } = await open("success.html", { html: injectBeacon({}) });
+  const violations = await page.evaluate(() => window.__csp);
+  assert.ok(
+    violations.some((entry) => entry.startsWith(`script-src-elem ${BEACON_URL}`)),
+    JSON.stringify(violations),
+  );
+  assert.equal(await page.evaluate(() => window.__cfBeacon), undefined);
+  await page.context().close();
 });
