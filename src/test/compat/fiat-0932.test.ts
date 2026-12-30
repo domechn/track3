@@ -12,7 +12,9 @@ import { resolve } from "node:path";
 import initSqlJs, { type Database } from "sql.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mode = process.env.TRACK3_COMPAT_MODE;
+// The 0.9.4 harness runs every file in src/test/compat with TRACK3_COMPAT_MODE set, but only
+// run-fiat-0932.mjs produces the fiat-0932 fixtures, so this suite also needs its own marker.
+const mode = process.env.TRACK3_COMPAT_SUITE === "fiat-0932" ? process.env.TRACK3_COMPAT_MODE : undefined;
 const directory = resolve("tests/compat/forward/fiat-0932");
 const read = <T,>(name: string) => JSON.parse(readFileSync(resolve(directory, name), "utf8")) as T;
 const write = (name: string, value: unknown) => {

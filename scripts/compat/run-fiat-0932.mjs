@@ -10,7 +10,7 @@ const tag = process.env.TRACK3_COMPAT_TAG ?? "app-v0.9.32";
 const worktree = resolve(root, ".compat/fiat-0932");
 const forward = resolve(root, "tests/compat/forward");
 const test = "src/test/compat/fiat-0932.test.ts";
-const env = { ...process.env, TRACK3_COMPAT_FORWARD: forward };
+const env = { ...process.env, TRACK3_COMPAT_FORWARD: forward, TRACK3_COMPAT_SUITE: "fiat-0932" };
 
 function run(command, args, cwd, extraEnv = {}) {
   const result = spawnSync("timeout", ["900", command, ...args], {
