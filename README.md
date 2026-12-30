@@ -95,7 +95,35 @@ See the [iOS feature inventory](docs/ios/FEATURE_PARITY.md),
 
 ## Installation
 
-[Download In Release Page](https://github.com/domechn/track3/releases)
+Download the desktop app from [track3.dev/download.html](https://track3.dev/download.html) or the [GitHub releases page](https://github.com/domechn/track3/releases/latest).
+
+| OS | File |
+| --- | --- |
+| macOS, Apple silicon (M1 and later) | `track3_<version>_aarch64.dmg` |
+| macOS, Intel | `track3_<version>_x64.dmg` |
+| Windows | `track3_<version>_x64-setup.exe` (or the `.msi` installer) |
+| Linux, Debian and Ubuntu | `track3_<version>_amd64.deb` |
+| Linux, Fedora and other RPM distributions | `track3-<version>-1.x86_64.rpm` |
+| Linux, any distribution | `track3_<version>_amd64.AppImage` |
+
+The `.sig`, `.app.tar.gz` and `latest.json` files are used by the built-in updater. You do not need to download them.
+
+### macOS first launch
+
+The macOS build is ad-hoc signed but not notarized by Apple (no paid developer account yet), so macOS Gatekeeper asks you to confirm the first launch:
+
+- Open `track3.app` once (double-click). If macOS says it cannot verify the developer, open **System Settings → Privacy & Security**, scroll to the message about `track3` and click **Open Anyway**. You can also right-click the app and choose **Open**.
+- If the following error occurs instead, run `xattr -cr /Applications/track3.app/` once to clear the download quarantine flag and open the app again.
+
+```text
+“track3” is damaged and can’t be opened. You should move it to the Trash.
+```
+
+## Questions and bugs
+
+Ask questions and report bugs in [GitHub Issues](https://github.com/domechn/track3/issues). Do not post API keys, wallet secrets or passphrases there.
+
+Report security problems privately as described in [SECURITY.md](SECURITY.md). To contribute code, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Screenshots
 
@@ -150,13 +178,3 @@ Thanks for these platform who provide powerful APIs without API Key. Fuck API Ke
 - https://coingecko.com
 - https://solana.com
 - https://jup.ag
-
-# Note
-
-1. The macOS build is ad-hoc signed but not notarized by Apple (no paid developer account yet), so macOS Gatekeeper asks you to confirm the first launch:
-   - Open `track3.app` once (double-click). If macOS says it cannot verify the developer, open **System Settings → Privacy & Security**, scroll to the message about `track3` and click **Open Anyway**. You can also right-click the app and choose **Open**.
-   - If the following error occurs instead, run `xattr -cr /Applications/track3.app/` once to clear the download quarantine flag and open the app again.
-
-```text
-“track3” is damaged and can’t be opened. You should move it to the Trash.
-```
