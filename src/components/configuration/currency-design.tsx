@@ -23,7 +23,7 @@ const number = (value: number, digits: number) => value.toLocaleString("en-US", 
 const money = (value: number) => `$${number(value, 2)}`;
 
 export function CurrencyDesign({
-  groupUSD, onGroupUSDChange,
+  groupUSD, onGroupUSDChange, groupFiat = false, onGroupFiatChange = () => {},
   querySize, onQuerySizeChange, preferCurrency, preferCurrencyLoading,
   currencies, onPreferCurrencyChange, refreshCurrencyLoading,
   onUpdateCurrencyRatesClick, rateError,
@@ -84,10 +84,18 @@ export function CurrencyDesign({
         </button>
       </div>
       <div className="heading display">{t("fidelity.currency.display")}</div>
-      <div className="setting-row">
-        <div><b>{t("fidelity.currency.stable")}</b><small>{t("fidelity.currency.stableNote")}</small></div>
-        <button className="switch" role="switch" aria-checked={groupUSD} aria-label={t("fidelity.currency.stable")}
-          onClick={() => onGroupUSDChange(!groupUSD)}><span /></button>
+      {/* The two grouping switches share one row: the card has a fixed height and spacing. */}
+      <div className="setting-row pair">
+        <div className="pair-cell">
+          <div><b>{t("fidelity.currency.stable")}</b><small>{t("fidelity.currency.stableNote")}</small></div>
+          <button className="switch" role="switch" aria-checked={groupUSD} aria-label={t("fidelity.currency.stable")}
+            onClick={() => onGroupUSDChange(!groupUSD)}><span /></button>
+        </div>
+        <div className="pair-cell">
+          <div><b>{t("config.groupFiat")}</b><small title={t("config.groupFiatHint")}>{t("config.groupFiatShort")}</small></div>
+          <button className="switch" role="switch" aria-checked={groupFiat} aria-label={t("config.groupFiat")}
+            title={t("config.groupFiatHint")} data-testid="group-fiat-switch" onClick={() => onGroupFiatChange(!groupFiat)}><span /></button>
+        </div>
       </div>
       <div className="setting-row">
         <div><b>{t("fidelity.currency.hide")}</b><small>{t("fidelity.currency.hideMoved")}</small></div>

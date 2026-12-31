@@ -378,6 +378,34 @@ export async function saveConfiguration(cfg: GlobalConfig) {
   );
 }
 
+// "Combine fiat into USD" is display-only. It lives in configs next to groupUSD (row 12, plain
+// YAML, synced with settings) and is read and written without the full configuration save:
+// that save re-encrypts rows 10, 11 and 20 with fresh nonces, and toggling this switch must
+// leave every other row byte-identical. Off removes the key, so on -> off restores row 12.
+// 0.9.33 and older ignore the key on load and drop it when their settings form saves.
+export async function getGroupFiat(): Promise<boolean> {
+  const model = await getConfigurationModelById(generalConfigId);
+  if (!model?.data) return false;
+  try {
+    return yaml.parse(model.data)?.configs?.groupFiat === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveGroupFiat(enabled: boolean): Promise<void> {
+  // Splits a legacy id 1 configuration first, as loading the settings page does.
+  await getConfiguration();
+  const model = await getConfigurationModelById(generalConfigId);
+  if (!model?.data && !enabled) return;
+  const general = (model?.data ? yaml.parse(model.data) : undefined) ?? { configs: { groupUSD: false }, others: [] };
+  const configs = { ...(general.configs ?? {}) } as Record<string, unknown>;
+  if ((configs.groupFiat === true) === enabled) return;
+  if (enabled) configs.groupFiat = true;
+  else delete configs.groupFiat;
+  await saveConfigurationById(generalConfigId, yaml.stringify({ ...general, configs }), false);
+}
+
 export async function getStockConfig(): Promise<StockConfig> {
   const model = await getConfigurationById(stockConfigId);
   if (!model?.data) {

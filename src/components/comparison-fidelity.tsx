@@ -1,3 +1,4 @@
+import { isCombinedFiatRow } from "@/middlelayers/fiat-combine";
 import type { AssetType } from "@/middlelayers/datafetch/types";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { CopyIcon, EyeClosedIcon, EyeOpenIcon, InfoCircledIcon } from "@radix-ui/react-icons";
@@ -13,6 +14,7 @@ export type FidelityComparisonRow = {
   symbol: string;
   assetType: AssetType;
   isStable?: boolean;
+  quantityUnchanged?: boolean;
   amount: { base: number; head: number };
   price: { base: number; head: number };
   value: { base: number; head: number; changePercent: number };
@@ -76,7 +78,7 @@ export default function ComparisonFidelity({
   const { byValue, byPercent, topShare } = facts;
   const sorted = sortComparisonRows(rows, sort ?? "currentValue");
   const topMovers = new Set(byValue.slice(0, 2));
-  const sameAmounts = rows.length > 0 && rows.every((row) => Math.abs(row.amount.base - row.amount.head) < 1e-8);
+  const sameAmounts = rows.length > 0 && rows.every((row) => row.quantityUnchanged ?? Math.abs(row.amount.base - row.amount.head) < 1e-8);
   const days = baseOption?.createdAt && headOption?.createdAt
     ? Math.round((new Date(headOption.createdAt).getTime() - new Date(baseOption.createdAt).getTime()) / 86400000) : 0;
   const subtitle = rows.length
@@ -200,7 +202,7 @@ export default function ComparisonFidelity({
             <tbody>{sorted.map((row) => {
               const delta = row.value.head - row.value.base;
               return <tr key={`${row.assetType}:${row.symbol}`} className={topMovers.has(row) ? "top" : ""}>
-                <th>{row.symbol}{topMovers.has(row) && <span>{t("comparison.fidelity.topMover")}</span>}</th>
+                <th>{row.symbol}{isCombinedFiatRow(row) && <small className="t3-fiat-cash-tag">{t("fiat.combined.label")}</small>}{topMovers.has(row) && <span>{t("comparison.fidelity.topMover")}</span>}</th>
                 <td>{amount(row.amount.base, row.symbol)}</td><td>{amount(row.amount.head, row.symbol)}</td>
                 <td>{price(row.price.base)}</td><td>{price(row.price.head)}</td>
                 <td>{money(row.value.base)}</td><td>{money(row.value.head)}</td>

@@ -9,7 +9,9 @@ import { readStoredStatuses } from "@/middlelayers/ui-state/source-status-store"
 import { useDataChangedVersion } from "@/contexts/data-changed";
 import { overviewUseLastKnownEvent, sourceStatusesChangedEvent } from "@/components/source-status-event";
 import { APP_SOFT_REFRESH_EVENT } from "@/utils/hook";
-import { buildAssetDetailsPath } from "@/utils/assets";
+import { buildAssetDetailsPath, parseAssetTypeSearchParam } from "@/utils/assets";
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { combinedFiatChange, isCombinedFiatRow, relabelFiatRows, groupFiatArgs } from "@/middlelayers/fiat-combine";
 import { currencyWrapper } from "@/utils/currency";
 import { useTranslation } from "@/mobile/i18n";
 import { rangeLabel } from "@/mobile/components/fidelity-range";
@@ -76,9 +78,11 @@ const tone = directionTone;
 const dash = "—";
 const total = (snapshot: Snapshot | null) => snapshot?.total ?? 0;
 const from = (snapshot: Snapshot | null) => snapshot ? new Date(snapshot.createdAt) : null;
-const assetMap = (snapshot: Snapshot | null) => {
+// With groupFiat every cash row is keyed fiat:USD, so values add up per the combined row.
+// Its amount is then a mix of currencies: only the value is used for that key.
+const assetMap = (snapshot: Snapshot | null, groupFiat = false) => {
   const result = new Map<string, { value: number; amount: number }>();
-  for (const asset of snapshot?.assets ?? []) {
+  for (const asset of relabelFiatRows(snapshot?.assets ?? [], groupFiat)) {
     const key = `${asset.assetType}:${asset.symbol}`;
     const previous = result.get(key) ?? { value: 0, amount: 0 };
     result.set(key, { value: previous.value + asset.value, amount: previous.amount + asset.amount });
@@ -183,6 +187,7 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
 }) {
   const { t, locale } = useTranslation();
   const version = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const [view, setView] = useState<View | null>(null);
   const [showSmallHoldings, setShowSmallHoldings] = useState(false);
   const [stableSymbols, setStableSymbols] = useState<Set<string>>(new Set());
@@ -254,7 +259,7 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
     void Promise.all([
       queryTotalValues(allTimeRange),
       queryHistoricalData(50, false, { includeTransactions: false }),
-      queryLatestAssetsPercentage(allTimeRange),
+      queryLatestAssetsPercentage(allTimeRange, ...groupFiatArgs(groupFiat)),
       Promise.resolve().then(() => queryTotalValue(allTimeRange)).catch(() => null),
       Promise.all([getConfiguration(), isProVersion()]).then(([config, license]) => config ? listPortfolioSources(config, license) : []),
     ]).then(async ([points, snapshots, holdings, detail, sources]) => {
@@ -283,7 +288,7 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
       setView((current) => current ? { ...current, sourceLabels } : current);
     }).catch(() => { if (active) setStatus("error"); });
     return () => { active = false; };
-  }, [allTimeRange.start.getTime(), allTimeRange.end.getTime(), version, t, walletOrdinals]);
+  }, [allTimeRange.start.getTime(), allTimeRange.end.getTime(), version, t, walletOrdinals, groupFiat]);
   const points = view?.points ?? [];
   const smallHoldings = view?.holdings.filter((asset) => isInsignificantHolding({
     symbol: asset.coin, assetType: asset.assetType, value: asset.value,
@@ -339,9 +344,12 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
   const monthPoint = points.find((point) => new Date(point.timestamp).getTime() >= lastAt - 30 * 86400000);
   const monthChange = change(monthPoint);
   const ratio = (value: number, base: number) => base ? value / base : 0;
-  const priorAssets = assetMap(view?.prior ?? null);
-  const weekAssets = assetMap(view?.week ?? null);
-  const currentAssets = assetMap(view?.latest ?? null);
+  const priorAssets = assetMap(view?.prior ?? null, groupFiat);
+  const weekAssets = assetMap(view?.week ?? null, groupFiat);
+  const currentAssets = assetMap(view?.latest ?? null, groupFiat);
+  // The combined fiat row's 7D move is the exchange-rate effect, from each currency's data.
+  const fiatWeek = groupFiat && view?.week && view.latest
+    ? combinedFiatChange(view.week.assets ?? [], view.latest.assets ?? []) : null;
   const movers = [...currentAssets.entries()].map(([key, value]) => ({
     key, symbol: key.split(":")[1], value: value.value - (weekAssets.get(key)?.value ?? 0),
   })).sort((a, b) => b.value - a.value);
@@ -366,8 +374,8 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
   const best = daily.reduce<(typeof daily)[number] | null>((a, b) => !a || b.value > a.value ? b : a, null);
   const bestContributor = best && view?.latest ? (() => {
     const index = points.findIndex((point) => point.timestamp === best.timestamp);
-    const atBest = assetMap(nearest(view.snapshots, best.timestamp));
-    const before = index > 0 ? assetMap(nearest(view.snapshots, points[index - 1].timestamp)) : new Map();
+    const atBest = assetMap(nearest(view.snapshots, best.timestamp), groupFiat);
+    const before = index > 0 ? assetMap(nearest(view.snapshots, points[index - 1].timestamp), groupFiat) : new Map();
     const item = [...atBest.entries()].map(([key, value]) => ({ key, value: value.value - (before.get(key)?.value ?? 0) }))
       .sort((a, b) => b.value - a.value)[0];
     return item ?? null;
@@ -492,9 +500,11 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
           const old = weekAssets.get(key);
           const oldPrice = old && old.amount ? old.value / old.amount : 0;
           const price = asset.value / asset.amount;
-          const change = oldPrice ? ratio(price - oldPrice, oldPrice) : null;
+          const combined = groupFiat && isCombinedFiatRow({ symbol: asset.coin, assetType: asset.assetType });
+          const change = combined ? (fiatWeek?.valueBefore ? fiatWeek.fxEffect / fiatWeek.valueBefore : null)
+            : oldPrice ? ratio(price - oldPrice, oldPrice) : null;
           return <Link className="fd-overview-row" key={key} to={buildAssetDetailsPath({ symbol: asset.coin, assetType: asset.assetType })}>
-            <span><b>{asset.coin}</b> <em>{names[asset.coin] ?? ""}</em></span><strong>{amt(asset.value, currency)}</strong>
+            <span><b>{asset.coin}</b> <em>{combined ? t("fiat.combined.label") : names[asset.coin] ?? ""}</em></span><strong>{amt(asset.value, currency)}</strong>
             <small>{asset.amount.toLocaleString("en-US", { maximumFractionDigits: 4 })} <span>{amt(price, currency)}</span> <span>{asset.percentage.toFixed(1)}%</span></small>
             <small data-tone={change === null ? "neutral" : tone(change)}>{change === null ? dash : pct(change, 1)} <i>7D</i></small>
           </Link>;
@@ -519,7 +529,7 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
         <DailyChart daily={daily} currency={currency} quoteColor={quoteColor} />
       </section>
       <section className="fd-card fd-overview-moved"><div className="fd-card-heading"><h3>{t("overview.design.whatMoved")}</h3><span>{t("fidelity.overview.movedSubtitle").replace("{amount}", amt(weekChange, currency, 0, true))}</span></div>
-        <div className="fd-overview-movers">{movers.map((item) => <Link key={item.key} className="fd-overview-mover" to={buildAssetDetailsPath({ symbol: item.symbol, assetType: item.key.startsWith("stock:") ? "stock" : "crypto" })}>
+        <div className="fd-overview-movers">{movers.map((item) => <Link key={item.key} className="fd-overview-mover" to={buildAssetDetailsPath({ symbol: item.symbol, assetType: parseAssetTypeSearchParam(item.key.split(":")[0]) })}>
           <b>{item.symbol}</b><span style={{ "--fd-zero": `${moverZero}%` } as CSSProperties}>{item.value !== 0 && <i data-tone={tone(item.value)} style={item.value > 0
             ? { left: `${moverZero}%`, width: `${item.value * moverRightUnit}%` }
             : { right: `${100 - moverZero}%`, width: `${-item.value * moverLeftUnit}%` }} />}</span><strong className="t3-signed-unit" data-tone={tone(item.value)}>{amt(item.value, currency, 0, true)}</strong></Link>)}</div>

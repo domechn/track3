@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
 import { calculateTotalProfit, getAvailableDates, queryLatestAssetsPercentage, queryTotalValue } from "@/middlelayers/charts"
 import { summaryPresetRange } from "@/middlelayers/summary-range"
+import { combineProfitCoins } from "@/middlelayers/fiat-combine"
+import { useGroupFiat } from "@/contexts/group-fiat"
 import { getAssetIdentity } from "@/middlelayers/datafetch/utils/coins"
 import { hasHistoryFor, shareReturnFromProfit, type ShareHolding, type ShareInput, type ShareRange, type ShareReturnData } from "./model"
 
@@ -29,8 +31,10 @@ export function positiveShares(holdings: readonly ShareHolding[]): ShareHolding[
 // (queryTotalValue) and, per range, the cost-basis profit the Profit page shows
 // (calculateTotalProfit over summaryPresetRange). The total is the sum of the same rows the
 // card lists, so a blacklisted coin left in the latest snapshot is in neither.
-export async function loadShareBase(): Promise<Base> {
-  const [rows, total, dates] = await Promise.all([queryLatestAssetsPercentage(), queryTotalValue(), getAvailableDates()])
+// With groupFiat (display only) fiat and broker cash is one USD holding and its P/L is the sum
+// of each currency's P/L.
+export async function loadShareBase(groupFiat = false): Promise<Base> {
+  const [rows, total, dates] = await Promise.all([(groupFiat ? queryLatestAssetsPercentage(undefined, { groupFiat }) : queryLatestAssetsPercentage()), queryTotalValue(), getAvailableDates()])
   const holdings = toShareHoldings(rows)
   return {
     holdings: positiveShares(holdings),
@@ -41,12 +45,13 @@ export async function loadShareBase(): Promise<Base> {
   }
 }
 
-export async function loadShareReturn(dates: readonly Date[], range: ShareRange): Promise<ShareReturnData> {
+export async function loadShareReturn(dates: readonly Date[], range: ShareRange, groupFiat = false): Promise<ShareReturnData> {
   if (!hasHistoryFor(dates, range)) return { status: "unavailable", reason: "history" }
   const dateRange = summaryPresetRange(dates, range)
   if (!dateRange) return { status: "unavailable", reason: "history" }
   try {
-    return shareReturnFromProfit(await calculateTotalProfit(dateRange), getAssetIdentity)
+    const profit = await calculateTotalProfit(dateRange)
+    return shareReturnFromProfit({ ...profit, coins: combineProfitCoins(profit.coins, groupFiat) }, getAssetIdentity)
   } catch {
     return { status: "unavailable", reason: "error" }
   }
@@ -56,6 +61,7 @@ export function useShareData(open: boolean, range: ShareRange, needReturns: bool
   const [base, setBase] = useState<Base | null>(null)
   const [failed, setFailed] = useState(false)
   const [returns, setReturns] = useState<Partial<Record<ShareRange, ShareReturnData>>>({})
+  const groupFiat = useGroupFiat()
 
   useEffect(() => {
     if (!open) return
@@ -63,15 +69,15 @@ export function useShareData(open: boolean, range: ShareRange, needReturns: bool
     setBase(null)
     setFailed(false)
     setReturns({})
-    loadShareBase().then((value) => { if (active) setBase(value) }, () => { if (active) setFailed(true) })
+    loadShareBase(groupFiat).then((value) => { if (active) setBase(value) }, () => { if (active) setFailed(true) })
     return () => { active = false }
-  }, [open])
+  }, [open, groupFiat])
 
   useEffect(() => {
     if (!open || !base || !needReturns || returns[range]) return
     let active = true
     setReturns((current) => ({ ...current, [range]: { status: "loading" } }))
-    void loadShareReturn(base.dates, range).then((value) => {
+    void loadShareReturn(base.dates, range, groupFiat).then((value) => {
       if (active) setReturns((current) => ({ ...current, [range]: value }))
     })
     return () => {

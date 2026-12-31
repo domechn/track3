@@ -29,6 +29,8 @@ export type GlobalConfig = CexConfig &
     stockConfig?: StockConfig;
     configs: {
       groupUSD: boolean;
+      // Display-only: show fiat cash as one USD row. Never applied to stored data.
+      groupFiat?: boolean;
       // hide inactive exchanges and wallets
       hideInactive?: boolean;
     };

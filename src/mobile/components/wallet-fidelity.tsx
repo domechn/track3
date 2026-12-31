@@ -1,3 +1,5 @@
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { combineFiatRows } from "@/middlelayers/fiat-combine";
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { BackpackIcon, ExclamationTriangleIcon, ReloadIcon } from "@radix-ui/react-icons";
 import EmptyState from "@/components/empty-state";
@@ -68,6 +70,7 @@ export default function WalletFidelity({ currency, dateRange, quoteColor, onRefr
 }) {
   const { t, locale } = useTranslation();
   const version = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const walletOrdinals = useLatestWalletOrdinals();
   const retry = useSyncExternalStore(refreshRetryScheduler.subscribe, refreshRetryScheduler.status);
   const [statuses, setStatuses] = useState<PortfolioSourceStatus[]>(readStoredStatuses);
@@ -116,26 +119,33 @@ export default function WalletFidelity({ currency, dateRange, quoteColor, onRefr
       const labels = sourceDisplayNames(ids.map((id) => ({ id, ...aliases[id] })),
         (index) => t("wallets.fallbackName").replace("{number}", String(index)), walletOrdinals);
       const sourceLabels = ids.map((id, index) => ({ id, label: labels[index] }));
+      // Shown rows: with groupFiat each source's cash is one USD row. The quantity check and
+      // the source kind use the stored per-currency rows, so an FX move is not a quantity change.
+      const shownCurrent = combineFiatRows(current, groupFiat, (asset) => asset.wallet);
+      const shownPrior = combineFiatRows(prior, groupFiat, (asset) => asset.wallet);
       const sources = ids.map((id, index) => {
-        const rows = groupRows(current, id);
-        const baseRows = groupRows(prior, id);
+        const rows = groupRows(shownCurrent, id);
+        const baseRows = groupRows(shownPrior, id);
         const label = labels[index];
         const status = matchSourceStatus(sourceLabels[index], aliases, sourceLabels, currentStatuses);
-        const kind = status?.kind ?? (rows.every((row) => row.assetType === "stock") ? "broker" : "wallet");
+        const kind = status?.kind ?? (groupRows(current, id).every((row) => row.assetType === "stock") ? "broker" : "wallet");
         return { id, label, kind, rows, baseRows, value: sum(rows), baseValue: sum(baseRows), status };
       }).sort((a, b) => b.value - a.value);
       const priorIds = new Set(prior.map((asset) => asset.wallet).filter((wallet): wallet is string => !!wallet));
-      const allQuantityEqual = !!base && ids.length === priorIds.size && sources.every((source) =>
-        priorIds.has(source.id) && source.rows.length === source.baseRows.length &&
-        source.rows.every((row) => Math.abs(row.amount -
-          (source.baseRows.find((old) => rowKey(old) === rowKey(row))?.amount ?? Number.NaN)) < 1e-8));
+      const allQuantityEqual = !!base && ids.length === priorIds.size && sources.every((source) => {
+        const rows = groupRows(current, source.id);
+        const baseRows = groupRows(prior, source.id);
+        return priorIds.has(source.id) && rows.length === baseRows.length &&
+          rows.every((row) => Math.abs(row.amount -
+            (baseRows.find((old) => rowKey(old) === rowKey(row))?.amount ?? Number.NaN)) < 1e-8);
+      });
       return { latest, base: base ?? null, sources, total: latest.total, baseTotal: base?.total ?? 0, allQuantityEqual };
     };
     void load().then((result) => { if (active) setView(result); })
       .catch(() => { if (active) setView(null); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, [dateRange.start.getTime(), dateRange.end.getTime(), range, version, currentStatuses, t, walletOrdinals]);
+  }, [dateRange.start.getTime(), dateRange.end.getTime(), range, version, currentStatuses, t, walletOrdinals, groupFiat]);
 
   const sources = view?.sources ?? [];
   const chosen = sources.find((source) => source.id === selected) ?? null;

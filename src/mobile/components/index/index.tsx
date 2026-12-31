@@ -58,6 +58,7 @@ import { setCurrentDateRange, clearCurrentDateRange, readAssistantDateRange, cle
 import { useTranslation } from "@/mobile/i18n";
 import { redactSecrets } from "@/middlelayers/security/redact";
 import { DataChangedContext } from "@/contexts/data-changed";
+import { reloadGroupFiat } from "@/contexts/group-fiat";
 import { LatestSourceNamesProvider } from "@/components/source-name-order";
 import { processAlerts } from "@/middlelayers/alerts";
 import { deliverAlerts, formatAlert } from "@/middlelayers/alert-notifications";
@@ -906,6 +907,9 @@ const App = () => {
   const [loadFailed, setLoadFailed] = useState(false);
   const retryLoad = useRef<(() => void) | null>(null);
   const [dataChangedVersion, setDataChangedVersion] = useState(0);
+  // Display-only "Combine fiat into USD": read at startup and after every data change, which
+  // includes a sync pull that may bring a new settings row.
+  useEffect(() => { void reloadGroupFiat(); }, [dataChangedVersion]);
   const [autoBackupStatus, setAutoBackupStatus] = useState<
     "idle" | "running"
   >("idle");
@@ -1024,6 +1028,7 @@ const App = () => {
   );
 
   function loadConfiguration() {
+    void reloadGroupFiat();
     queryPreferCurrency().then((c) => setCurrentCurrency(c));
     getLicenseIfIsPro().then((l) => setIsProUser(!!l));
     getQuoteColor().then((c) => setQuoteColor(c));

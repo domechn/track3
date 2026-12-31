@@ -587,6 +587,7 @@ body:not(:has(.app-layout)) .t3-grid-moved .t3-moved-list { height: auto; align-
   .t3-moved-list li > * { align-self: center; }
 }
 .t3-moved-symbol { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--foreground)); font-weight: 600; }
+.t3-fiat-cash-tag { margin-left: 0.4em; color: hsl(var(--muted-foreground)); font-size: 0.75em; font-weight: 500; }
 .t3-moved-track { height: 6px; overflow: hidden; border-radius: 4px; background: hsl(var(--secondary)); }
 .t3-moved-track span { display: block; height: 100%; }
 .t3-moved-list strong { text-align: right; font-variant-numeric: tabular-nums; }
@@ -2307,6 +2308,9 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-fidelity-currency .heading.display { margin: 20px 0 8px; }
   .t3-fidelity-currency .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) 220px; align-items: center; gap: 24px; min-height: 76px; padding: 14px 0; border-top: 1px solid hsl(var(--rule)); }
   .t3-fidelity-currency .setting-row.last { padding-bottom: 4px; }
+  .t3-fidelity-currency .setting-row.pair { grid-template-columns: max-content max-content; justify-content: space-between; gap: 32px; }
+  .t3-fidelity-currency .pair-cell { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .t3-fidelity-currency .pair-cell small { white-space: nowrap; }
   .t3-fidelity-currency .setting-row b { display: block; font-weight: 600; }
   .t3-fidelity-currency .setting-row small { display: block; margin-top: 2px; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 17px; }
   .t3-fidelity-currency .setting-row em { color: hsl(var(--negative)); font-style: normal; }

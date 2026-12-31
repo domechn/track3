@@ -110,6 +110,9 @@ export interface SummaryCardsProps {
 export interface GeneralSettingsProps {
   groupUSD: boolean;
   onGroupUSDChange: (v: boolean) => void;
+  // Display-only "Combine fiat into USD"
+  groupFiat?: boolean;
+  onGroupFiatChange?: (v: boolean) => void;
   querySize: number;
   onQuerySizeChange: (val: string) => void;
   preferCurrency: string;

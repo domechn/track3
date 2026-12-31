@@ -4167,3 +4167,6 @@ body:has(.fidelity-history, .fidelity-history-detail) {
 .t3-share-mobile .t3-share-picker button { display: inline-flex; min-height: 36px; align-items: baseline; gap: .375rem; padding: .375rem .75rem; border-radius: 999px; border: 1px solid hsl(var(--border)); font-size: 15px; }
 .t3-share-mobile .t3-share-picker button small { color: hsl(var(--muted-foreground)); font-size: 12px; }
 .t3-share-mobile .t3-share-picker button[aria-pressed="true"] { border-color: hsl(var(--primary)); background: hsl(var(--primary) / .12); }
+
+/* "Fiat cash" label on the combined fiat USD row (Combine fiat into USD) */
+.fd-fiat-cash-tag { color: hsl(var(--muted-foreground)); font-size: 0.8em; font-weight: 500; }

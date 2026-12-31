@@ -1,3 +1,4 @@
+import { groupFiatArgs, isCombinedFiatRow } from "@/middlelayers/fiat-combine";
 import { hasActiveCustomPrice } from "@/middlelayers/others-fiat";
 import { Doughnut } from "react-chartjs-2";
 import {
@@ -38,6 +39,7 @@ import {
 } from "@/utils/assets";
 import { useTranslation } from "@/mobile/i18n";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { getConfiguration, getStableCoins } from "@/middlelayers/configuration";
 import { isInsignificantHolding } from "@/middlelayers/entities/insignificant-holding";
 import { useIsMobile } from "@/mobile/components/mobile";
@@ -89,10 +91,11 @@ const App = ({
     [dateRange.start, dateRange.end],
   );
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
 
   useEffect(() => {
     let active = true;
-    void queryLatestAssetsPercentage(dateRange)
+    void queryLatestAssetsPercentage(dateRange, ...groupFiatArgs(groupFiat))
       .then((data) => {
         if (active) {
           setLatestAssetsPercentageData(data);
@@ -108,7 +111,7 @@ const App = ({
     return () => {
       active = false;
     };
-  }, [rangeKey, dataChangedVersion]);
+  }, [rangeKey, dataChangedVersion, groupFiat]);
 
   useEffect(() => resizeChart(chartName), [needResize]);
 
@@ -328,7 +331,8 @@ const App = ({
             className="mobile-list-row mobile-allocation-row">
             <span className="sr-only">{t("common.openAssetDetails").replace("{asset}", formatAssetLabel(reference))}</span>
             <span className="mobile-allocation-name">
-              <strong>{asset.coin}</strong>
+              <strong>{asset.coin}{groupFiat && isCombinedFiatRow(reference) &&
+                <small className="fd-fiat-cash-tag" data-testid="combined-fiat-badge"> · {t("fiat.combined.label")}</small>}</strong>
               <span>{asset.amount >= 1
                 ? asset.amount.toLocaleString("en-US", { maximumFractionDigits: 4 })
                 : prettyPriceNumberToLocaleString(asset.amount)}</span>
@@ -362,7 +366,8 @@ const App = ({
         {visibleHoldings.map((asset) => <Link key={getAssetKey({ symbol: asset.coin, assetType: asset.assetType })}
           to={buildAssetDetailsPath({ symbol: asset.coin, assetType: asset.assetType })}
           className="t3-holdings-row">
-          <span><span className="sr-only">{t("common.openAssetDetails").replace("{asset}", formatAssetLabel({ symbol: asset.coin, assetType: asset.assetType }))} </span><strong>{asset.coin}</strong><small>{asset.percentage.toFixed(1)}%</small></span>
+          <span><span className="sr-only">{t("common.openAssetDetails").replace("{asset}", formatAssetLabel({ symbol: asset.coin, assetType: asset.assetType }))} </span><strong>{asset.coin}</strong>{groupFiat && isCombinedFiatRow({ symbol: asset.coin, assetType: asset.assetType }) &&
+            <small data-testid="combined-fiat-badge">{t("fiat.combined.label")}</small>}<small>{asset.percentage.toFixed(1)}%</small></span>
           <span>{asset.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })}</span>
           <span>{currency.symbol + prettyNumberToLocaleString(currencyWrapper(currency)(asset.value))}</span>
         </Link>)}

@@ -1,3 +1,5 @@
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { combineProfitCoins, groupFiatArgs } from "@/middlelayers/fiat-combine";
 import { calculateTotalProfit, queryLatestAssets } from "@/middlelayers/charts";
 import { calculateTotalProfitBatch, queryPreviousProfitSnapshotDate } from "@/middlelayers/charts-profit";
 import { StableCoinsQuery } from "@/middlelayers/datafetch/coins/stable";
@@ -171,23 +173,25 @@ const App = ({
     [dateRange.start, dateRange.end]
   );
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const monthlyKey = `${rangeKey}-${selectedYear}-${dataChangedVersion}`;
 
   useEffect(() => {
     if (!fidelity || initialType === "year") return;
     let active = true;
     sharedYear.setMoverNames([]);
-    Promise.all([calculateTotalProfit(dateRange), new StableCoinsQuery().listAllStableCoins(), queryLatestAssets(dateRange)]).then(([profit, stable, assets]) => {
+    Promise.all([calculateTotalProfit(dateRange), new StableCoinsQuery().listAllStableCoins(), queryLatestAssets(dateRange, ...groupFiatArgs(groupFiat))]).then(([profit, stable, assets]) => {
       if (!active) return;
       const stableSymbols = new Set(stable);
       const holdings = new Map<string, number>();
       for (const asset of assets) holdings.set(asset.symbol, (holdings.get(asset.symbol) ?? 0) + asset.value);
-      const movers = profit.coins.filter((coin) => !stableSymbols.has(coin.symbol) && !coin.isUnknown && coin.value !== null && Math.abs(coin.value) > 0.005)
+      // With groupFiat the per-currency P&L rows read as the one combined fiat USD mover.
+      const movers = combineProfitCoins(profit.coins, groupFiat).filter((coin) => !stableSymbols.has(coin.symbol) && !coin.isUnknown && coin.value !== null && Math.abs(coin.value) > 0.005)
         .map((coin) => ({ symbol: coin.symbol, value: holdings.get(coin.symbol) ?? 0 }));
       sharedYear.setMoverNames(orderMoverNames(movers));
     }).catch(() => { if (active) sharedYear.setMoverNames([]); });
     return () => { active = false; };
-  }, [fidelity, initialType, rangeKey, dataChangedVersion, sharedYear.setMoverNames]);
+  }, [fidelity, initialType, rangeKey, dataChangedVersion, sharedYear.setMoverNames, groupFiat]);
 
   useEffect(() => {
     if (summaryType !== "month") {

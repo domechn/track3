@@ -20,6 +20,7 @@ import {
 } from "@/middlelayers/datafetch/types";
 import { CurrencyRateDetail } from "@/middlelayers/types";
 import { listAllCurrencyRates } from "@/middlelayers/configuration";
+import { changeGroupFiat } from "@/contexts/group-fiat";
 import { CexAnalyzer } from "@/middlelayers/datafetch/coins/cex/cex";
 import { StockAnalyzer } from "@/middlelayers/datafetch/coins/stock/stock-analyzer";
 import { BTCAnalyzer } from "@/middlelayers/datafetch/coins/btc";
@@ -130,6 +131,7 @@ const App = ({
 
   // ---- State ----
   const [groupUSD, setGroupUSD] = useState(true);
+  const [groupFiat, setGroupFiat] = useState(false);
   const [hideInactive, setHideInactive] = useState(false);
   const [querySize, setQuerySize] = useState(0);
   const [formChanged, setFormChanged] = useState(false);
@@ -381,6 +383,7 @@ const App = ({
 
         const form = configurationToForm(globalConfig);
         setGroupUSD(form.groupUSD);
+        setGroupFiat(!!form.groupFiat);
         setHideInactive(form.hideInactive);
         setExchanges(form.exchanges);
         setStockBrokers(form.stockBrokers);
@@ -415,7 +418,7 @@ const App = ({
 
   function submitConfiguration() {
     if (loadState !== "ready") return;
-    const globalConfig = configurationFromForm({ exchanges, stockBrokers, wallets, groupUSD, hideInactive, others });
+    const globalConfig = configurationFromForm({ exchanges, stockBrokers, wallets, groupUSD, groupFiat, hideInactive, others });
     const rename = pendingRename.current;
     pendingRename.current = undefined;
     const aliasChanged = !!rename || aliasUndoPending.current;
@@ -683,6 +686,19 @@ const App = ({
   function onGroupUSDSelectChange(v: boolean) {
     setGroupUSD(!!v);
     markFormChanged();
+  }
+
+  // Display-only: written on its own (row 12 only), not through the form auto-save, so the
+  // encrypted rows are not rewritten (see contexts/group-fiat.ts).
+  function onGroupFiatChange(v: boolean) {
+    const next = !!v;
+    const previous = groupFiat;
+    setGroupFiat(next);
+    changeGroupFiat(next)
+      .catch((e) => {
+        setGroupFiat(previous);
+        toast({ description: safeError(e), variant: "destructive" });
+      });
   }
 
   function onHideInactiveSelectChange(v: boolean) {
@@ -1224,6 +1240,8 @@ const App = ({
       {section === "currency" && <div className="t3-settings-legacy-currency"><GeneralSettings
         groupUSD={groupUSD}
         onGroupUSDChange={onGroupUSDSelectChange}
+        groupFiat={groupFiat}
+        onGroupFiatChange={onGroupFiatChange}
         querySize={querySize}
         onQuerySizeChange={onQuerySizeChanged}
         preferCurrency={preferCurrency}
@@ -1237,6 +1255,8 @@ const App = ({
       {section === "currency" && <CurrencyDesign
         groupUSD={groupUSD}
         onGroupUSDChange={onGroupUSDSelectChange}
+        groupFiat={groupFiat}
+        onGroupFiatChange={onGroupFiatChange}
         querySize={querySize}
         onQuerySizeChange={onQuerySizeChanged}
         preferCurrency={preferCurrency}

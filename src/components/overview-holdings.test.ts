@@ -24,3 +24,29 @@ describe("overview holdings week change", () => {
     expect(displayWeekPercent(6.4)).toBe("+6.4%");
   });
 });
+
+describe("holdingsWeekPriceChanges with groupFiat", () => {
+  const rows = [
+    { uuid: "a", assetType: "fiat" as const, symbol: "EUR", amount: 1000, value: 1100 },
+    { uuid: "a", assetType: "stock" as const, symbol: "USD", amount: 900, value: 900 },
+    { uuid: "a", assetType: "crypto" as const, symbol: "USD", amount: 10, value: 5 },
+    // a week later: the euro is up 10%, 100 USD of broker cash was added, the USD token doubled
+    { uuid: "b", assetType: "fiat" as const, symbol: "EUR", amount: 1000, value: 1210 },
+    { uuid: "b", assetType: "stock" as const, symbol: "USD", amount: 1000, value: 1000 },
+    { uuid: "b", assetType: "crypto" as const, symbol: "USD", amount: 10, value: 10 },
+  ];
+
+  it("gives the combined row the exchange-rate effect on held currency, not the deposit", () => {
+    const changes = holdingsWeekPriceChanges(rows, "a", "b", { groupFiat: true });
+    // FX effect 110 on 2000 held; the 100 USD deposit is a flow
+    expect(changes["fiat:USD"]).toBeCloseTo(110 / 2000 * 100, 10);
+    expect(changes["fiat:EUR"]).toBeUndefined();
+    expect(changes["stock:USD"]).toBeUndefined();
+    expect(changes["crypto:USD"]).toBeCloseTo(100, 10);
+  });
+
+  it("is unchanged when off", () => {
+    expect(holdingsWeekPriceChanges(rows, "a", "b", { groupFiat: false })).toEqual(holdingsWeekPriceChanges(rows, "a", "b"));
+    expect(holdingsWeekPriceChanges(rows, "a", "b")["fiat:EUR"]).toBeCloseTo(10, 10);
+  });
+});

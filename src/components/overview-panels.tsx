@@ -1,3 +1,6 @@
+import { isCombinedFiatRow } from "@/middlelayers/fiat-combine";
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { relabelFiatRows } from "@/middlelayers/fiat-combine";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDownIcon, ExclamationTriangleIcon, UpdateIcon } from "@radix-ui/react-icons";
 import { Link } from "react-router-dom";
@@ -37,6 +40,7 @@ type CoinRow = {
 
 export function useOverviewPanelsData(dateRange: TDateRange, allTimeRange: TDateRange) {
   const version = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const [series, setSeries] = useState<ReturnType<typeof deriveOverviewSeries>>(() => deriveOverviewSeries([]));
   const [bestDayContribution, setBestDayContribution] = useState<Contribution>();
   const [contributions, setContributions] = useState<Contribution[]>([]);
@@ -68,7 +72,7 @@ export function useOverviewPanelsData(dateRange: TDateRange, allTimeRange: TDate
         try {
           const pair = selectBestDayContributionSnapshots(
             await loadDates(), nextSeries.bestDay.timestamp, dateRange.start);
-          const assets = pair ? await queryAssetsByUUIDs([pair.fromId, pair.toId]) : [];
+          const assets = relabelFiatRows(pair ? await queryAssetsByUUIDs([pair.fromId, pair.toId]) : [], groupFiat);
           const topGain = pair
             ? deriveContributions(assets, pair.fromId, pair.toId).filter((row) => row.value > 0)
               .sort((a, b) => b.value - a.value)[0] : undefined;
@@ -83,7 +87,7 @@ export function useOverviewPanelsData(dateRange: TDateRange, allTimeRange: TDate
           if (active) { setContributions([]); setContributionCount(0); setWeekBased(false); }
           return;
         }
-        const assets = await queryAssetsByUUIDs([pair.fromId, pair.toId]);
+        const assets = relabelFiatRows(await queryAssetsByUUIDs([pair.fromId, pair.toId]), groupFiat);
         if (active) {
           setContributions(deriveContributions(assets, pair.fromId, pair.toId));
           setContributionCount(pair.count);
@@ -130,7 +134,7 @@ export function useOverviewPanelsData(dateRange: TDateRange, allTimeRange: TDate
       .then((rows) => { if (active) setSources(rows); })
       .catch(() => { if (active) setSources([]); });
     return () => { active = false; };
-  }, [rangeKey, allKey, version]);
+  }, [rangeKey, allKey, version, groupFiat]);
   return { series, bestDayContribution, contributions, contributionCount, weekBased, coins, statuses, sources };
 }
 
@@ -272,7 +276,7 @@ export function WhatMovedCard({ currency, rows, count, weekBased = false, deskto
         : t("overview.design.snapshotCount").replace("{count}", String(count))}</span>}</header>
     {rows.length ? <ol className={`t3-moved-list${desktopFidelity ? " t3-moved-diverging" : ""}`}>
       {orderedRows.slice(0, 8).map((row) => <li key={`${row.assetType}:${row.symbol}`}>
-        <Link to={buildAssetDetailsPath({ symbol: row.symbol, assetType: row.assetType })} className="t3-moved-symbol">{row.symbol}</Link>
+        <Link to={buildAssetDetailsPath({ symbol: row.symbol, assetType: row.assetType })} className="t3-moved-symbol">{row.symbol}{isCombinedFiatRow(row) && <small className="t3-fiat-cash-tag">{t("fiat.combined.label")}</small>}</Link>
         <span className="t3-moved-track" style={desktopFidelity ? { "--zero": `${zero}%` } as CSSProperties : undefined}>
           <span className={row.value >= 0 ? "t3-daily-up" : "t3-daily-down"} style={{
             backgroundColor: directionColorVar(row.value, quoteColor),

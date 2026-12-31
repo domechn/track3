@@ -1,4 +1,7 @@
 import type { AssetType } from "@/middlelayers/datafetch/types";
+import {
+  COMBINED_FIAT_SYMBOL, COMBINED_FIAT_TYPE, combinedFiatChange, isCombinableFiat, type GroupFiatOption,
+} from "@/middlelayers/fiat-combine";
 
 type HoldingPoint = {
   uuid: string;
@@ -18,7 +21,19 @@ export function holdingsWeekPriceChanges(
   rows: readonly HoldingPoint[],
   fromId: string,
   toId: string,
+  options: GroupFiatOption = {},
 ): Record<string, number> {
+  if (options.groupFiat) {
+    const cash = rows.filter(isCombinableFiat);
+    const others = holdingsWeekPriceChanges(rows.filter((row) => !isCombinableFiat(row)), fromId, toId);
+    // The combined row's "price" move is the exchange-rate effect on the currency held, from
+    // each currency's own amounts and values; money moved in or out is not a price change.
+    const change = combinedFiatChange(cash.filter((row) => row.uuid === fromId), cash.filter((row) => row.uuid === toId));
+    const hasBoth = cash.some((row) => row.uuid === fromId) && cash.some((row) => row.uuid === toId);
+    return hasBoth && change.valueBefore > 0
+      ? { ...others, [`${COMBINED_FIAT_TYPE}:${COMBINED_FIAT_SYMBOL}`]: change.fxEffect / change.valueBefore * 100 }
+      : others;
+  }
   const totals = new Map<string, { fromAmount: number; fromValue: number; toAmount: number; toValue: number }>();
   for (const row of rows) {
     if (row.uuid !== fromId && row.uuid !== toId) continue;

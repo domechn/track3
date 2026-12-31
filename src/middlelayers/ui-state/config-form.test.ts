@@ -62,3 +62,25 @@ it("maps stored legacy wallet strings and inactive exchanges into form rows", as
   expect(form.exchanges).toEqual([{ type: "binance", alias: undefined, apiKey: "k", secret: "s", password: undefined, passphrase: undefined, active: true }]);
   expect(form.wallets).toEqual([{ type: "btc", address: "bc1", active: true }, { type: "btc", address: "bc2", alias: undefined, active: false }]);
 });
+
+describe("combine fiat into USD setting", () => {
+  const base = { exchanges: [], stockBrokers: [], wallets: [], groupUSD: false, hideInactive: false, others: [] };
+
+  it("is off when the stored configs do not have it (0.9.33 and older never write it)", async () => {
+    const { configurationToForm, initialConfiguration } = await import("./config-form");
+    expect(configurationToForm({ ...initialConfiguration, configs: { groupUSD: true } }).groupFiat).toBe(false);
+    expect(initialConfiguration.configs).toEqual({ groupUSD: true, hideInactive: false });
+  });
+
+  it("round-trips through the form next to groupUSD", async () => {
+    const { configurationToForm } = await import("./config-form");
+    const config = configurationFromForm({ ...base, groupFiat: true });
+    expect(config.configs).toEqual({ groupUSD: false, hideInactive: false, groupFiat: true });
+    expect(configurationToForm(config).groupFiat).toBe(true);
+  });
+
+  it("is left out of the configs when off, so the saved YAML matches older builds", () => {
+    expect(configurationFromForm({ ...base, groupFiat: false }).configs).toEqual({ groupUSD: false, hideInactive: false });
+    expect(Object.keys(configurationFromForm(base).configs)).toEqual(["groupUSD", "hideInactive"]);
+  });
+});

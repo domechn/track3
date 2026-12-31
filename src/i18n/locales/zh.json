@@ -3669,5 +3669,20 @@
   "privacy.analytics.label": "共享使用统计",
   "privacy.analytics.description": "默认关闭。开启后，Track3 会将应用启动、刷新和订阅事件发送到 Aptabase（eu.aptabase.com），内容包括应用版本、系统、语言和一个随机安装 ID。不会发送余额、地址或密钥。",
   "privacy.updates.label": "自动安装更新",
-  "privacy.updates.description": "Track3 在启动时向 GitHub 检查新版本。开启后，发现更新 30 秒后会自动下载并安装，除非你关闭提示。关闭后，Track3 只会提示你有新版本。"
+  "privacy.updates.description": "Track3 在启动时向 GitHub 检查新版本。开启后，发现更新 30 秒后会自动下载并安装，除非你关闭提示。关闭后，Track3 只会提示你有新版本。",
+  "config.groupFiat": "合并法币为美元",
+  "config.groupFiatHint": "将法币现金（其他资产中的货币和券商现金）显示为一行美元。仅影响显示，存储的数据仍按各币种保存。",
+  "config.groupFiatShort": "法币和券商现金显示为一行美元。",
+  "fiat.combined.label": "法币现金",
+  "fiat.combined.title": "法币现金（美元）",
+  "fiat.combined.currency": "币种",
+  "fiat.combined.amount": "数量",
+  "fiat.combined.rate": "每美元",
+  "fiat.combined.value": "美元价值",
+  "fiat.combined.total": "合计",
+  "fiat.combined.change": "自 {date} 以来的变动",
+  "fiat.combined.flow": "转入或转出",
+  "fiat.combined.fx": "汇率影响",
+  "fiat.combined.note": "由各币种的美元价值合计。汇率变动不计为买入或卖出。",
+  "fiat.combined.empty": "此快照中没有法币现金。"
 }

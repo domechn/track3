@@ -10,11 +10,13 @@ export type ConfigForm = {
   stockBrokers: Array<{ type: string; alias?: string; token: string; queryId: string; active: boolean }>;
   wallets: Array<{ type: string; alias?: string; address: string; active: boolean }>;
   groupUSD: boolean;
+  // Display-only "Combine fiat into USD"; absent means off.
+  groupFiat?: boolean;
   hideInactive: boolean;
   others: GlobalConfig["others"];
 };
 
-export function configurationFromForm({ exchanges, stockBrokers, wallets, groupUSD, hideInactive, others }: ConfigForm): GlobalConfig {
+export function configurationFromForm({ exchanges, stockBrokers, wallets, groupUSD, groupFiat, hideInactive, others }: ConfigForm): GlobalConfig {
   const exchangesData = exchanges.map((ex) => ({
       name: ex.type,
       alias: ex.alias,
@@ -52,7 +54,8 @@ export function configurationFromForm({ exchanges, stockBrokers, wallets, groupU
   }, {}) as any as TokenConfig;
 
   return {
-    configs: { groupUSD, hideInactive },
+    // groupFiat is only written when on: the YAML of an off setting stays what 0.9.33 writes.
+    configs: { groupUSD, hideInactive, ...(groupFiat ? { groupFiat: true } : {}) },
     exchanges: exchangesData,
     stockConfig: stockBrokerData,
     ...Object.fromEntries(SUPPORT_CONS.map((c) => [c, { addresses: [] }])),
@@ -201,6 +204,7 @@ export const initialConfiguration: GlobalConfig = {
 export function configurationToForm(globalConfig: GlobalConfig): ConfigForm {
   return {
     groupUSD: !!globalConfig.configs.groupUSD,
+    groupFiat: globalConfig.configs.groupFiat === true,
     hideInactive: !!globalConfig.configs.hideInactive,
     exchanges: (globalConfig.exchanges || []).map((ex) => ({
       type: ex.name,

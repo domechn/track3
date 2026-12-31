@@ -44,6 +44,10 @@ type BridgeOptions = {
   seedEditLog?: boolean;
   seedPartialSnapshot?: boolean;
   customPriceFixture?: boolean;
+  // Fiat cash for "Combine fiat into USD": two snapshots a week apart where the euro rises,
+  // fiat Others EUR/JPY (stored as "<CODE>..FIAT"), IBKR USD/GBP cash, USDT, a crypto token
+  // named USD and a stock. Nothing moves in or out except the EUR rate.
+  groupFiatFixture?: boolean;
   // Others entries with fiat codes: a confirmed fiat row, an unanswered one and a crypto one.
   // The saved fiat row uses the stored form (stock "HKD..FIAT", see entities/fiat-storage.ts).
   othersFiatFixture?: boolean;
@@ -89,6 +93,7 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     seedPartialSnapshot = false,
     customPriceFixture = false,
     othersFiatFixture = false,
+    groupFiatFixture = false,
     summaryRangeFixture,
     dailyChangesFixture,
     appVersion = "0.8.2",
@@ -368,6 +373,36 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
       ('CAD', 'Canadian dollar', '$', 1.37, 2, '2099-01-01T00:00:00.000Z')`);
     db.run(`INSERT INTO assets_v2 (uuid, createdAt, wallet, asset_type, symbol, amount, value, price) VALUES
       ('snapshot-new', '2024-01-02T00:00:00.000Z', ?, 'stock', 'HKD..FIAT', 8000, 1025.64, 0.128205)`, [md5("others")]);
+  }
+  if (groupFiatFixture) {
+    db.run("DELETE FROM assets_v2");
+    db.run("UPDATE configuration SET data = ? WHERE id = 12", [
+      "configs:\n  groupUSD: false\n  hideInactive: false\nothers:\n  - symbol: EUR\n    alias: Euro account\n    amount: 1000\n    kind: fiat\n    kindSymbol: EUR\n" +
+      "  - symbol: JPY\n    amount: 150000\n    kind: fiat\n    kindSymbol: JPY\n",
+    ]);
+    db.run(`INSERT INTO currency_rates (currency, alias, symbol, rate, priority, updatedAt) VALUES
+      ('EUR', 'Euro', '€', 0.8333, 1, '2099-01-01T00:00:00.000Z'),
+      ('JPY', 'Japanese yen', '¥', 150, 2, '2099-01-01T00:00:00.000Z'),
+      ('GBP', 'British pound', '£', 0.7874, 3, '2099-01-01T00:00:00.000Z')`);
+    const add = db.prepare("INSERT INTO assets_v2 (uuid, createdAt, wallet, asset_type, symbol, amount, value, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    const others = md5("others");
+    const snapshots: Array<[string, string, number, number]> = [
+      ["fiat-week-ago", "2024-01-02T00:00:00.000Z", 1100, 40000],
+      ["fiat-now", "2024-01-09T00:00:00.000Z", 1200, 42000],
+    ];
+    for (const [uuid, at, eurValue, btc] of snapshots) {
+      for (const [wallet, type, symbol, amount, value] of [
+        ["wallet-1", "crypto", "BTC", 1, btc],
+        ["wallet-1", "crypto", "USDT", 300, 300],
+        ["wallet-1", "crypto", "USD", 7, 3.5],
+        [others, "stock", "EUR..FIAT", 1000, eurValue],
+        [others, "stock", "JPY..FIAT", 150000, 1000],
+        ["ibkr-1", "stock", "USD", 500, 500],
+        ["ibkr-1", "stock", "GBP", 100, 127],
+        ["ibkr-1", "stock", "AAPL", 2, 400],
+      ] as const) add.run([uuid, at, wallet, type, symbol, amount, value, value / amount]);
+    }
+    add.free();
   }
   if (customPriceFixture) {
     db.run("UPDATE configuration SET data = ? WHERE id = 12", [
@@ -1094,6 +1129,15 @@ export async function installTauriBridge(page: Page, optionsOrS3: BridgeOptions 
     pauseBiometricLoad: () => { biometricLoadPending = new Promise<void>((resolve) => { releaseBiometricLoad = resolve; }); },
     releaseBiometricLoad: () => { releaseBiometricLoad?.(); releaseBiometricLoad = undefined; biometricLoadPending = undefined; },
     generalConfiguration: () => String(select("SELECT data FROM configuration WHERE id = 12")[0]?.data ?? ""),
+    // Every table's rows by rowid, for checks that a flow leaves stored data unchanged.
+    dumpDatabase: (except: { table: string; where?: string }[] = []) => JSON.stringify(Object.fromEntries(
+      select("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+        .map((row) => String(row.name))
+        .map((table) => {
+          const skip = except.find((item) => item.table === table);
+          return [table, skip && !skip.where ? "skipped"
+            : select(`SELECT rowid AS __rowid, * FROM "${table}"${skip?.where ? ` WHERE NOT (${skip.where})` : ""} ORDER BY rowid`)];
+        }))),
     syncSettings: () => JSON.parse(String(select("SELECT data FROM configuration WHERE id = 991")[0]?.data ?? "!ent:e2e:{}").replace(/^!ent:e2e:/, "")),
     openedUrls: () => openedUrls, checkoutSessions: () => checkoutSessions, licenseDeviceRequests: () => licenseDeviceRequests, setCheckoutStatus: (status: "pending" | "completed" | "expired") => { checkoutStatus = status; },
     setPublicIpMode: (mode: "loading" | "value" | "error") => { publicIpMode = mode; }, publicIpRequests: () => publicIpRequests };

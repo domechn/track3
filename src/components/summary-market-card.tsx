@@ -1,3 +1,5 @@
+import { groupFiatArgs } from "@/middlelayers/fiat-combine";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { queryAttribution } from "@/middlelayers/charts-attribution-data";
 import { calculateTotalProfit, queryLatestAssets } from "@/middlelayers/charts";
@@ -30,6 +32,7 @@ export default function SummaryMarketCard({ mode, currency, dateRange, quoteColo
   const { t, locale } = useTranslation();
   const { reportLoaded } = useContext(OverviewLoadingContext);
   const dataVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const [result, setResult] = useState<Result>();
   const [assetValues, setAssetValues] = useState<Record<string, number>>({});
   const [unknownCoins, setUnknownCoins] = useState<Set<string>>(new Set());
@@ -40,7 +43,7 @@ export default function SummaryMarketCard({ mode, currency, dateRange, quoteColo
   useEffect(() => {
     let active = true;
     setError(false);
-    Promise.all([queryAttribution(dateRange), queryLatestAssets(dateRange),
+    Promise.all([queryAttribution(dateRange), queryLatestAssets(dateRange, ...groupFiatArgs(groupFiat)),
       mode === "leaders" ? calculateTotalProfit(dateRange) : Promise.resolve(undefined)]).then(([value, assets, profit]) => {
       if (!active) return;
       setResult(value);
@@ -50,17 +53,17 @@ export default function SummaryMarketCard({ mode, currency, dateRange, quoteColo
       if (active) setError(true);
     }).finally(() => { if (active) reportLoaded(); });
     return () => { active = false; };
-  }, [rangeKey, dataVersion, retry, mode]);
+  }, [rangeKey, dataVersion, retry, mode, groupFiat]);
 
   const groups = useMemo(() => result
-    ? groupAttribution(result.attribution.entries, dimension, result.aliases, t("profit.attribution.stock"))
-    : [], [result, dimension, t]);
+    ? groupAttribution(result.attribution.entries, dimension, result.aliases, t("profit.attribution.stock"), { groupFiat })
+    : [], [result, dimension, t, groupFiat]);
   const paging = useAttributionPage(groups, `${rangeKey}:${dimension}`);
   const hasResidual = !!result && (attributionRoundedValue(result.attribution.totals.residual, currency) !== 0 ||
     groups.some((group) => attributionRoundedValue(group.residual, currency) !== 0));
   const coinGroups = useMemo(() => result
-    ? groupAttribution(result.attribution.entries, "coin", result.aliases, t("profit.attribution.stock"))
-    : [], [result, t]);
+    ? groupAttribution(result.attribution.entries, "coin", result.aliases, t("profit.attribution.stock"), { groupFiat })
+    : [], [result, t, groupFiat]);
   const cents = (value: number) => Math.round(value * 100) / 100;
   const money = (value: number) => attributionAmount(value, currency);
   const exactMoney = (value: number) => attributionAmount(value, currency, true);

@@ -1,3 +1,4 @@
+import { groupFiatArgs } from "@/middlelayers/fiat-combine";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { ButtonGroup, ButtonGroupItem } from "./ui/button-group";
@@ -6,6 +7,7 @@ import type { AssetType } from "@/middlelayers/datafetch/types";
 import { queryTopCoinsPercentageChangeData } from "@/middlelayers/charts";
 import { ChartResizeContext } from "@/App";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { useTranslation } from "@/i18n";
 import {
   getAssetKey,
@@ -119,15 +121,16 @@ const App = ({ dateRange }: { dateRange: TDateRange }) => {
     [dateRange.start, dateRange.end],
   );
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
 
   const loadGenRef = useRef(0);
   useEffect(() => {
     const gen = ++loadGenRef.current;
     loadData(dateRange, gen);
-  }, [rangeKey, dataChangedVersion]);
+  }, [rangeKey, dataChangedVersion, groupFiat]);
 
   async function loadData(dr: TDateRange, gen: number) {
-    const tcpcd = await queryTopCoinsPercentageChangeData(dr, SPARKLINE_WIDTH);
+    const tcpcd = await queryTopCoinsPercentageChangeData(dr, SPARKLINE_WIDTH, ...groupFiatArgs(groupFiat));
     if (gen !== loadGenRef.current) {
       return;
     }

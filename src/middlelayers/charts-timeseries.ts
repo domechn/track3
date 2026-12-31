@@ -16,6 +16,7 @@ import { ASSET_HANDLER } from "./entities/assets";
 import { AssetType } from "./datafetch/types";
 import { selectFromDatabaseWithSql } from "./database";
 import { downsampleIndices } from "./chart-downsample";
+import { isCombinedFiatRow, sqlDisplayIdentity, type GroupFiatOption } from "./fiat-combine";
 import {
   DATA_MAX_POINTS,
 } from "./charts-shared";
@@ -69,12 +70,14 @@ export async function queryPNLTableValue(): Promise<PNLTableDate> {
 export async function queryTopNAssets(
   dateRange: TDateRange,
   n: number,
+  options: GroupFiatOption = {},
 ): Promise<AssetReference[]> {
+  const id = displayIdentity(options)
   const rows = await selectFromDatabaseWithSql<{ symbol: string; asset_type: AssetType }>(
-    `SELECT MIN(TRIM(symbol)) AS symbol, asset_type FROM assets_v2
+    `SELECT MIN(${id.trimmed}) AS symbol, ${id.selectType} FROM assets_v2
      WHERE createdAt >= ? AND createdAt <= ?
        AND assets_v2.uuid NOT IN (SELECT uuid FROM snapshot_partial)
-     GROUP BY asset_type, UPPER(TRIM(symbol))
+     GROUP BY ${id.type}, ${id.key}
      ORDER BY SUM(value) DESC, symbol ASC, asset_type ASC LIMIT ?`,
     [dateRange.start.toISOString(), dateRange.end.toISOString(), n],
   );
@@ -85,17 +88,20 @@ export async function queryTopNAssets(
 export async function queryAssetsPercentageChange(
   dataRange: TDateRange,
   n: number,
+  options: GroupFiatOption = {},
 ): Promise<AssetsPercentageChangeData> {
   const bounds = [dataRange.start.toISOString(), dataRange.end.toISOString()];
+  const id = displayIdentity(options);
+  const joined = displayIdentity(options, "a.");
   const rows = await selectFromDatabaseWithSql<{
     uuid: string; createdAt: string; total: number;
     symbol: string | null; asset_type: AssetType | null; value: number | null;
   }>(
     `WITH top AS (
-       SELECT UPPER(TRIM(symbol)) AS symbolKey, MIN(TRIM(symbol)) AS symbol, asset_type FROM assets_v2
+       SELECT ${id.key} AS symbolKey, MIN(${id.trimmed}) AS symbol, ${id.selectType} FROM assets_v2
        WHERE createdAt >= ? AND createdAt <= ?
          AND assets_v2.uuid NOT IN (SELECT uuid FROM snapshot_partial)
-       GROUP BY asset_type, UPPER(TRIM(symbol))
+       GROUP BY ${id.type}, ${id.key}
        ORDER BY SUM(value) DESC, symbol ASC, asset_type ASC LIMIT ?
      ), snapshots AS (
        SELECT uuid, MAX(createdAt) AS createdAt, SUM(value) AS total
@@ -104,7 +110,7 @@ export async function queryAssetsPercentageChange(
      ), top_values AS (
        SELECT a.uuid, top.symbol, top.asset_type, SUM(a.value) AS value
        FROM assets_v2 a JOIN top
-         ON UPPER(TRIM(a.symbol)) = top.symbolKey AND a.asset_type = top.asset_type
+         ON ${joined.key} = top.symbolKey AND ${joined.type} = top.asset_type
        WHERE a.createdAt >= ? AND a.createdAt <= ?
        GROUP BY a.uuid, top.symbol, top.asset_type
      )
@@ -141,8 +147,9 @@ export async function queryAssetsPercentageChange(
 export async function queryTopCoinsRank(
   dateRange: TDateRange,
   maxSize = DATA_MAX_POINTS,
+  options: GroupFiatOption = {},
 ): Promise<TopCoinsRankData> {
-  const { snapshots, assets } = await querySampledTopAssets(dateRange, maxSize);
+  const { snapshots, assets } = await querySampledTopAssets(dateRange, maxSize, false, options);
   const timestamps = snapshots.map((item) => new Date(item.createdAt).getTime());
   const coins = uniqueTopCoins(assets);
   const coinRankMap = new Map<string, Map<number, number>>();
@@ -171,8 +178,9 @@ export async function queryTopCoinsRank(
 export async function queryTopCoinsPercentageChangeData(
   dateRange: TDateRange,
   maxSize = DATA_MAX_POINTS,
+  options: GroupFiatOption = {},
 ): Promise<TopCoinsPercentageChangeData> {
-  const { snapshots, assets } = await querySampledTopAssets(dateRange, maxSize, true);
+  const { snapshots, assets } = await querySampledTopAssets(dateRange, maxSize, true, options);
   const timestamps = snapshots.map((item) => new Date(item.createdAt).getTime());
   const coins = uniqueTopCoins(assets.filter((asset) => asset.rank <= 10));
   const coinAssetsBySymbol = new Map<string, typeof assets>();
@@ -229,7 +237,8 @@ function uniqueTopCoins(assets: TopAssetRow[]): AssetReference[] {
   return Array.from(unique.values());
 }
 
-async function querySampledTopAssets(dateRange: TDateRange, maxSize: number, includeTopCoinHistory = false) {
+async function querySampledTopAssets(dateRange: TDateRange, maxSize: number, includeTopCoinHistory = false, options: GroupFiatOption = {}) {
+  const id = displayIdentity(options, "a.");
   const snapshots = await selectFromDatabaseWithSql<{
     uuid: string; createdAt: string; total: number;
   }>(
@@ -246,13 +255,13 @@ async function querySampledTopAssets(dateRange: TDateRange, maxSize: number, inc
     `WITH snapshots(uuid, createdAt) AS (
        VALUES ${sampled.map(() => "(?, ?)").join(",")}
      ), grouped AS (
-       SELECT a.uuid, snapshots.createdAt, a.symbol, a.asset_type AS assetType,
+       SELECT a.uuid, snapshots.createdAt, ${options.groupFiat ? `${id.symbol} AS symbol` : "a.symbol"}, ${id.type} AS assetType,
               SUM(a.value) AS value, SUM(a.amount) AS amount, MIN(a.id) AS firstId
        FROM assets_v2 a JOIN snapshots ON snapshots.uuid = a.uuid
-       GROUP BY a.uuid, a.asset_type, a.symbol
+       GROUP BY a.uuid, ${id.type}, ${id.symbol}
      ), ranked AS (
        SELECT grouped.uuid, grouped.createdAt, grouped.symbol, grouped.assetType,
-              grouped.value, first.price, CASE WHEN grouped.value > 0 AND grouped.amount > 0 THEN ROW_NUMBER() OVER (
+              grouped.value, ${options.groupFiat ? "CASE WHEN grouped.assetType = 'fiat' AND grouped.symbol = 'USD' THEN 1 ELSE first.price END AS price" : "first.price"}, CASE WHEN grouped.value > 0 AND grouped.amount > 0 THEN ROW_NUMBER() OVER (
          PARTITION BY grouped.uuid ORDER BY grouped.value DESC, grouped.symbol ASC, grouped.assetType ASC
        ) ELSE 11 END AS rank FROM grouped JOIN assets_v2 first ON first.id = grouped.firstId
      )
@@ -301,7 +310,11 @@ export async function queryCoinsAmountChange(
   dateRange: TDateRange,
   maxSize = Infinity,
   assetType?: AssetType,
+  options: GroupFiatOption = {},
 ): Promise<CoinsAmountAndValueChangeData | undefined> {
+  if (options.groupFiat && assetType && isCombinedFiatRow({ symbol, assetType })) {
+    return queryCombinedFiatAmountChange(dateRange, maxSize);
+  }
   const stored = assetType ? storedIdentity({ assetType, symbol }) : undefined;
   const symbolMatch = stored ? { sql: "symbol = ?", values: [stored.symbol] } : storedSymbolCondition(symbol);
   const records = await selectFromDatabaseWithSql<{
@@ -330,4 +343,44 @@ export async function queryCoinsAmountChange(
     values: sampled.map((record) => record.value),
     timestamps: sampled.map((record) => new Date(record.createdAt).getTime()),
   };
+}
+
+// The combined fiat row: its amount is the USD value of every fiat and broker cash row, so
+// the amount series equals the value series and an exchange-rate move never reads as a trade.
+async function queryCombinedFiatAmountChange(
+  dateRange: TDateRange,
+  maxSize: number,
+): Promise<CoinsAmountAndValueChangeData | undefined> {
+  const { cash } = sqlDisplayIdentity();
+  const records = await selectFromDatabaseWithSql<{ uuid: string; createdAt: string; value: number }>(
+    `SELECT uuid, MAX(createdAt) AS createdAt, SUM(value) AS value
+     FROM assets_v2
+     WHERE ${cash} AND createdAt >= ? AND createdAt <= ?
+       AND assets_v2.uuid NOT IN (SELECT uuid FROM snapshot_partial)
+     GROUP BY uuid ORDER BY createdAt ASC, uuid ASC`,
+    [dateRange.start.toISOString(), dateRange.end.toISOString()],
+  );
+  if (records.length === 0) return;
+  const sampled = downsampleIndices([records.map((record) => record.value)], maxSize).map((index) => records[index]);
+  return {
+    coin: "USD",
+    amounts: sampled.map((record) => record.value),
+    values: sampled.map((record) => record.value),
+    timestamps: sampled.map((record) => new Date(record.createdAt).getTime()),
+  };
+}
+
+// SQL identity of a row. Off, these are the plain column expressions the queries always used.
+function displayIdentity(options: GroupFiatOption, alias = "") {
+  if (!options.groupFiat) {
+    return {
+      type: `${alias}asset_type`,
+      selectType: `${alias}asset_type`,
+      key: `UPPER(TRIM(${alias}symbol))`,
+      trimmed: `TRIM(${alias}symbol)`,
+      symbol: `${alias}symbol`,
+    };
+  }
+  const id = sqlDisplayIdentity(alias);
+  return { ...id, selectType: `${id.type} AS asset_type` };
 }

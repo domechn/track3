@@ -1,3 +1,5 @@
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { COMBINED_FIAT_SYMBOL, combineProfitCoins, isCombinableFiat, relabelFiatRows } from "@/middlelayers/fiat-combine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CurrencyRateDetail, QuoteColor, TDateRange, TotalValuesData } from "@/middlelayers/types";
 import { queryTotalValues, queryHistoricalData, calculateTotalProfit } from "@/middlelayers/charts";
@@ -32,6 +34,7 @@ type Month = { date: Date; end: number; profit: number | null; knownTotal: numbe
 type Year = { year: number; profit: Profit; start: Date; end: Date; months: number; flow: number | null };
 type Display = { values: TotalValuesData; months: Month[]; years: Year[]; chart: ChartProfit[]; profit: Profit; attribution: AttributionResult; assets: number; sources: number; stableSymbols: string[]; coinValues: Record<string, number>; yearMoves: Record<number, { up: number; down: number }> };
 const dash = "–";
+const COMBINED_FIAT_ID = "fiat:USD";
 async function mapAtMostFour<T, R>(items: T[], run: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
@@ -138,6 +141,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
   const monthLabel = (value: Date) => formatDate(value, { month: "short" }, locale);
   const monthYearLabel = (value: Date) => formatDate(value, { month: "short", year: "numeric" }, locale);
   const version = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const [display, setDisplay] = useState<Display | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [range, setRange] = useState<SummaryPreset>("All");
@@ -148,7 +152,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
   const [selectedStats, setSelectedStats] = useState<{ range: string; profit: Profit; attribution: AttributionResult;
     chart: ChartProfit[]; chartDates: Date[]; months: Month[]; years: Year[];
     yearMoves: Record<number, { up: number; down: number }> } | null>(null);
-  const key = `${dateRange.start.getTime()}-${dateRange.end.getTime()}-${version}`;
+  const key = `${dateRange.start.getTime()}-${dateRange.end.getTime()}-${version}-${groupFiat}`;
   useEffect(() => {
     if (checking) {
       setStatus("loading");
@@ -166,7 +170,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
       ]);
       const lastAssets = historical[0]?.assets ?? [];
       const coinValues: Record<string, number> = {};
-      for (const asset of lastAssets) coinValues[`${asset.assetType}:${asset.symbol}`] =
+      for (const asset of relabelFiatRows(lastAssets, groupFiat)) coinValues[`${asset.assetType}:${asset.symbol}`] =
         (coinValues[`${asset.assetType}:${asset.symbol}`] ?? 0) + asset.value;
       const endpoints = new Map<string, typeof values[number]>();
       for (const value of values) endpoints.set(`${new Date(value.timestamp).getFullYear()}-${String(new Date(value.timestamp).getMonth() + 1).padStart(2, "0")}`, value);
@@ -186,7 +190,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
           const date = new Date(value.timestamp);
           return date.getFullYear() === firstDay.getFullYear() && date.getMonth() === firstDay.getMonth();
         });
-        const changes = result.coins.filter((coin) => !stableSymbols.includes(coin.symbol) && !coin.isUnknown).map((coin) => coin.value);
+        const changes = combineProfitCoins(result.coins, groupFiat).filter((coin) => !stableSymbols.includes(coin.symbol) && !coin.isUnknown).map((coin) => coin.value);
         return {
           date: end ? new Date(end.timestamp) : firstDay, end: end?.totalValue ?? 0,
           profit: result.total, knownTotal: result.knownTotal,
@@ -232,7 +236,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
       }
       if (!active) return;
       setDisplay({ values, months, years, chart, profit, attribution: attribution.attribution,
-        assets: new Set(lastAssets.map((a) => `${a.assetType}:${a.symbol}`)).size,
+        assets: new Set(relabelFiatRows(lastAssets, groupFiat).map((a) => `${a.assetType}:${a.symbol}`)).size,
         sources: new Set(lastAssets.map((a) => a.wallet)).size, stableSymbols, coinValues, yearMoves });
       setStatus("ready");
     })().catch(() => { if (active) setStatus("error"); });
@@ -271,7 +275,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
       let previousDate = selectedRange.baseline;
       const months: Month[] = periods.map(({ end, start, period }) => {
         const endValue = valueAt(end);
-        const changes = period.coins.filter((coin) => !display?.stableSymbols.includes(coin.symbol)).map((coin) => coin.value);
+        const changes = combineProfitCoins(period.coins, groupFiat).filter((coin) => !display?.stableSymbols.includes(coin.symbol)).map((coin) => coin.value);
         const item: Month = {
           date: end, end: endValue, profit: period.total, knownTotal: period.knownTotal,
           percentage: period.percentage,
@@ -297,7 +301,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
       });
       const yearMoves: Record<number, { up: number; down: number }> = {};
       for (const year of years) {
-        const changes = year.profit.coins.filter((coin) => !display?.stableSymbols.includes(coin.symbol)).map((coin) => coin.value);
+        const changes = combineProfitCoins(year.profit.coins, groupFiat).filter((coin) => !display?.stableSymbols.includes(coin.symbol)).map((coin) => coin.value);
         yearMoves[year.year] = { up: changes.filter((value) => value !== null && value > .005).length,
           down: changes.filter((value) => value !== null && value < -.005).length };
       }
@@ -306,7 +310,9 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
     }).catch(() => { if (active) { setSelectedStats(null); setRangeError(range); } });
     return () => { active = false; };
   }, [status, range, rangeRetry, selectedStart.getTime(), lastDate.getTime(), version, display]);
-  const shownProfit = range === "All" ? display?.profit : selectedStats?.range === range ? selectedStats.profit : undefined;
+  const shownProfitRaw = range === "All" ? display?.profit : selectedStats?.range === range ? selectedStats.profit : undefined;
+  // With groupFiat the per-currency P&L rows show as the one combined fiat USD row.
+  const shownProfit = shownProfitRaw && { ...shownProfitRaw, coins: combineProfitCoins(shownProfitRaw.coins, groupFiat) };
   const full = range === "All" ? display?.attribution : selectedStats?.range === range ? selectedStats.attribution : undefined;
   const shownPnl = shownProfit?.total ?? null;
   const shownInvested = shownProfit?.total == null ? null
@@ -330,12 +336,14 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
   const grouped = useMemo(() => {
     const map = new Map<string, { market: number; flow: number; total: number }>();
     for (const a of full?.entries ?? []) {
-      const row = map.get(a.symbol) ?? { market: 0, flow: 0, total: 0 };
+      // The combined fiat row has its own key so a crypto token named USD stays apart.
+      const id = groupFiat && isCombinableFiat(a) ? COMBINED_FIAT_ID : a.symbol;
+      const row = map.get(id) ?? { market: 0, flow: 0, total: 0 };
       row.market += a.priceEffect; row.flow += a.flowEffect + a.residual; row.total += a.totalChange;
-      map.set(a.symbol, row);
+      map.set(id, row);
     }
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
-  }, [full]);
+  }, [full, groupFiat]);
   const attributionPaging = useAttributionPage(grouped, `${dateRange.start.getTime()}-${dateRange.end.getTime()}:${range}`);
   const attrRange = attributionRange(full?.startValue ?? 0, full?.endValue ?? 0, currency, locale);
   const attrEndpoints = grouped.flatMap(([, row]) => [0, row.market, row.market + row.flow]);
@@ -450,7 +458,7 @@ export default function SummaryFidelity({ currency, dateRange, quoteColor, check
         </div>;
       })}</div>}
     </>,`fd-years${years.length > 3 ? " fd-years-scroll" : ""}`)}
-      {card(<><Heading title={title("attribution")} right={empty?title("attributionDateOnly").replace("{date}",dateLabel(lastDate)).replace("{currency}",currency.currency):title("attributionDateRange").replace("{start}",dateLabel(selectedRange.baseline ?? firstDate)).replace("{end}",dateLabel(lastDate)).replace("{currency}",currency.currency)} />{loading ? <div className="fd-row-skeleton">{Array.from({length:8},(_,i)=><div key={i}><Skeleton width="36px"/><Skeleton width="55%" height={8}/></div>)}</div> : empty ? placeholder(title("attributionNeedsSecond"),260) : selecting || rangeError === range ? placeholder(title(selecting ? "loading" : "error"),260) : <><div className="fd-key"><span><i />{title("marketMove")}</span><span><i />{title("quantityChange")}</span></div>{attributionPaging.rows.map(([symbol,row])=><div className="fd-attr-row" key={symbol}><b>{symbol}</b><span className="fd-attr-track" style={{ "--fd-zero": `${attrScale(0)}%` } as React.CSSProperties}><i className="fd-attr-market" style={{left:`${attrScale(Math.min(0,row.market))}%`,width:`${attrScale(Math.max(0,row.market))-attrScale(Math.min(0,row.market))}%`}} /><i className="fd-attr-flow" style={{left:`${attrScale(Math.min(flowStart(row),flowStart(row)+row.flow))}%`,width:`${attrScale(Math.max(flowStart(row),flowStart(row)+row.flow))-attrScale(Math.min(flowStart(row),flowStart(row)+row.flow))}%`}} /></span><strong data-tone={tone(row.total)} title={attributionAmount(row.total, currency, true)}><FittingAttributionAmount full={attributionAmount(row.total, currency)} compact={attributionCompactAmount(row.total, currency, locale)} /></strong><small className="sr-only"><span>{title("market")} <span data-tone={tone(row.market)}>{cash(row.market,0,true)}</span></span><span>{title("quantity")} {cash(row.flow,0,true)}</span></small></div>)}<div ref={axisRef} className="fd-axis"><span />{attrTicks.map(tick=><span key={tick} data-axis-tick="" data-value={tick} style={{left:`${attrScale(tick)}%`}}>{tick<0?"−":""}{currency.symbol}{new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(currencyWrapper(currency)(tick))).replace("K","k")}</span>)}</div><div className="fd-attr-row fd-attr-total"><b>{title("total")}</b><span title={attrRange.full}><FittingAttributionAmount full={attrRange.text} compact={attrRange.compact} /></span><strong title={attributionAmount(gain, currency, true)}><FittingAttributionAmount full={attributionAmount(gain, currency)} compact={attributionCompactAmount(gain, currency, locale)} /></strong><small className="sr-only"><span>{title("market")} {cash(full?.totals.priceEffect??0,0,true)}</span><span>{title("quantity")} {cash((full?.totals.flowEffect??0)+(full?.totals.residual??0),0,true)}</span></small></div><AttributionPager count={grouped.length} {...attributionPaging} t={t} /></>}</>,"fd-attribution")}
+      {card(<><Heading title={title("attribution")} right={empty?title("attributionDateOnly").replace("{date}",dateLabel(lastDate)).replace("{currency}",currency.currency):title("attributionDateRange").replace("{start}",dateLabel(selectedRange.baseline ?? firstDate)).replace("{end}",dateLabel(lastDate)).replace("{currency}",currency.currency)} />{loading ? <div className="fd-row-skeleton">{Array.from({length:8},(_,i)=><div key={i}><Skeleton width="36px"/><Skeleton width="55%" height={8}/></div>)}</div> : empty ? placeholder(title("attributionNeedsSecond"),260) : selecting || rangeError === range ? placeholder(title(selecting ? "loading" : "error"),260) : <><div className="fd-key"><span><i />{title("marketMove")}</span><span><i />{title("quantityChange")}</span></div>{attributionPaging.rows.map(([symbol,row])=><div className="fd-attr-row" key={symbol}><b>{symbol === COMBINED_FIAT_ID ? COMBINED_FIAT_SYMBOL : symbol}</b><span className="fd-attr-track" style={{ "--fd-zero": `${attrScale(0)}%` } as React.CSSProperties}><i className="fd-attr-market" style={{left:`${attrScale(Math.min(0,row.market))}%`,width:`${attrScale(Math.max(0,row.market))-attrScale(Math.min(0,row.market))}%`}} /><i className="fd-attr-flow" style={{left:`${attrScale(Math.min(flowStart(row),flowStart(row)+row.flow))}%`,width:`${attrScale(Math.max(flowStart(row),flowStart(row)+row.flow))-attrScale(Math.min(flowStart(row),flowStart(row)+row.flow))}%`}} /></span><strong data-tone={tone(row.total)} title={attributionAmount(row.total, currency, true)}><FittingAttributionAmount full={attributionAmount(row.total, currency)} compact={attributionCompactAmount(row.total, currency, locale)} /></strong><small className="sr-only"><span>{title("market")} <span data-tone={tone(row.market)}>{cash(row.market,0,true)}</span></span><span>{title("quantity")} {cash(row.flow,0,true)}</span></small></div>)}<div ref={axisRef} className="fd-axis"><span />{attrTicks.map(tick=><span key={tick} data-axis-tick="" data-value={tick} style={{left:`${attrScale(tick)}%`}}>{tick<0?"−":""}{currency.symbol}{new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(currencyWrapper(currency)(tick))).replace("K","k")}</span>)}</div><div className="fd-attr-row fd-attr-total"><b>{title("total")}</b><span title={attrRange.full}><FittingAttributionAmount full={attrRange.text} compact={attrRange.compact} /></span><strong title={attributionAmount(gain, currency, true)}><FittingAttributionAmount full={attributionAmount(gain, currency)} compact={attributionCompactAmount(gain, currency, locale)} /></strong><small className="sr-only"><span>{title("market")} {cash(full?.totals.priceEffect??0,0,true)}</span><span>{title("quantity")} {cash((full?.totals.flowEffect??0)+(full?.totals.residual??0),0,true)}</span></small></div><AttributionPager count={grouped.length} {...attributionPaging} t={t} /></>}</>,"fd-attribution")}
       {card(<><div className="fd-card-heading"><button className="fd-top-dialog-trigger" type="button" disabled={checking} onClick={() => setRankOpen(true)}>{title("topCoins")}</button><span>{range === "All" ? title("allTime") : range}</span></div>{loading ? <div className="fd-row-skeleton">{Array.from({length:6},(_,i)=><div key={i}><Skeleton width="36px"/><Skeleton width="50%" height={8}/></div>)}</div> : empty ? placeholder(title("topNeedsSecond"),260) : selecting || rangeError === range ? placeholder(title(selecting ? "loading" : "error"),260) : <><div role="table" aria-label={title("topCoins")} className="summary-top-collection"><div role="row" className="sr-only"><span role="columnheader">{title("assets")}</span><span role="columnheader">{title("market")}</span><span role="columnheader">%</span></div>{([
       [title("topProfit"), moving.filter((coin)=>coin.value !== null && coin.value > 0).sort((a,b)=>(b.value??0)-(a.value??0))],
       [title("topLoss"), moving.filter((coin)=>coin.value !== null && coin.value < 0).sort((a,b)=>(a.value??0)-(b.value??0))],
