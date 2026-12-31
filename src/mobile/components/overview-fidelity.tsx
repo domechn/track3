@@ -9,9 +9,9 @@ import { readStoredStatuses } from "@/middlelayers/ui-state/source-status-store"
 import { useDataChangedVersion } from "@/contexts/data-changed";
 import { overviewUseLastKnownEvent, sourceStatusesChangedEvent } from "@/components/source-status-event";
 import { APP_SOFT_REFRESH_EVENT } from "@/utils/hook";
-import { buildAssetDetailsPath, parseAssetTypeSearchParam } from "@/utils/assets";
+import { buildAssetDetailsPath } from "@/utils/assets";
 import { useGroupFiat } from "@/contexts/group-fiat";
-import { combinedFiatChange, isCombinedFiatRow, relabelFiatRows, groupFiatArgs } from "@/middlelayers/fiat-combine";
+import { COMBINED_FIAT_SYMBOL, COMBINED_FIAT_TYPE, combinedFiatChange, isCombinedFiatRow, relabelFiatRows, groupFiatArgs } from "@/middlelayers/fiat-combine";
 import { currencyWrapper } from "@/utils/currency";
 import { useTranslation } from "@/mobile/i18n";
 import { rangeLabel } from "@/mobile/components/fidelity-range";
@@ -350,6 +350,10 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
   // The combined fiat row's 7D move is the exchange-rate effect, from each currency's data.
   const fiatWeek = groupFiat && view?.week && view.latest
     ? combinedFiatChange(view.week.assets ?? [], view.latest.assets ?? []) : null;
+  // Movers link as they always have (stock, else crypto); only the combined row opens its
+  // per-currency fiat page.
+  const moverAssetType = (key: string) => groupFiat && key === `${COMBINED_FIAT_TYPE}:${COMBINED_FIAT_SYMBOL}`
+    ? COMBINED_FIAT_TYPE : key.startsWith("stock:") ? "stock" : "crypto";
   const movers = [...currentAssets.entries()].map(([key, value]) => ({
     key, symbol: key.split(":")[1], value: value.value - (weekAssets.get(key)?.value ?? 0),
   })).sort((a, b) => b.value - a.value);
@@ -501,7 +505,7 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
           const oldPrice = old && old.amount ? old.value / old.amount : 0;
           const price = asset.value / asset.amount;
           const combined = groupFiat && isCombinedFiatRow({ symbol: asset.coin, assetType: asset.assetType });
-          const change = combined ? (fiatWeek?.valueBefore ? fiatWeek.fxEffect / fiatWeek.valueBefore : null)
+          const change = combined ? (fiatWeek && fiatWeek.fxBase > 0 ? fiatWeek.fxEffect / fiatWeek.fxBase : null)
             : oldPrice ? ratio(price - oldPrice, oldPrice) : null;
           return <Link className="fd-overview-row" key={key} to={buildAssetDetailsPath({ symbol: asset.coin, assetType: asset.assetType })}>
             <span><b>{asset.coin}</b> <em>{combined ? t("fiat.combined.label") : names[asset.coin] ?? ""}</em></span><strong>{amt(asset.value, currency)}</strong>
@@ -529,7 +533,7 @@ export default function OverviewFidelity({ currency, dateRange, allTimeRange, qu
         <DailyChart daily={daily} currency={currency} quoteColor={quoteColor} />
       </section>
       <section className="fd-card fd-overview-moved"><div className="fd-card-heading"><h3>{t("overview.design.whatMoved")}</h3><span>{t("fidelity.overview.movedSubtitle").replace("{amount}", amt(weekChange, currency, 0, true))}</span></div>
-        <div className="fd-overview-movers">{movers.map((item) => <Link key={item.key} className="fd-overview-mover" to={buildAssetDetailsPath({ symbol: item.symbol, assetType: parseAssetTypeSearchParam(item.key.split(":")[0]) })}>
+        <div className="fd-overview-movers">{movers.map((item) => <Link key={item.key} className="fd-overview-mover" to={buildAssetDetailsPath({ symbol: item.symbol, assetType: moverAssetType(item.key) })}>
           <b>{item.symbol}</b><span style={{ "--fd-zero": `${moverZero}%` } as CSSProperties}>{item.value !== 0 && <i data-tone={tone(item.value)} style={item.value > 0
             ? { left: `${moverZero}%`, width: `${item.value * moverRightUnit}%` }
             : { right: `${100 - moverZero}%`, width: `${-item.value * moverLeftUnit}%` }} />}</span><strong className="t3-signed-unit" data-tone={tone(item.value)}>{amt(item.value, currency, 0, true)}</strong></Link>)}</div>

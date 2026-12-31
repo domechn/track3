@@ -33,7 +33,10 @@ const WalletSourceChanges = lazy(() => import("@/components/wallet-source-change
 
 type Snap = Awaited<ReturnType<typeof queryHistoricalPage>>["rows"][number];
 type Row = { symbol: string; assetType: AssetType; amount: number; value: number };
-type Source = { id: string; label: string; kind: string; value: number; baseValue: number; rows: Row[]; baseRows: Row[]; status?: PortfolioSourceStatus };
+// rows/baseRows are shown (with groupFiat, cash combined per source); storedRows/storedBaseRows
+// are the stored per-currency rows, used for quantity checks so an FX move is not a quantity change.
+type Source = { id: string; label: string; kind: string; value: number; baseValue: number; rows: Row[]; baseRows: Row[];
+  storedRows: Row[]; storedBaseRows: Row[]; quantityEqual: boolean; status?: PortfolioSourceStatus };
 type WalletView = { latest: Snap; base: Snap | null; sources: Source[]; total: number; baseTotal: number; allQuantityEqual: boolean };
 // color-semantics: neutral the palette separates wallet sources by category.
 const colors = ["#4a8ad6", "#86b4ea", "#d4d6da", "#8c8e95", "#55575d"];
@@ -128,17 +131,19 @@ export default function WalletFidelity({ currency, dateRange, quoteColor, onRefr
         const baseRows = groupRows(shownPrior, id);
         const label = labels[index];
         const status = matchSourceStatus(sourceLabels[index], aliases, sourceLabels, currentStatuses);
-        const kind = status?.kind ?? (groupRows(current, id).every((row) => row.assetType === "stock") ? "broker" : "wallet");
-        return { id, label, kind, rows, baseRows, value: sum(rows), baseValue: sum(baseRows), status };
+        const storedRows = groupRows(current, id);
+        const storedBaseRows = groupRows(prior, id);
+        const kind = status?.kind ?? (storedRows.every((row) => row.assetType === "stock") ? "broker" : "wallet");
+        const quantityEqual = storedRows.every((row) => Math.abs(row.amount -
+          (storedBaseRows.find((old) => rowKey(old) === rowKey(row))?.amount ?? 0)) < 1e-8);
+        return { id, label, kind, rows, baseRows, storedRows, storedBaseRows, quantityEqual,
+          value: sum(rows), baseValue: sum(baseRows), status };
       }).sort((a, b) => b.value - a.value);
       const priorIds = new Set(prior.map((asset) => asset.wallet).filter((wallet): wallet is string => !!wallet));
-      const allQuantityEqual = !!base && ids.length === priorIds.size && sources.every((source) => {
-        const rows = groupRows(current, source.id);
-        const baseRows = groupRows(prior, source.id);
-        return priorIds.has(source.id) && rows.length === baseRows.length &&
-          rows.every((row) => Math.abs(row.amount -
-            (baseRows.find((old) => rowKey(old) === rowKey(row))?.amount ?? Number.NaN)) < 1e-8);
-      });
+      const allQuantityEqual = !!base && ids.length === priorIds.size && sources.every(({ id, storedRows, storedBaseRows }) =>
+        priorIds.has(id) && storedRows.length === storedBaseRows.length &&
+        storedRows.every((row) => Math.abs(row.amount -
+          (storedBaseRows.find((old) => rowKey(old) === rowKey(row))?.amount ?? Number.NaN)) < 1e-8));
       return { latest, base: base ?? null, sources, total: latest.total, baseTotal: base?.total ?? 0, allQuantityEqual };
     };
     void load().then((result) => { if (active) setView(result); })
@@ -183,7 +188,7 @@ export default function WalletFidelity({ currency, dateRange, quoteColor, onRefr
   const selectedShareItems = chosen?.rows.map((row) => ({ label: row.symbol, value: row.value, fraction: chosen.value ? row.value / chosen.value : 0 })) ?? [];
   const shareItems = chosen ? selectedShareItems : sources.map((source) => ({ label: source.label, value: source.value, fraction: share(source) }));
   const biggest = chosen?.rows[0];
-  const quantityEqual = chosen?.rows.every((row) => Math.abs(row.amount - (chosen.baseRows.find((old) => rowKey(old) === rowKey(row))?.amount ?? 0)) < 1e-8) ?? false;
+  const quantityEqual = chosen?.quantityEqual ?? false;
   const statusLine = chosen?.status ? selectedFailed
     ? <><span className="fd-wallet-status-error">{t("fidelity.wallets.refreshFailed")}</span> · {t("fidelity.wallets.lastGood").replace("{time}", time(lastGood))}</>
     : t("fidelity.wallets.refreshed").replace("{time}", time(lastGood)) : "—";

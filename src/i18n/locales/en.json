@@ -3678,7 +3678,7 @@
   "fiat.combined.currency": "Currency",
   "fiat.combined.amount": "Amount",
   "fiat.combined.rate": "Per USD",
-  "fiat.combined.value": "USD value",
+  "fiat.combined.valueIn": "Value ({currency})",
   "fiat.combined.total": "Total",
   "fiat.combined.change": "Change since {date}",
   "fiat.combined.flow": "Moved in or out",

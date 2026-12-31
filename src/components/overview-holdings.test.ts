@@ -45,6 +45,16 @@ describe("holdingsWeekPriceChanges with groupFiat", () => {
     expect(changes["crypto:USD"]).toBeCloseTo(100, 10);
   });
 
+  it("measures the exchange-rate move against the currency held at both ends, not cash that left", () => {
+    const withdrawn = [
+      { uuid: "a", assetType: "fiat" as const, symbol: "JPY", amount: 150000, value: 1000 },
+      { uuid: "a", assetType: "fiat" as const, symbol: "EUR", amount: 9000, value: 10000 },
+      // the yen is up 10%; all the euros left during the week
+      { uuid: "b", assetType: "fiat" as const, symbol: "JPY", amount: 150000, value: 1100 },
+    ];
+    expect(holdingsWeekPriceChanges(withdrawn, "a", "b", { groupFiat: true })["fiat:USD"]).toBeCloseTo(10, 10);
+  });
+
   it("is unchanged when off", () => {
     expect(holdingsWeekPriceChanges(rows, "a", "b", { groupFiat: false })).toEqual(holdingsWeekPriceChanges(rows, "a", "b"));
     expect(holdingsWeekPriceChanges(rows, "a", "b")["fiat:EUR"]).toBeCloseTo(10, 10);

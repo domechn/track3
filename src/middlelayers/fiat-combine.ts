@@ -99,6 +99,9 @@ export type CombinedFiatChange = {
   flow: number
   // the rest of the change: exchange-rate movement on held currency
   fxEffect: number
+  // earlier USD value of the currencies held at both ends: the base fxEffect is a move on
+  // (currency that arrived or left has no exchange-rate effect)
+  fxBase: number
   parts: Array<{ currency: string; amountBefore: number; amountAfter: number; valueBefore: number; valueAfter: number }>
 }
 
@@ -109,9 +112,11 @@ export function combinedFiatChange(before: readonly Valued[], after: readonly Va
   const now = new Map(fiatBreakdown(after).map((part) => [part.currency, part]))
   const currencies = [...new Set([...now.keys(), ...then.keys()])]
   let flow = 0
+  let fxBase = 0
   const parts = currencies.map((currency) => {
     const a = then.get(currency)
     const b = now.get(currency)
+    if (a?.amount && b?.amount) fxBase += a.value
     const amountBefore = a?.amount ?? 0
     const amountAfter = b?.amount ?? 0
     const price = b && b.amount ? b.value / b.amount : a && a.amount ? a.value / a.amount : 0
@@ -121,7 +126,7 @@ export function combinedFiatChange(before: readonly Valued[], after: readonly Va
   const valueBefore = parts.reduce((sum, part) => sum + part.valueBefore, 0)
   const valueAfter = parts.reduce((sum, part) => sum + part.valueAfter, 0)
   const valueChange = valueAfter - valueBefore
-  return { valueBefore, valueAfter, valueChange, flow, fxEffect: valueChange - flow, parts }
+  return { valueBefore, valueAfter, valueChange, flow, fxEffect: valueChange - flow, fxBase, parts }
 }
 
 export type GroupFiatOption = { groupFiat?: boolean }
@@ -138,7 +143,6 @@ export function sqlCashCondition(alias = ""): string {
 export function sqlDisplayIdentity(alias = "") {
   const cash = sqlCashCondition(alias)
   return {
-    cash,
     type: `CASE WHEN ${cash} THEN '${COMBINED_FIAT_TYPE}' ELSE ${alias}asset_type END`,
     key: `CASE WHEN ${cash} THEN '${COMBINED_FIAT_SYMBOL}' ELSE UPPER(TRIM(${alias}symbol)) END`,
     trimmed: `CASE WHEN ${cash} THEN '${COMBINED_FIAT_SYMBOL}' ELSE TRIM(${alias}symbol) END`,

@@ -16,7 +16,7 @@ import { ASSET_HANDLER } from "./entities/assets";
 import { AssetType } from "./datafetch/types";
 import { selectFromDatabaseWithSql } from "./database";
 import { downsampleIndices } from "./chart-downsample";
-import { isCombinedFiatRow, sqlDisplayIdentity, type GroupFiatOption } from "./fiat-combine";
+import { sqlDisplayIdentity, type GroupFiatOption } from "./fiat-combine";
 import {
   DATA_MAX_POINTS,
 } from "./charts-shared";
@@ -251,6 +251,9 @@ async function querySampledTopAssets(dateRange: TDateRange, maxSize: number, inc
   const sampled = downsampleIndices([snapshots.map((snapshot) => snapshot.total)], maxSize)
     .map((index) => snapshots[index]);
   if (sampled.length === 0) return { snapshots: sampled, assets: [] as TopAssetRow[] };
+  // The combined fiat row adds up amounts in different currencies, so it is ranked by value
+  // alone (its amount is its USD value, as in combineFiatRows) and priced at 1.
+  const combined = "grouped.assetType = 'fiat' AND grouped.symbol = 'USD'"
   const assets = await selectFromDatabaseWithSql<TopAssetRow>(
     `WITH snapshots(uuid, createdAt) AS (
        VALUES ${sampled.map(() => "(?, ?)").join(",")}
@@ -261,7 +264,7 @@ async function querySampledTopAssets(dateRange: TDateRange, maxSize: number, inc
        GROUP BY a.uuid, ${id.type}, ${id.symbol}
      ), ranked AS (
        SELECT grouped.uuid, grouped.createdAt, grouped.symbol, grouped.assetType,
-              grouped.value, ${options.groupFiat ? "CASE WHEN grouped.assetType = 'fiat' AND grouped.symbol = 'USD' THEN 1 ELSE first.price END AS price" : "first.price"}, CASE WHEN grouped.value > 0 AND grouped.amount > 0 THEN ROW_NUMBER() OVER (
+              grouped.value, ${options.groupFiat ? `CASE WHEN ${combined} THEN 1 ELSE first.price END AS price` : "first.price"}, CASE WHEN grouped.value > 0 AND ${options.groupFiat ? `(${combined} OR grouped.amount > 0)` : "grouped.amount > 0"} THEN ROW_NUMBER() OVER (
          PARTITION BY grouped.uuid ORDER BY grouped.value DESC, grouped.symbol ASC, grouped.assetType ASC
        ) ELSE 11 END AS rank FROM grouped JOIN assets_v2 first ON first.id = grouped.firstId
      )
@@ -310,11 +313,7 @@ export async function queryCoinsAmountChange(
   dateRange: TDateRange,
   maxSize = Infinity,
   assetType?: AssetType,
-  options: GroupFiatOption = {},
 ): Promise<CoinsAmountAndValueChangeData | undefined> {
-  if (options.groupFiat && assetType && isCombinedFiatRow({ symbol, assetType })) {
-    return queryCombinedFiatAmountChange(dateRange, maxSize);
-  }
   const stored = assetType ? storedIdentity({ assetType, symbol }) : undefined;
   const symbolMatch = stored ? { sql: "symbol = ?", values: [stored.symbol] } : storedSymbolCondition(symbol);
   const records = await selectFromDatabaseWithSql<{
@@ -340,31 +339,6 @@ export async function queryCoinsAmountChange(
   return {
     coin: symbol,
     amounts: sampled.map((record) => record.amount),
-    values: sampled.map((record) => record.value),
-    timestamps: sampled.map((record) => new Date(record.createdAt).getTime()),
-  };
-}
-
-// The combined fiat row: its amount is the USD value of every fiat and broker cash row, so
-// the amount series equals the value series and an exchange-rate move never reads as a trade.
-async function queryCombinedFiatAmountChange(
-  dateRange: TDateRange,
-  maxSize: number,
-): Promise<CoinsAmountAndValueChangeData | undefined> {
-  const { cash } = sqlDisplayIdentity();
-  const records = await selectFromDatabaseWithSql<{ uuid: string; createdAt: string; value: number }>(
-    `SELECT uuid, MAX(createdAt) AS createdAt, SUM(value) AS value
-     FROM assets_v2
-     WHERE ${cash} AND createdAt >= ? AND createdAt <= ?
-       AND assets_v2.uuid NOT IN (SELECT uuid FROM snapshot_partial)
-     GROUP BY uuid ORDER BY createdAt ASC, uuid ASC`,
-    [dateRange.start.toISOString(), dateRange.end.toISOString()],
-  );
-  if (records.length === 0) return;
-  const sampled = downsampleIndices([records.map((record) => record.value)], maxSize).map((index) => records[index]);
-  return {
-    coin: "USD",
-    amounts: sampled.map((record) => record.value),
     values: sampled.map((record) => record.value),
     timestamps: sampled.map((record) => new Date(record.createdAt).getTime()),
   };

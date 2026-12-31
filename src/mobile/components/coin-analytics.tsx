@@ -1227,10 +1227,10 @@ const CoinAnalytics = (props: { currency: CurrencyRateDetail; dateRange: TDateRa
   const isMobile = useIsMobile();
   const compact = useSizeClass().width === "compact";
   const groupFiat = useGroupFiat();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   // The combined fiat USD row opens its per-currency breakdown (no single stored identity).
   if (groupFiat && isCombinedFiatRow({ symbol, assetType: parseAssetTypeSearchParam(searchParams.get("assetType")) })) {
-    return <CombinedFiatDetail currency={props.currency} dateRange={props.dateRange} t={t} />;
+    return <CombinedFiatDetail currency={props.currency} dateRange={props.dateRange} t={t} locale={locale} />;
   }
   if (isMobile && compact) {
     return <CoinFidelity

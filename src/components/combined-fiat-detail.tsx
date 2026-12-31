@@ -12,12 +12,13 @@ const number = (value: number, digits = 2, maxDigits = digits) => value.toLocale
 });
 
 // Detail of the display-only combined fiat USD row: one line per currency (amount in its own
-// currency, units per USD, USD value) and the change since the first snapshot of the range,
+// currency, units per USD, value in the display currency) and the change since the first snapshot of the range,
 // split into currency moved in or out and the exchange-rate effect.
-export default function CombinedFiatDetail({ currency, dateRange, t }: {
+export default function CombinedFiatDetail({ currency, dateRange, t, locale = "en" }: {
   currency: CurrencyRateDetail;
   dateRange: TDateRange;
   t: Translate;
+  locale?: string;
 }) {
   const version = useDataChangedVersion();
   const [detail, setDetail] = useState<Detail>();
@@ -37,7 +38,7 @@ export default function CombinedFiatDetail({ currency, dateRange, t }: {
     const sign = signed ? (shown > 0 ? "+" : shown < 0 ? "−" : "") : shown < 0 ? "−" : "";
     return `${sign}${currency.symbol}${prettyNumberToLocaleString(Math.abs(shown))}`;
   };
-  const date = (iso?: string) => iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const date = (iso?: string) => iso ? new Date(iso).toLocaleDateString(locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
   const change = detail?.change;
 
   return <section className="space-y-4" data-testid="combined-fiat-detail" data-state={state}>
@@ -60,7 +61,7 @@ export default function CombinedFiatDetail({ currency, dateRange, t }: {
               <th className="py-2 text-left">{t("fiat.combined.currency")}</th>
               <th className="py-2 text-right">{t("fiat.combined.amount")}</th>
               <th className="py-2 text-right">{t("fiat.combined.rate")}</th>
-              <th className="py-2 text-right">{t("fiat.combined.value")}</th>
+              <th className="py-2 text-right">{t("fiat.combined.valueIn").replace("{currency}", currency.currency)}</th>
             </tr></thead>
             <tbody>
               {(detail?.parts ?? []).map((part) => <tr key={part.currency} className="border-b" data-testid="combined-fiat-part">

@@ -1,4 +1,4 @@
-import { groupFiatArgs } from "@/middlelayers/fiat-combine";
+import { groupFiatArgs, relabelFiatRows } from "@/middlelayers/fiat-combine";
 import { useGroupFiat } from "@/contexts/group-fiat";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { queryAttribution } from "@/middlelayers/charts-attribution-data";
@@ -48,7 +48,9 @@ export default function SummaryMarketCard({ mode, currency, dateRange, quoteColo
       if (!active) return;
       setResult(value);
       setAssetValues(Object.fromEntries(assets.map((asset) => [`${asset.assetType}:${asset.symbol}`, asset.value])));
-      setUnknownCoins(new Set(profit?.unknownCoins.map((coin) => `${coin.assetType}:${coin.symbol}`.toUpperCase()) ?? []));
+      // With groupFiat an unknown currency makes the combined fiat USD row unknown.
+      setUnknownCoins(new Set(relabelFiatRows(profit?.unknownCoins ?? [], groupFiat)
+        .map((coin) => `${coin.assetType}:${coin.symbol}`.toUpperCase())));
     }).catch(() => {
       if (active) setError(true);
     }).finally(() => { if (active) reportLoaded(); });

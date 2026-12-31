@@ -371,10 +371,23 @@ export async function runWithPreparedConfigurationWrite<T>(
   });
 }
 
+// Row 12 holds both the settings form (configs + others) and the display-only switch
+// (configs.groupFiat). Their writers run one at a time, in call order, so neither the form's
+// auto-save nor the switch overwrites the other with a stale copy.
+let generalRowQueue: Promise<unknown> = Promise.resolve()
+
+function queueGeneralRowWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = generalRowQueue.then(operation)
+  generalRowQueue = result.then(() => undefined, () => undefined)
+  return result
+}
+
 export async function saveConfiguration(cfg: GlobalConfig) {
-  return runWithPreparedConfigurationWrite(
-    cfg,
-    (_writeDatabase, writeConfiguration) => writeConfiguration(),
+  return queueGeneralRowWrite(() =>
+    runWithPreparedConfigurationWrite(
+      cfg,
+      (_writeDatabase, writeConfiguration) => writeConfiguration(),
+    ),
   );
 }
 
@@ -393,17 +406,31 @@ export async function getGroupFiat(): Promise<boolean> {
   }
 }
 
-export async function saveGroupFiat(enabled: boolean): Promise<void> {
-  // Splits a legacy id 1 configuration first, as loading the settings page does.
-  await getConfiguration();
-  const model = await getConfigurationModelById(generalConfigId);
-  if (!model?.data && !enabled) return;
-  const general = (model?.data ? yaml.parse(model.data) : undefined) ?? { configs: { groupUSD: false }, others: [] };
-  const configs = { ...(general.configs ?? {}) } as Record<string, unknown>;
-  if ((configs.groupFiat === true) === enabled) return;
-  if (enabled) configs.groupFiat = true;
-  else delete configs.groupFiat;
-  await saveConfigurationById(generalConfigId, yaml.stringify({ ...general, configs }), false);
+// Queued behind any settings save already submitted, then reads and writes row 12 as one job in
+// the database write lane, so it always edits the latest row (others included).
+export function saveGroupFiat(enabled: boolean): Promise<void> {
+  return queueGeneralRowWrite(async () => {
+    // Splits a legacy id 1 configuration first, as loading the settings page does.
+    await getConfiguration();
+    await runWithEncryptionWriteGate(() =>
+      executeWriteWork(async (writeDatabase) => {
+        const [model] = await writeDatabase.select<ConfigurationModel[]>(
+          `SELECT * FROM configuration WHERE id = ?`,
+          [generalConfigId],
+        );
+        if (!model?.data && !enabled) return;
+        const general = (model?.data ? yaml.parse(model.data) : undefined) ?? { configs: { groupUSD: false }, others: [] };
+        const configs = { ...(general.configs ?? {}) } as Record<string, unknown>;
+        if ((configs.groupFiat === true) === enabled) return;
+        if (enabled) configs.groupFiat = true;
+        else delete configs.groupFiat;
+        await writeDatabase.execute(
+          `INSERT OR REPLACE INTO configuration (id, data) VALUES (?, ?)`,
+          [generalConfigId, yaml.stringify({ ...general, configs })],
+        );
+      }),
+    );
+  });
 }
 
 export async function getStockConfig(): Promise<StockConfig> {

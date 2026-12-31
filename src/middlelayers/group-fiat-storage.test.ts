@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("@/test/sqljs-app-db")).pluginSqlMock)
 vi.mock("@tauri-apps/api/core", async () => (await import("@/test/sqljs-app-db")).coreMock)
 
-import { createAppDb, dumpDatabase, rows, run, totalChanges } from "@/test/sqljs-app-db"
+import { createAppDb, dumpDatabase, holdEncrypt, rows, run, totalChanges } from "@/test/sqljs-app-db"
 import { getConfiguration, getGroupFiat, saveConfiguration, saveGroupFiat } from "./configuration"
 import { configurationFromForm, configurationToForm } from "./ui-state/config-form"
 import { queryCoinDataByUUID, queryLatestAssets, queryLatestAssetsPercentage } from "./charts-assets"
@@ -54,7 +54,7 @@ async function runEveryDisplayQuery() {
   await queryAssetsPercentageChange(range, 10, groupFiat)
   await queryTopCoinsRank(range, 10, groupFiat)
   await queryTopCoinsPercentageChangeData(range, 10, groupFiat)
-  await queryCoinsAmountChange("USD", range, Infinity, "fiat", groupFiat)
+  await queryCoinsAmountChange("USD", range, Infinity, "fiat")
 }
 
 describe("Combine fiat into USD is display only", () => {
@@ -120,5 +120,64 @@ describe("Combine fiat into USD is display only", () => {
     // 0.9.32/0.9.33 configurationFromForm: configs: { groupUSD, hideInactive }
     await saveConfiguration({ ...config, configs: { groupUSD: config.configs.groupUSD, hideInactive: !!config.configs.hideInactive } })
     expect(await getGroupFiat()).toBe(false)
+  })
+
+  describe("the switch and a settings save in flight keep both changes", () => {
+    const edited = [{ symbol: "EUR", amount: 2500, kind: "fiat" as const, kindSymbol: "EUR" }]
+
+    // Like the settings page: the form state is already loaded, and the auto-save builds the
+    // configuration from it and calls saveConfiguration synchronously.
+    async function loadedForm() {
+      return configurationToForm((await getConfiguration())!)
+    }
+    function formSaveWithEditedOthers(form: Awaited<ReturnType<typeof loadedForm>>, groupFiat: boolean) {
+      return saveConfiguration(configurationFromForm({ ...form, groupFiat, others: edited }))
+    }
+
+    it("toggling on while an Others edit is still saving", async () => {
+      const form = await loadedForm()
+      const release = holdEncrypt()
+      // The form captured the switch as off when it submitted the edit.
+      const formSave = formSaveWithEditedOthers(form, false)
+      const toggle = saveGroupFiat(true)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      release()
+      await Promise.all([formSave, toggle])
+
+      const general12 = yaml.parse(configRows()[12])
+      expect(general12.others).toEqual(edited)
+      expect(general12.configs.groupFiat).toBe(true)
+      expect(await getGroupFiat()).toBe(true)
+    })
+
+    it("toggling off while an Others edit is still saving", async () => {
+      await saveGroupFiat(true)
+      const form = await loadedForm()
+      const release = holdEncrypt()
+      const formSave = formSaveWithEditedOthers(form, true)
+      const toggle = saveGroupFiat(false)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      release()
+      await Promise.all([formSave, toggle])
+
+      const general12 = yaml.parse(configRows()[12])
+      expect(general12.others).toEqual(edited)
+      expect(general12.configs.groupFiat).toBeUndefined()
+      expect(await getGroupFiat()).toBe(false)
+    })
+
+    it("a settings save submitted after the toggle keeps the toggle", async () => {
+      const form = await loadedForm()
+      const release = holdEncrypt()
+      const toggle = saveGroupFiat(true)
+      const formSave = formSaveWithEditedOthers(form, true)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      release()
+      await Promise.all([formSave, toggle])
+
+      const general12 = yaml.parse(configRows()[12])
+      expect(general12.others).toEqual(edited)
+      expect(general12.configs.groupFiat).toBe(true)
+    })
   })
 })

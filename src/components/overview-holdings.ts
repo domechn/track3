@@ -30,8 +30,8 @@ export function holdingsWeekPriceChanges(
     // each currency's own amounts and values; money moved in or out is not a price change.
     const change = combinedFiatChange(cash.filter((row) => row.uuid === fromId), cash.filter((row) => row.uuid === toId));
     const hasBoth = cash.some((row) => row.uuid === fromId) && cash.some((row) => row.uuid === toId);
-    return hasBoth && change.valueBefore > 0
-      ? { ...others, [`${COMBINED_FIAT_TYPE}:${COMBINED_FIAT_SYMBOL}`]: change.fxEffect / change.valueBefore * 100 }
+    return hasBoth && change.fxBase > 0
+      ? { ...others, [`${COMBINED_FIAT_TYPE}:${COMBINED_FIAT_SYMBOL}`]: change.fxEffect / change.fxBase * 100 }
       : others;
   }
   const totals = new Map<string, { fromAmount: number; fromValue: number; toAmount: number; toValue: number }>();

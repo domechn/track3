@@ -1,6 +1,5 @@
-import { isCombinedFiatRow } from "@/middlelayers/fiat-combine";
+import { isCombinedFiatRow, relabelFiatRows } from "@/middlelayers/fiat-combine";
 import { useGroupFiat } from "@/contexts/group-fiat";
-import { relabelFiatRows } from "@/middlelayers/fiat-combine";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDownIcon, ExclamationTriangleIcon, UpdateIcon } from "@radix-ui/react-icons";
 import { Link } from "react-router-dom";
@@ -260,6 +259,7 @@ export function WhatMovedCard({ currency, rows, count, weekBased = false, deskto
   currency: CurrencyRateDetail; rows: Contribution[]; count: number; weekBased?: boolean; desktopFidelity?: boolean; quoteColor?: QuoteColor;
 }) {
   const { t } = useTranslation();
+  const groupFiat = useGroupFiat();
   const net = rows.reduce((total, item) => total + item.value, 0);
   const orderedRows = weekBased ? [...rows].sort((a, b) =>
     Number(b.value >= 0) - Number(a.value >= 0) || Math.abs(b.value) - Math.abs(a.value)) : rows;
@@ -276,7 +276,7 @@ export function WhatMovedCard({ currency, rows, count, weekBased = false, deskto
         : t("overview.design.snapshotCount").replace("{count}", String(count))}</span>}</header>
     {rows.length ? <ol className={`t3-moved-list${desktopFidelity ? " t3-moved-diverging" : ""}`}>
       {orderedRows.slice(0, 8).map((row) => <li key={`${row.assetType}:${row.symbol}`}>
-        <Link to={buildAssetDetailsPath({ symbol: row.symbol, assetType: row.assetType })} className="t3-moved-symbol">{row.symbol}{isCombinedFiatRow(row) && <small className="t3-fiat-cash-tag">{t("fiat.combined.label")}</small>}</Link>
+        <Link to={buildAssetDetailsPath({ symbol: row.symbol, assetType: row.assetType })} className="t3-moved-symbol">{row.symbol}{groupFiat && isCombinedFiatRow(row) && <small className="t3-fiat-cash-tag">{t("fiat.combined.label")}</small>}</Link>
         <span className="t3-moved-track" style={desktopFidelity ? { "--zero": `${zero}%` } as CSSProperties : undefined}>
           <span className={row.value >= 0 ? "t3-daily-up" : "t3-daily-down"} style={{
             backgroundColor: directionColorVar(row.value, quoteColor),

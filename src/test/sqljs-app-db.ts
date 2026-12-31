@@ -64,10 +64,23 @@ export const pluginSqlMock = { default: { load: async () => adapter } }
 // Plain-text stand-ins for the Rust encrypt/decrypt commands. Like the real AES-GCM-SIV
 // payloads (random nonce), encrypting the same text twice gives different bytes.
 let nonce = 0
+let encryptHold: Promise<void> | undefined
+
+// Makes every encrypt call wait until the returned release() is called, to hold a
+// configuration save in flight.
+export function holdEncrypt(): () => void {
+  let release!: () => void
+  encryptHold = new Promise((resolve) => { release = resolve })
+  return () => { encryptHold = undefined; release() }
+}
+
 export const coreMock = {
   invoke: async (command: string, args: Record<string, unknown> = {}) => {
     if (command === "get_database_url") return "sqlite:test.db"
-    if (command === "encrypt") return `!ent:test:${++nonce}:${args.data}`
+    if (command === "encrypt") {
+      if (encryptHold) await encryptHold
+      return `!ent:test:${++nonce}:${args.data}`
+    }
     if (command === "decrypt") return String(args.data).replace(/^!ent:test:\d+:/, "")
     throw new Error(`Unexpected command: ${command}`)
   },

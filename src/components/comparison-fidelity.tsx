@@ -1,4 +1,5 @@
 import { isCombinedFiatRow } from "@/middlelayers/fiat-combine";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import type { AssetType } from "@/middlelayers/datafetch/types";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { CopyIcon, EyeClosedIcon, EyeOpenIcon, InfoCircledIcon } from "@radix-ui/react-icons";
@@ -54,6 +55,7 @@ export default function ComparisonFidelity({
   onCopy: () => void;
   smallHoldingsToggle?: ReactNode;
 }) {
+  const groupFiat = useGroupFiat();
   const { t } = useTranslation();
   const convert = currencyWrapper(currency);
   const number = (value: number, digits = 2, minimum = digits) =>
@@ -202,7 +204,7 @@ export default function ComparisonFidelity({
             <tbody>{sorted.map((row) => {
               const delta = row.value.head - row.value.base;
               return <tr key={`${row.assetType}:${row.symbol}`} className={topMovers.has(row) ? "top" : ""}>
-                <th>{row.symbol}{isCombinedFiatRow(row) && <small className="t3-fiat-cash-tag">{t("fiat.combined.label")}</small>}{topMovers.has(row) && <span>{t("comparison.fidelity.topMover")}</span>}</th>
+                <th>{row.symbol}{groupFiat && isCombinedFiatRow(row) && <small className="t3-fiat-cash-tag">{t("fiat.combined.label")}</small>}{topMovers.has(row) && <span>{t("comparison.fidelity.topMover")}</span>}</th>
                 <td>{amount(row.amount.base, row.symbol)}</td><td>{amount(row.amount.head, row.symbol)}</td>
                 <td>{price(row.price.base)}</td><td>{price(row.price.head)}</td>
                 <td>{money(row.value.base)}</td><td>{money(row.value.head)}</td>

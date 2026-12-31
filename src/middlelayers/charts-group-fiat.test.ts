@@ -115,12 +115,24 @@ describe("display queries with groupFiat", () => {
     expect(fiat.percentageData[1].value).toBeCloseTo((1825 - 1725) / 1725 * 100, 8)
   })
 
-  it("chart the combined row's USD value, never a quantity, when its detail is opened", async () => {
-    const series = await queryCoinsAmountChange("USD", range, Infinity, "fiat", { groupFiat: true })
-    expect(series?.values).toEqual([1725, 1825])
-    // The combined amount is a USD figure: it equals the value, so an FX move is not shown as a trade.
-    expect(series?.amounts).toEqual([1725, 1825])
-    // Off: a fiat USD query only matches a real fiat USD entry (there is none here).
+  it("rank the combined row by value when a short currency outweighs it in units", async () => {
+    // IBKR JPY -150,000 (about -$1,000) plus USD $5,000: worth $4,000, but the units add up to -145,000.
+    await createAppDb()
+    for (const uuid of ["s1", "s2"]) {
+      insert(uuid, uuid === "s1" ? "2026-01-01T12:00:00.000Z" : "2026-01-02T12:00:00.000Z", [
+        ["w1", "crypto", "BTC", 1, 40000, 40000],
+        ["ibkr", "stock", "JPY", -150000, -1000, 1 / 150],
+        ["ibkr", "stock", "USD", 5000, 5000, 1],
+      ])
+    }
+    const rank = await queryTopCoinsRank(range, 10, { groupFiat: true })
+    expect(rank.coins.find((coin) => coin.assetType === "fiat")?.rankData.map((point) => point.rank)).toEqual([2, 2])
+    const change = await queryTopCoinsPercentageChangeData(range, 10, { groupFiat: true })
+    expect(change.coins.map((coin) => `${coin.assetType}:${coin.coin}`)).toContain("fiat:USD")
+  })
+
+  it("leave the coin amount series to stored rows (the combined row opens CombinedFiatDetail instead)", async () => {
+    // A fiat USD query only matches a real fiat USD entry (there is none here).
     expect(await queryCoinsAmountChange("USD", range, Infinity, "fiat")).toBeUndefined()
   })
 

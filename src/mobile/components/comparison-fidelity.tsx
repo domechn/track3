@@ -1,4 +1,5 @@
 import { isCombinedFiatRow } from "@/middlelayers/fiat-combine";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, EyeClosedIcon, EyeOpenIcon } from "@radix-ui/react-icons";
 import type { CoinComparison, DateOption } from "@/mobile/components/comparison";
@@ -48,6 +49,7 @@ export default function ComparisonFidelity({ currency, quoteColor, busy, dateOpt
   smallHoldingsToggle?: React.ReactNode;
 }) {
   const { t, locale } = useTranslation();
+  const groupFiat = useGroupFiat();
   const [picker, setPicker] = useState<"A" | "B" | null>(null);
   const [candidate, setCandidate] = useState<string>("");
   const [month, setMonth] = useState<Date | null>(null);
@@ -159,7 +161,7 @@ export default function ComparisonFidelity({ currency, quoteColor, busy, dateOpt
         </section>
         <section className="fd-card fd-comparison-assets"><div className="fd-card-heading"><h3>{t("fidelity.comparison.perAsset")}</h3><span>{t("fidelity.comparison.assetSubtitle").replace("{from}", aDate).replace("{to}", bDate)}</span></div>
           {sorted.map(({ coin, change: value }) => <div key={`${coin.assetType}:${coin.symbol}`} className={`fd-comparison-asset${topMovers.has(coin) ? " top" : ""}`}>
-            <b>{coin.symbol}{isCombinedFiatRow(coin) && <small className="fd-fiat-cash-tag"> · {t("fiat.combined.label")}</small>} <em>{numberText(coin.amount.head, coin.symbol === "USDT" || coin.symbol === "USDC" ? 2 : 0, 4, masked)}</em></b>
+            <b>{coin.symbol}{groupFiat && isCombinedFiatRow(coin) && <small className="fd-fiat-cash-tag"> · {t("fiat.combined.label")}</small>} <em>{numberText(coin.amount.head, coin.symbol === "USDT" || coin.symbol === "USDC" ? 2 : 0, 4, masked)}</em></b>
             <strong data-tone={tone(value)}>{currencyValue(value, 2, true)}</strong>
             <span>{currencyText(coin.price.base, currency)} → {currencyText(coin.price.head, currency)}</span>
             <span>{percentText(coin.value.changePercent / 100, 2, true, masked)}</span>

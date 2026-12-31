@@ -113,6 +113,23 @@ describe("combinedFiatChange", () => {
   })
 })
 
+describe("combinedFiatChange fxBase", () => {
+  it("is the earlier value of the currencies held at both ends", () => {
+    const before = [
+      { symbol: "JPY", assetType: "fiat" as const, amount: 150000, value: 1000 },
+      { symbol: "EUR", assetType: "fiat" as const, amount: 9000, value: 10000 },
+    ]
+    const after = [
+      { symbol: "JPY", assetType: "fiat" as const, amount: 150000, value: 1100 },
+      { symbol: "GBP", assetType: "fiat" as const, amount: 100, value: 125 },
+    ]
+    const change = combinedFiatChange(before, after)
+    expect(change.fxBase).toBe(1000)
+    expect(change.fxEffect).toBeCloseTo(100, 10)
+    expect(change.valueBefore).toBe(11000)
+  })
+})
+
 describe("relabelFiatRows", () => {
   it("gives every cash row the combined identity and leaves the rest", async () => {
     const { relabelFiatRows } = await import("./fiat-combine")

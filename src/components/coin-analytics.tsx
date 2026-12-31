@@ -1282,9 +1282,9 @@ const CoinRoute = (props: Parameters<typeof App>[0]) => {
   const { symbol } = useParams() as { symbol: string };
   const [searchParams] = useSearchParams();
   const groupFiat = useGroupFiat();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   if (groupFiat && isCombinedFiatRow({ symbol, assetType: parseAssetTypeSearchParam(searchParams.get("assetType")) })) {
-    return <CombinedFiatDetail currency={props.currency} dateRange={props.dateRange} t={t} />;
+    return <CombinedFiatDetail currency={props.currency} dateRange={props.dateRange} t={t} locale={locale} />;
   }
   return <App {...props} />;
 };

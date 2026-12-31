@@ -3551,7 +3551,7 @@
   "fiat.combined.currency": "币种",
   "fiat.combined.amount": "数量",
   "fiat.combined.rate": "每美元",
-  "fiat.combined.value": "美元价值",
+  "fiat.combined.valueIn": "价值（{currency}）",
   "fiat.combined.total": "合计",
   "fiat.combined.change": "自 {date} 以来的变动",
   "fiat.combined.flow": "转入或转出",
