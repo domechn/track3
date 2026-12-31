@@ -73,14 +73,16 @@ describe("desktop Combine fiat into USD switch", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it("loads a stored on value and keeps it in later form saves", async () => {
+  it("loads a stored on value; later form saves leave the key to saveConfiguration, which keeps row 12's value", async () => {
     loaded = { ...base, configs: { ...base.configs, groupFiat: true } };
     render(<MemoryRouter><Configuration initialPreferCurrency="USD" /></MemoryRouter>);
     await waitFor(async () => expect(await findSwitch()).toHaveAttribute("aria-checked", "true"));
     fireEvent.click(within(screen.getByTestId("currency-settings")).getByRole("switch", { name: "Group USD stablecoins" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
-      configs: { groupUSD: false, hideInactive: false, groupFiat: true },
+      configs: { groupUSD: false, hideInactive: false },
     })));
+    expect(await findSwitch()).toHaveAttribute("aria-checked", "true");
+    expect(mocks.saveGroupFiat).not.toHaveBeenCalled();
   });
 
   it("reverts the switch when the write fails", async () => {

@@ -418,7 +418,7 @@ const App = ({
 
   function submitConfiguration() {
     if (loadState !== "ready") return;
-    const globalConfig = configurationFromForm({ exchanges, stockBrokers, wallets, groupUSD, groupFiat, hideInactive, others });
+    const globalConfig = configurationFromForm({ exchanges, stockBrokers, wallets, groupUSD, hideInactive, others });
     const rename = pendingRename.current;
     pendingRename.current = undefined;
     const aliasChanged = !!rename || aliasUndoPending.current;

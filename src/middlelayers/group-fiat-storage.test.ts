@@ -5,7 +5,7 @@ vi.mock("@tauri-apps/plugin-sql", async () => (await import("@/test/sqljs-app-db
 vi.mock("@tauri-apps/api/core", async () => (await import("@/test/sqljs-app-db")).coreMock)
 
 import { createAppDb, dumpDatabase, holdEncrypt, rows, run, totalChanges } from "@/test/sqljs-app-db"
-import { getConfiguration, getGroupFiat, saveConfiguration, saveGroupFiat } from "./configuration"
+import { getConfiguration, getGroupFiat, importRawConfiguration, saveConfiguration, saveGroupFiat } from "./configuration"
 import { configurationFromForm, configurationToForm } from "./ui-state/config-form"
 import { queryCoinDataByUUID, queryLatestAssets, queryLatestAssetsPercentage } from "./charts-assets"
 import {
@@ -103,7 +103,23 @@ describe("Combine fiat into USD is display only", () => {
     await saveConfiguration(configurationFromForm({ ...configurationToForm(config), groupFiat: true }))
     const after = configRows()
     expect(after[10]).not.toBe(before[10])
+    // Only the switch writes the key: a form save keeps row 12's value.
+    expect(await getGroupFiat()).toBe(false)
+  })
+
+  it("a form save keeps the stored value whatever the form carries", async () => {
+    await saveGroupFiat(true)
+    const form = configurationToForm((await getConfiguration())!)
+    await saveConfiguration(configurationFromForm({ ...form, groupFiat: false }))
     expect(await getGroupFiat()).toBe(true)
+  })
+
+  it("import writes the imported value", async () => {
+    const config = (await getConfiguration())!
+    await importRawConfiguration(yaml.stringify({ ...config, configs: { ...config.configs, groupFiat: true } }))
+    expect(await getGroupFiat()).toBe(true)
+    await importRawConfiguration(yaml.stringify(config))
+    expect(await getGroupFiat()).toBe(false)
   })
 
   it("survives a later settings form save on this build", async () => {
@@ -117,8 +133,10 @@ describe("Combine fiat into USD is display only", () => {
   it("is dropped (back to off) when 0.9.33 or 0.9.32 rebuilds configs from its form", async () => {
     await saveGroupFiat(true)
     const config = (await getConfiguration())!
-    // 0.9.32/0.9.33 configurationFromForm: configs: { groupUSD, hideInactive }
-    await saveConfiguration({ ...config, configs: { groupUSD: config.configs.groupUSD, hideInactive: !!config.configs.hideInactive } })
+    // 0.9.32/0.9.33 configurationFromForm: configs: { groupUSD, hideInactive }, written as-is.
+    run("UPDATE configuration SET data = ? WHERE id = 12", [
+      yaml.stringify({ configs: { groupUSD: config.configs.groupUSD, hideInactive: !!config.configs.hideInactive }, others: config.others }),
+    ])
     expect(await getGroupFiat()).toBe(false)
   })
 
@@ -159,6 +177,53 @@ describe("Combine fiat into USD is display only", () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
       release()
       await Promise.all([formSave, toggle])
+
+      const general12 = yaml.parse(configRows()[12])
+      expect(general12.others).toEqual(edited)
+      expect(general12.configs.groupFiat).toBeUndefined()
+      expect(await getGroupFiat()).toBe(false)
+    })
+
+    // The desktop settings page defers each auto-save behind the previous one
+    // (saveChain.current.then(() => saveConfiguration(globalConfig))), with the switch value
+    // captured when the save was submitted.
+    function settingsPage(form: Awaited<ReturnType<typeof loadedForm>>) {
+      let saveChain: Promise<void> = Promise.resolve()
+      return (others: typeof edited, groupFiat: boolean) => {
+        const globalConfig = configurationFromForm({ ...form, groupFiat, others })
+        const save = saveChain.then(() => saveConfiguration(globalConfig))
+        saveChain = save.then(() => {}, () => {})
+        return save
+      }
+    }
+    const firstEdit = [{ symbol: "EUR", amount: 1500, kind: "fiat" as const, kindSymbol: "EUR" }]
+
+    it("toggling on while two queued Others saves are pending", async () => {
+      const submit = settingsPage(await loadedForm())
+      const release = holdEncrypt()
+      const first = submit(firstEdit, false)
+      const second = submit(edited, false)
+      const toggle = saveGroupFiat(true)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      release()
+      await Promise.all([first, second, toggle])
+
+      const general12 = yaml.parse(configRows()[12])
+      expect(general12.others).toEqual(edited)
+      expect(general12.configs.groupFiat).toBe(true)
+      expect(await getGroupFiat()).toBe(true)
+    })
+
+    it("toggling off while two queued Others saves are pending", async () => {
+      await saveGroupFiat(true)
+      const submit = settingsPage(await loadedForm())
+      const release = holdEncrypt()
+      const first = submit(firstEdit, true)
+      const second = submit(edited, true)
+      const toggle = saveGroupFiat(false)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      release()
+      await Promise.all([first, second, toggle])
 
       const general12 = yaml.parse(configRows()[12])
       expect(general12.others).toEqual(edited)
