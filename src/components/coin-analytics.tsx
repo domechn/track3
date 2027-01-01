@@ -21,6 +21,9 @@ import { AssetType } from "@/middlelayers/datafetch/types";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SummaryFidelityRangeContext } from "./summary-fidelity-range-context";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { isCombinedFiatRow } from "@/middlelayers/fiat-combine";
+import CombinedFiatDetail from "./combined-fiat-detail";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   currencyWrapper,
@@ -1273,4 +1276,17 @@ const App = ({
   );
 };
 
-export default App;
+// With "Combine fiat into USD" on, the combined fiat USD row opens its per-currency breakdown
+// instead of a coin page: it has no single stored identity or transaction history.
+const CoinRoute = (props: Parameters<typeof App>[0]) => {
+  const { symbol } = useParams() as { symbol: string };
+  const [searchParams] = useSearchParams();
+  const groupFiat = useGroupFiat();
+  const { t, locale } = useTranslation();
+  if (groupFiat && isCombinedFiatRow({ symbol, assetType: parseAssetTypeSearchParam(searchParams.get("assetType")) })) {
+    return <CombinedFiatDetail currency={props.currency} dateRange={props.dateRange} t={t} locale={locale} />;
+  }
+  return <App {...props} />;
+};
+
+export default CoinRoute;

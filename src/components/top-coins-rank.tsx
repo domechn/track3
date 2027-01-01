@@ -14,6 +14,7 @@ import {
 } from "@/utils/assets";
 import { useTranslation } from "@/i18n";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { directionClass } from "@/utils/color";
 
 const PAGE_SIZE = 20;
@@ -32,15 +33,16 @@ const App = ({ dateRange }: { dateRange: TDateRange }) => {
     [dateRange.start, dateRange.end],
   );
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
 
   const loadGenRef = useRef(0);
   useEffect(() => {
     const gen = ++loadGenRef.current;
     loadData(dateRange, gen);
-  }, [rangeKey, dataChangedVersion]);
+  }, [rangeKey, dataChangedVersion, groupFiat]);
 
   async function loadData(dr: TDateRange, gen: number) {
-    const tcr = await queryTopCoinsRank(dr);
+    const tcr = await (groupFiat ? queryTopCoinsRank(dr, undefined, { groupFiat }) : queryTopCoinsRank(dr));
     if (gen !== loadGenRef.current) {
       return;
     }

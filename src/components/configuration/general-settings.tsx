@@ -29,6 +29,8 @@ const querySizeOptions = [
 const GeneralSettings = memo(function GeneralSettings({
   groupUSD,
   onGroupUSDChange,
+  groupFiat = false,
+  onGroupFiatChange = () => {},
   querySize,
   onQuerySizeChange,
   preferCurrency,
@@ -57,6 +59,16 @@ const GeneralSettings = memo(function GeneralSettings({
             id="groupUSD"
             checked={groupUSD}
             onCheckedChange={onGroupUSDChange}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="groupFiat" className="text-sm touch:flex touch:min-h-11 touch:items-center">
+            {t("config.groupFiat")}
+          </Label>
+          <Switch
+            id="groupFiat"
+            checked={groupFiat}
+            onCheckedChange={onGroupFiatChange}
           />
         </div>
         <div className="grid gap-4 md:grid-cols-2">

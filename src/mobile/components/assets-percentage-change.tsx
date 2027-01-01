@@ -1,3 +1,4 @@
+import { groupFiatArgs } from "@/middlelayers/fiat-combine";
 import {
   AssetReference,
   AssetsPercentageChangeData,
@@ -23,6 +24,7 @@ import {
 import { formatAssetLabel, getAssetKey } from "@/utils/assets";
 import { useTranslation } from "@/mobile/i18n";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { downsampleIndices } from "@/middlelayers/chart-downsample";
 import { useTheme } from "@/mobile/components/common/theme";
 import { useIsMobile } from "@/mobile/components/mobile";
@@ -47,6 +49,7 @@ const App = ({ dateRange }: { dateRange: TDateRange }) => {
     [dateRange.start, dateRange.end]
   );
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
 
   const loadGenRef = useRef(0);
   useEffect(() => {
@@ -57,12 +60,12 @@ const App = ({ dateRange }: { dateRange: TDateRange }) => {
       }
       resizeChartWithDelay(chartName);
     });
-  }, [rangeKey, dataChangedVersion]);
+  }, [rangeKey, dataChangedVersion, groupFiat]);
   useEffect(() => resizeChart(chartName), [needResize]);
 
   async function loadData(dr: TDateRange, gen: number) {
-    const topN = await queryTopNAssets(dr, 6);
-    const data = await queryAssetsPercentageChange(dr, 6);
+    const topN = await queryTopNAssets(dr, 6, ...groupFiatArgs(groupFiat));
+    const data = await queryAssetsPercentageChange(dr, 6, ...groupFiatArgs(groupFiat));
     if (gen !== loadGenRef.current) {
       return;
     }

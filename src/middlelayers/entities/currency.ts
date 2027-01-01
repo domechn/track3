@@ -265,6 +265,10 @@ const BROKER_CASH_SYMBOLS = new Set([
   "CNY", "ILS", "JPY", "MXN", "NOK", "NZD", "PLN", "SEK", "SGD", "USD", "ZAR",
 ]);
 
+export function brokerCashSymbols(): string[] {
+  return [...BROKER_CASH_SYMBOLS].sort();
+}
+
 export function isBrokerCashSymbol(symbol: string): boolean {
   return BROKER_CASH_SYMBOLS.has(symbol.toUpperCase());
 }

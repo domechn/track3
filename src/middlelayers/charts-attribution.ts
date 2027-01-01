@@ -1,3 +1,4 @@
+import { COMBINED_FIAT_SYMBOL, COMBINED_FIAT_TYPE, isCombinableFiat, type GroupFiatOption } from "./fiat-combine";
 import { isHiddenAsset } from "./hidden-symbols";
 import type { AssetModel, TransactionModel } from "./types";
 import type { AssetType } from "./datafetch/types";
@@ -195,11 +196,16 @@ export function attributeSnapshots(
   };
 }
 
-export function groupAttribution(entries: AttributionEntry[], dimension: AttributionDimension, aliases: Record<string, WalletAlias | undefined> = {}, stockLabel = "stock"): AttributionGroup[] {
+// groupFiat (display only) adds every fiat and broker cash entry into one fiat USD coin group;
+// each currency's exchange-rate move stays a price effect, never a flow.
+export function groupAttribution(entries: AttributionEntry[], dimension: AttributionDimension, aliases: Record<string, WalletAlias | undefined> = {}, stockLabel = "stock", options: GroupFiatOption = {}): AttributionGroup[] {
   const groups = new Map<string, AttributionGroup>();
   for (const entry of entries) {
     const alias = aliases[entry.wallet];
-    const [key, label] = dimension === "coin"
+    const combined = dimension === "coin" && options.groupFiat && isCombinableFiat(entry);
+    const [key, label] = combined
+      ? [`${COMBINED_FIAT_TYPE}:${COMBINED_FIAT_SYMBOL}`, COMBINED_FIAT_SYMBOL]
+      : dimension === "coin"
       ? [`${entry.assetType}:${entry.symbol}`, entry.assetType === "stock" ? `${entry.symbol} · ${stockLabel}` : entry.symbol]
       : dimension === "source"
         ? [alias?.type ?? "unknown", alias?.type ?? "unknown"]

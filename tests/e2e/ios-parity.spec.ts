@@ -78,6 +78,7 @@ test("the phone shell applies top and side safe-area insets once", async ({ page
 for (const phone of phones) {
   test(`portfolio routes fit iPhone ${phone.name} with native controls`, async ({ page }) => {
     await page.setViewportSize({ width: phone.width, height: phone.height });
+    await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
     await installTauriBridge(page, { richPortfolio: true });
     mkdirSync("test-results/mobile", { recursive: true });
     for (const [route, title] of [

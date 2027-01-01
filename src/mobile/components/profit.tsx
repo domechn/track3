@@ -27,6 +27,8 @@ import {
   getAssetKey,
 } from "@/utils/assets";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { combineProfitCoins } from "@/middlelayers/fiat-combine";
 import { ButtonGroup, ButtonGroupItem } from "@/components/ui/button-group";
 import ProfitAttribution from "@/mobile/components/profit-attribution";
 import { profitRanks } from "@/components/analyze-values";
@@ -96,6 +98,7 @@ const App = ({
   }, [dateRange.start, dateRange.end, isMobile, showRangeControl, profitRange, rangeValue]);
   const rangeKey = `${selectedDateRange.start.getTime()}-${selectedDateRange.end.getTime()}`;
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
 
   useEffect(() => {
     const gen = ++loadGenRef.current;
@@ -108,7 +111,8 @@ const App = ({
           return;
         }
 
-        const sortedCoins = res.coins.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
+        // With "Combine fiat into USD" on, the per-currency P&L rows read as one fiat USD row.
+        const sortedCoins = combineProfitCoins(res.coins, groupFiat).sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
         setProfit(res.total);
         setProfitPercentage(res.percentage);
         setCoinsProfit(sortedCoins);
@@ -120,7 +124,7 @@ const App = ({
           reportLoaded();
         }
       });
-  }, [rangeKey, dataChangedVersion]);
+  }, [rangeKey, dataChangedVersion, groupFiat]);
 
   const { gainers: topProfitData, decliners: topLossData } = useMemo(
     () => profitRanks(coinsProfit),

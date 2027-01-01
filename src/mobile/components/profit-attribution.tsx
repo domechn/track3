@@ -1,3 +1,4 @@
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { useEffect, useMemo, useState } from "react";
 import type { CurrencyRateDetail, QuoteColor, TDateRange } from "@/middlelayers/types";
 import type { AttributionDimension } from "@/middlelayers/charts-attribution";
@@ -45,7 +46,9 @@ export default function ProfitAttribution({ currency, dateRange, quoteColor }: {
     return () => { active = false; };
   }, [rangeKey, dataChangedVersion]);
 
-  const groups = useMemo(() => data ? groupAttribution(data.attribution.entries, dimension, data.aliases, t("profit.attribution.stock")) : [], [data, dimension, t]);
+  const groupFiat = useGroupFiat();
+
+  const groups = useMemo(() => data ? groupAttribution(data.attribution.entries, dimension, data.aliases, t("profit.attribution.stock"), { groupFiat }) : [], [data, dimension, t, groupFiat]);
   const walletLabels = useMemo(() => {
     if (!data || dimension !== "wallet") return {};
     const names = sourceDisplayNames(groups.map((group) => ({

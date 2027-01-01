@@ -79,3 +79,38 @@ it("shows failed exchange and broker statuses on mobile Wallets with real source
   fireEvent.click(screen.getByTestId("small-holdings-toggle"));
   expect(container.querySelectorAll(".fd-wallet-balance")).toHaveLength(3);
 });
+
+it.each([false, true])("calls an exchange-rate-only move in a selected source price movement (Combine fiat into USD %s)", async (groupFiat) => {
+  const { act } = await import("@testing-library/react");
+  const { setGroupFiatShown } = await import("@/contexts/group-fiat");
+  act(() => setGroupFiatShown(groupFiat));
+  const brokerId = md5("ibkr:query-id");
+  vi.mocked(getConfiguration).mockResolvedValue(configurationFromForm({
+    exchanges: [], wallets: [], stockBrokers: [{ type: "ibkr", alias: "Brokerage", queryId: "query-id", token: "", active: true }],
+    others: [], groupUSD: false, hideInactive: false,
+  }));
+  vi.spyOn(WalletAnalyzer.prototype, "listWalletAliases").mockResolvedValue({
+    [brokerId]: { wallet: `ibkr-${brokerId.slice(0, 8)}`, alias: "Brokerage", type: "ibkr" },
+  });
+  vi.mocked(queryHistoricalPage).mockImplementation(async (range) => ({
+    rows: range.end.getTime() < Date.parse("2026-10-15T00:00:00Z")
+      ? [{ id: "base", createdAt: "2026-10-01T09:41:00Z", total: 1600 }]
+      : [{ id: "latest", createdAt: "2026-10-31T09:41:00Z", total: 1700 }],
+  } as never));
+  // Same EUR and USD balances on both dates; only the euro rate moved.
+  vi.mocked(ASSET_HANDLER.listAssetsByUUIDs).mockResolvedValue([
+    { id: 1, uuid: "base", wallet: brokerId, assetType: "stock", symbol: "EUR", amount: 1000, price: 1.1, value: 1100 },
+    { id: 2, uuid: "base", wallet: brokerId, assetType: "stock", symbol: "USD", amount: 500, price: 1, value: 500 },
+    { id: 3, uuid: "latest", wallet: brokerId, assetType: "stock", symbol: "EUR", amount: 1000, price: 1.2, value: 1200 },
+    { id: 4, uuid: "latest", wallet: brokerId, assetType: "stock", symbol: "USD", amount: 500, price: 1, value: 500 },
+  ] as never);
+  try {
+    render(<WalletFidelity currency={{ currency: "USD", rate: 1, alias: "USD", symbol: "$" }}
+      dateRange={{ start: new Date("2026-10-01T00:00:00Z"), end: new Date("2026-10-31T00:00:00Z") }}
+      quoteColor="green-up-red-down" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Brokerage" }));
+    expect(await screen.findByText("Amounts did not change in this range, so every change is price movement.")).toBeInTheDocument();
+  } finally {
+    act(() => setGroupFiatShown(false));
+  }
+});

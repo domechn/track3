@@ -341,11 +341,15 @@ async function writePreparedConfiguration(
   writeDatabase: WriteDatabase,
   prepared: PreparedConfigurationWrite,
   deleteLegacy: boolean,
+  generalData?: string,
 ): Promise<void> {
-  const valuesClause = prepared.rows.map(() => "(?, ?)").join(", ");
+  const rows = generalData === undefined
+    ? prepared.rows
+    : prepared.rows.map((row) => (row.id === generalConfigId ? { ...row, data: generalData } : row));
+  const valuesClause = rows.map(() => "(?, ?)").join(", ");
   await writeDatabase.execute(
     `INSERT INTO configuration (id, data) VALUES ${valuesClause} ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
-    prepared.rows.flatMap(({ id, data }) => [id, data]),
+    rows.flatMap(({ id, data }) => [id, data]),
   );
   if (deleteLegacy) {
     await writeDatabase.execute(`DELETE FROM configuration WHERE id = ?`, [
@@ -358,23 +362,82 @@ export async function runWithPreparedConfigurationWrite<T>(
   cfg: GlobalConfig,
   operation: (
     writeDatabase: WriteDatabase,
-    writeConfiguration: (deleteLegacy?: boolean) => Promise<void>,
+    writeConfiguration: (deleteLegacy?: boolean, generalData?: string) => Promise<void>,
   ) => Promise<T>,
 ): Promise<T> {
   return runWithEncryptionWriteGate(async () => {
     const prepared = await prepareConfigurationWrite(cfg);
     return runPortfolioInputWrite((writeDatabase) =>
-      operation(writeDatabase, (deleteLegacy = false) =>
-        writePreparedConfiguration(writeDatabase, prepared, deleteLegacy),
+      operation(writeDatabase, (deleteLegacy = false, generalData?: string) =>
+        writePreparedConfiguration(writeDatabase, prepared, deleteLegacy, generalData),
       ),
     );
   });
 }
 
+// The settings form's save. Row 12 also holds the display-only switch (configs.groupFiat), which
+// only saveGroupFiat() writes: the form keeps whatever value row 12 has when its write runs, read
+// in the same write-lane job, so a save submitted before a toggle cannot undo it. Import and
+// restore write their configuration as given (runWithPreparedConfigurationWrite).
 export async function saveConfiguration(cfg: GlobalConfig) {
   return runWithPreparedConfigurationWrite(
     cfg,
-    (_writeDatabase, writeConfiguration) => writeConfiguration(),
+    async (writeDatabase, writeConfiguration) => {
+      const [model] = await writeDatabase.select<ConfigurationModel[]>(
+        `SELECT * FROM configuration WHERE id = ?`,
+        [generalConfigId],
+      );
+      const { groupFiat: _formValue, ...configs } = cfg.configs;
+      const generalData = yaml.stringify({
+        configs: storedGroupFiat(model?.data) ? { ...configs, groupFiat: true } : configs,
+        others: cfg.others,
+      });
+      await writeConfiguration(false, generalData);
+    },
+  );
+}
+
+function storedGroupFiat(data: string | undefined): boolean {
+  if (!data) return false;
+  try {
+    return yaml.parse(data)?.configs?.groupFiat === true;
+  } catch {
+    return false;
+  }
+}
+
+// "Combine fiat into USD" is display-only. It lives in configs next to groupUSD (row 12, plain
+// YAML, synced with settings) and is read and written without the full configuration save:
+// that save re-encrypts rows 10, 11 and 20 with fresh nonces, and toggling this switch must
+// leave every other row byte-identical. Off removes the key, so on -> off restores row 12.
+// 0.9.33 and older ignore the key on load and drop it when their settings form saves.
+export async function getGroupFiat(): Promise<boolean> {
+  const model = await getConfigurationModelById(generalConfigId);
+  return storedGroupFiat(model?.data);
+}
+
+// Reads and writes row 12 as one job in the database write lane, so it always edits the latest
+// row (others included).
+export async function saveGroupFiat(enabled: boolean): Promise<void> {
+  // Splits a legacy id 1 configuration first, as loading the settings page does.
+  await getConfiguration();
+  await runWithEncryptionWriteGate(() =>
+    executeWriteWork(async (writeDatabase) => {
+      const [model] = await writeDatabase.select<ConfigurationModel[]>(
+        `SELECT * FROM configuration WHERE id = ?`,
+        [generalConfigId],
+      );
+      if (!model?.data && !enabled) return;
+      const general = (model?.data ? yaml.parse(model.data) : undefined) ?? { configs: { groupUSD: false }, others: [] };
+      const configs = { ...(general.configs ?? {}) } as Record<string, unknown>;
+      if ((configs.groupFiat === true) === enabled) return;
+      if (enabled) configs.groupFiat = true;
+      else delete configs.groupFiat;
+      await writeDatabase.execute(
+        `INSERT OR REPLACE INTO configuration (id, data) VALUES (?, ?)`,
+        [generalConfigId, yaml.stringify({ ...general, configs })],
+      );
+    }),
   );
 }
 

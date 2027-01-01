@@ -113,6 +113,7 @@ test("route changes focus and reset the content scroller", async ({ page }) => {
 });
 
 test("Cost basis keeps the first column pinned during horizontal table scroll", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await page.setViewportSize({ width: 700, height: 560 });
   await installTauriBridge(page, { richPortfolio: true });
   await page.goto("/#/cost-basis");
@@ -145,6 +146,7 @@ test("print media allows the full page content to paginate", async ({ page }) =>
 
 for (const route of ["summary", "history", "cost-basis"]) {
   test(`${route} scrolls through its content without moving the shell`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
     await page.setViewportSize({ width: 1280, height: 720 });
     await installTauriBridge(page, { richPortfolio: true });
     await page.goto(`/#/${route}`);

@@ -318,6 +318,7 @@ test("iPad Cost basis keeps secondary metrics aligned", async ({ browser }) => {
   const context = await browser.newContext({ userAgent: iPhoneUserAgent, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   try {
+    await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
     await installTauriBridge(page, { richPortfolio: true });
     await page.goto("/#/cost-basis");
     const metrics = page.locator(".d2-cost .cost-dashboard-secondary > div");
@@ -766,6 +767,7 @@ for (const [name, width, height] of viewports) {
       });
       const page = await context.newPage();
       try {
+        await page.clock.setFixedTime(new Date("2026-10-31T12:00:00Z"));
         const safeLeft = height < 500 ? 44 : 24;
         const safeRight = height < 500 ? 34 : 24;
         const safeTop = 12;

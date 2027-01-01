@@ -40,6 +40,7 @@ test("Summary explains unmatched attribution and exposes grouping choices", asyn
 });
 
 test("desktop Cost basis keeps Export in the page header at 1024px", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installTauriBridge(page, { richPortfolio: true });

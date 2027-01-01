@@ -24,6 +24,7 @@ export {
   queryLatestAssets,
   queryLatestAssetsPercentage,
   queryCoinDataByUUID,
+  queryCombinedFiatDetail,
   queryAllDataDates,
 } from "./charts-assets";
 

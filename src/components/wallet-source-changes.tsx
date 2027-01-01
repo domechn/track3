@@ -1,3 +1,5 @@
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { relabelFiatRows } from "@/middlelayers/fiat-combine";
 import { useEffect, useMemo, useState } from "react";
 import { queryHistoricalPage } from "@/middlelayers/charts";
 import { ASSET_HANDLER } from "@/middlelayers/entities/assets";
@@ -25,6 +27,7 @@ export default function WalletSourceChanges({ currency, dateRange, quoteColor, s
 }) {
   const { t, locale } = useTranslation();
   const version = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const walletOrdinals = useLatestWalletOrdinals();
   const [data, setData] = useState<MatrixData | null>(null);
   const [ready, setReady] = useState(false);
@@ -49,8 +52,8 @@ export default function WalletSourceChanges({ currency, dateRange, quoteColor, s
       return {
         baselineAt: baseline.createdAt,
         changes: deriveSourceChanges(
-          assets.filter((asset) => asset.uuid === baseline.id),
-          assets.filter((asset) => asset.uuid === latest.id),
+          relabelFiatRows(assets.filter((asset) => asset.uuid === baseline.id), groupFiat),
+          relabelFiatRows(assets.filter((asset) => asset.uuid === latest.id), groupFiat),
           labels,
           (index) => t("wallets.fallbackName").replace("{number}", String(index)),
           walletOrdinals,
@@ -66,7 +69,7 @@ export default function WalletSourceChanges({ currency, dateRange, quoteColor, s
       if (active) setReady(true);
     });
     return () => { active = false; };
-  }, [endTime, version, t, walletOrdinals]);
+  }, [endTime, version, t, walletOrdinals, groupFiat]);
 
   const sourceId = selectedSource
     ? Object.keys(data?.identities ?? {}).find((id) => id === selectedSource || data?.identities[id] === selectedSource)

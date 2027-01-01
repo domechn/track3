@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDataChangedVersion } from "@/contexts/data-changed";
 import { Asset, CurrencyRateDetail, QuoteColor } from "@/middlelayers/types";
 import { queryAllDataDates, queryCoinDataByUUID } from "@/middlelayers/charts";
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { combineFiatRows, combinedFiatChange, isCombinedFiatRow } from "@/middlelayers/fiat-combine";
 import { ASSISTANT_APP_ACTION_EVENT, validateActionArgs } from "@/middlelayers/ai/actions";
 import { setCurrentComparisonDates, readAssistantComparisonDates, clearAssistantComparisonDates } from "@/middlelayers/ui-state/page-prefs";
 import {
@@ -53,6 +55,8 @@ export type CoinComparison = {
   symbol: string;
   assetType: AssetType;
   isStable?: boolean;
+  // Combined fiat row only: no currency amount changed, so the move is exchange rates alone.
+  quantityUnchanged?: boolean;
   amount: MetricRow;
   price: MetricRow;
   value: MetricRow;
@@ -120,7 +124,7 @@ const App = ({
   const [currentQuickCompare, setCurrentQuickCompare] =
     useState<QuickCompareType | null>(null);
 
-  const [baseData, setBaseData] = useState<Asset[]>([]);
+  const [baseRaw, setBaseData] = useState<Asset[]>([]);
   const [stableSymbols, setStableSymbols] = useState<Set<string>>(new Set());
   const [customSymbols, setCustomSymbols] = useState<Set<string>>(new Set());
   const [showSmallHoldings, setShowSmallHoldings] = useState(false);
@@ -139,7 +143,12 @@ const App = ({
     }).catch(() => undefined);
     return () => { active = false; };
   }, []);
-  const [headData, setHeadData] = useState<Asset[]>([]);
+  const [headRaw, setHeadData] = useState<Asset[]>([]);
+  const groupFiat = useGroupFiat();
+  // Display rows: with groupFiat all fiat and broker cash is one USD row built from the raw
+  // per-currency rows, which also give that row's change.
+  const baseData = useMemo(() => combineFiatRows(baseRaw, groupFiat), [baseRaw, groupFiat]);
+  const headData = useMemo(() => combineFiatRows(headRaw, groupFiat), [headRaw, groupFiat]);
 
   const [shouldMaskValue, setShouldMaskValue] = useState<boolean>(false);
   const dataChangedVersion = useDataChangedVersion();
@@ -302,12 +311,16 @@ const App = ({
         symbol: ref?.symbol ?? "",
         assetType: ref?.assetType ?? "crypto",
         isStable: ref?.assetType === "crypto" && stableSymbols.has(ref.symbol.toUpperCase()),
+        ...(groupFiat && ref && isCombinedFiatRow(ref) ? {
+          quantityUnchanged: combinedFiatChange(baseRaw, headRaw).parts
+            .every((part) => Math.abs(part.amountBefore - part.amountAfter) < 1e-8),
+        } : {}),
         amount: makeRow(baseItem?.amount || 0, headItem?.amount || 0),
         price: makeRow(baseItem?.price || 0, headItem?.price || 0),
         value: makeRow(baseItem?.value || 0, headItem?.value || 0),
       };
     });
-  }, [baseData, headData, stableSymbols]);
+  }, [baseData, headData, stableSymbols, groupFiat, baseRaw, headRaw]);
 
   const totalValue = useMemo(() => {
     const baseTotal = baseData.reduce((sum, d) => sum + d.value, 0);

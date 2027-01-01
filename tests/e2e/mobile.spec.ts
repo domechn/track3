@@ -556,6 +556,7 @@ for (const size of sizes) {
     const page = watchPage(await context.newPage());
     mkdirSync("test-results/mobile", { recursive: true });
     try {
+      await page.clock.setFixedTime(new Date("2026-12-15T12:00:00Z"));
       await installTauriBridge(page, { richPortfolio: true });
       for (const route of routes) {
         await page.goto(`/#/${route}`);

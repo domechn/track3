@@ -282,6 +282,28 @@ Renaming to another code drops the old answer (`withOtherSymbol()` in `src/middl
 - DOM: `data-state="idle|asking"` and `data-testid="fiat-kind-question"` on the question body. Desktop add dialogs show the body in place of their form; list actions show it in an alert dialog; phone and iPad show it in a bottom sheet over the editor.
 - Tests: `src/components/configuration/others-section-fiat.test.tsx`, `src/components/configuration/source-design-fiat.test.tsx`, `src/mobile/components/configuration/mobile-others-fiat.test.tsx`, `tests/e2e/others-fiat.spec.ts`, `tests/e2e/ios-others-fiat.spec.ts`.
 
+## Combined fiat detail
+
+State: `CombinedFiatDetail` in `src/components/combined-fiat-detail.tsx`, which desktop and mobile `coin-analytics.tsx` show for the `fiat:USD` row while "Combine fiat into USD" is on (`docs/group-fiat.md`).
+
+```mermaid
+stateDiagram-v2
+  [*] --> loading
+  loading --> ready: queryCombinedFiatDetail() resolves
+  loading --> failed: query rejects
+  ready --> loading: range or data changes
+  failed --> loading: range or data changes
+```
+
+| event | from | to |
+|---|---|---|
+| mount, date range change, data-changed version change | any | loading |
+| per-currency rows loaded (may be empty: "No fiat cash in this snapshot.") | loading | ready |
+| query error | loading | failed (total shows 0, no rows) |
+
+- DOM: `data-testid="combined-fiat-detail"` with `data-state="loading|ready|failed"`.
+- Tests: `src/components/combined-fiat-detail.test.tsx`, `tests/e2e/group-fiat.spec.ts`, `tests/e2e/ios-group-fiat.spec.ts`.
+
 ## Alert rule lifecycle
 
 State: persisted columns `enabled`, `armed`, `last_triggered_at`, `last_value` and `cooldown_seconds` of `alert_rules`, written in `src/middlelayers/alerts.ts`. This section documents the lifecycle; the code has no marker because the state is data, not UI.

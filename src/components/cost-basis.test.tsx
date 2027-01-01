@@ -1,6 +1,6 @@
 import { chooseSelect } from "@/test/radix-select";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import CostBasisPage from "./cost-basis";
 import { CostBasisDesktopView } from "./cost-basis-desktop-view";
 import { getCostBasisMethod, saveCostBasisMethod } from "@/middlelayers/configuration";
@@ -95,6 +95,7 @@ beforeEach(() => {
   vi.mocked(TRANSACTION_HANDLER.listTransactions).mockResolvedValue([]);
   vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([]);
 });
+afterEach(() => vi.useRealTimers());
 
 it("shows realized totals and data gaps from the loaded report", async () => {
   render(<CostBasisPage />);
@@ -198,6 +199,7 @@ it("does not reload chart transactions and holdings when only the method changes
 });
 
 it("reads transactions and latest assets once for a report and its detail tables", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 12) });
   vi.mocked(TRANSACTION_HANDLER.listTransactions).mockResolvedValue([
     { id: 1, uuid: "buy", assetType: "crypto", symbol: "BTC", wallet: "w",
       txnType: "buy", amount: 1, price: 100, txnCreatedAt: "2024-01-01T00:00:00Z" },
@@ -504,6 +506,7 @@ it("links a possible transfer to its coin with the transaction to highlight, and
 });
 
 it("lets the empty custom range choose another tax year", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 12) });
   vi.mocked(loadCostBasisReport).mockResolvedValue({ ...report, disposals: [], warnings: [] } as never);
   render(<CostBasisPage />);
   await screen.findByText("No sales in 2026");
@@ -515,6 +518,7 @@ it("lets the empty custom range choose another tax year", async () => {
 });
 
 it("does not offer to show open lots while the empty open-lots tab is selected", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 12) });
   vi.mocked(loadCostBasisReport).mockResolvedValue({ ...report, disposals: [], unrealized: [], warnings: [] } as never);
   render(<CostBasisPage />);
   await screen.findByText("No sales in 2026");

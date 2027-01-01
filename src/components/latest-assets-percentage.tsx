@@ -40,6 +40,8 @@ import {
 } from "@/utils/assets";
 import { useTranslation } from "@/i18n";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { isCombinedFiatRow, groupFiatArgs } from "@/middlelayers/fiat-combine";
 import { getConfiguration, getStableCoins } from "@/middlelayers/configuration";
 import { isInsignificantHolding } from "@/middlelayers/entities/insignificant-holding";
 
@@ -88,10 +90,11 @@ const App = ({
     [dateRange.start, dateRange.end],
   );
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
 
   useEffect(() => {
     let active = true;
-    void queryLatestAssetsPercentage(dateRange)
+    void queryLatestAssetsPercentage(dateRange, ...groupFiatArgs(groupFiat))
       .then((data) => {
         if (active) {
           setLatestAssetsPercentageData(data);
@@ -107,7 +110,7 @@ const App = ({
     return () => {
       active = false;
     };
-  }, [rangeKey, dataChangedVersion]);
+  }, [rangeKey, dataChangedVersion, groupFiat]);
 
   useEffect(() => resizeChart(chartName), [needResize]);
 
@@ -126,13 +129,13 @@ const App = ({
         const target = latest && new Date(latest.createdAt).getTime() - 7 * 24 * 60 * 60 * 1000;
         const week = target === undefined ? undefined : dates.find((row) => Math.abs(new Date(row.createdAt).getTime() - target) < 12 * 60 * 60 * 1000);
         const changes = week && latest
-          ? holdingsWeekPriceChanges(await queryAssetsByUUIDs([week.id, latest.id]), week.id, latest.id)
+          ? holdingsWeekPriceChanges(await queryAssetsByUUIDs([week.id, latest.id]), week.id, latest.id, ...groupFiatArgs(groupFiat))
           : {};
         if (active) setWeekChanges(changes);
       } catch { if (active) setWeekChanges({}); }
     })();
     return () => { active = false; };
-  }, [holdings, rangeKey, dataChangedVersion]);
+  }, [holdings, rangeKey, dataChangedVersion, groupFiat]);
 
   const smallHoldings = latestAssetsPercentageData.filter((asset) => isInsignificantHolding({
     symbol: asset.coin, assetType: asset.assetType, value: asset.value,
@@ -350,7 +353,8 @@ const App = ({
         {visibleHoldings.map((asset) => <Link key={getAssetKey({ symbol: asset.coin, assetType: asset.assetType })}
           to={buildAssetDetailsPath({ symbol: asset.coin, assetType: asset.assetType })}
           className="t3-holdings-row">
-          <span><span className="sr-only">{t("common.openAssetDetails").replace("{asset}", formatAssetLabel({ symbol: asset.coin, assetType: asset.assetType }))} </span><strong>{asset.coin}</strong><small>{asset.percentage.toFixed(1)}%</small></span>
+          <span><span className="sr-only">{t("common.openAssetDetails").replace("{asset}", formatAssetLabel({ symbol: asset.coin, assetType: asset.assetType }))} </span><strong>{asset.coin}</strong>{groupFiat && isCombinedFiatRow({ symbol: asset.coin, assetType: asset.assetType }) &&
+            <small data-testid="combined-fiat-badge">{t("fiat.combined.label")}</small>}<small>{asset.percentage.toFixed(1)}%</small></span>
           <span>{currency.symbol + prettyNumberToLocaleString(currencyWrapper(currency)(asset.value))}</span>
           <span className={weekChanges[`${asset.assetType}:${asset.coin}`] >= 0.05 ? "text-gain" : weekChanges[`${asset.assetType}:${asset.coin}`] <= -0.05 ? "text-loss" : "text-muted-foreground"}>
             {displayWeekPercent(weekChanges[`${asset.assetType}:${asset.coin}`])}

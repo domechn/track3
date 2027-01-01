@@ -17,6 +17,10 @@ import { isSnapshotPartial, snapshotExclusionOptions } from "./snapshot-partial"
 import { AssetType } from "./datafetch/types";
 import { filterByAssetType, toAssetReference } from "./charts-shared";
 import { selectFromDatabaseWithSql } from "./database";
+import {
+  combineFiatRows, combinedFiatChange, fiatBreakdown, sqlCashCondition,
+  type CombinedFiatChange, type FiatPart, type GroupFiatOption,
+} from "./fiat-combine";
 
 // listAllowedSymbols return all symbol names
 // returns sort by latest value desc
@@ -171,7 +175,7 @@ export async function queryLastRefreshAt(): Promise<string | undefined> {
   return lc ? timeToDateStr(new Date(lc).getTime(), true) : undefined;
 }
 
-export async function queryLatestAssets(dateRange?: TDateRange): Promise<Asset[]> {
+export async function queryLatestAssets(dateRange?: TDateRange, options: GroupFiatOption = {}): Promise<Asset[]> {
   if (dateRange) {
     const rows = await selectFromDatabaseWithSql<{
       symbol: string; assetType: AssetType; amount: number; value: number;
@@ -185,9 +189,9 @@ export async function queryLatestAssets(dateRange?: TDateRange): Promise<Asset[]
       [dateRange.start.toISOString(), dateRange.end.toISOString()],
     );
     const blacklist = new Set((await getBlacklistCoins()).map((symbol) => symbol.toUpperCase()));
-    return rows.filter((row) => !isHiddenAsset(blacklist, row)).map((row) => ({
+    return combineFiatRows(rows.filter((row) => !isHiddenAsset(blacklist, row)).map((row) => ({
       ...row, price: row.value / row.amount,
-    }));
+    })), !!options.groupFiat);
   }
   const size = 1;
 
@@ -198,7 +202,7 @@ export async function queryLatestAssets(dateRange?: TDateRange): Promise<Asset[]
 
   const blacklist = await getBlacklistCoins();
   const blacklistedSymbols = blacklist.map((s) => s.toUpperCase());
-  return assets[0]
+  return combineFiatRows(assets[0]
     .filter((a) => a.amount !== 0)
     .filter((a) => !isHiddenAsset(blacklistedSymbols, a))
     .map((a) => ({
@@ -207,11 +211,12 @@ export async function queryLatestAssets(dateRange?: TDateRange): Promise<Asset[]
       amount: a.amount,
       value: a.value,
       price: a.value / a.amount,
-    }));
+    })), !!options.groupFiat);
 }
 
 export async function queryLatestAssetsPercentage(
   dateRange?: TDateRange,
+  options: GroupFiatOption = {},
 ): Promise<LatestAssetsPercentageData> {
   const assets = dateRange
     ? [await selectFromDatabaseWithSql<Pick<AssetModel, "symbol" | "assetType" | "amount" | "value">>(
@@ -230,11 +235,11 @@ export async function queryLatestAssetsPercentage(
   // ignore coins whose amount is 0 and blacklisted symbols
   const blacklist = await getBlacklistCoins();
   const blacklistedSymbols = blacklist.map((s) => s.toUpperCase());
-  const latest = assets[0]
+  const latest = combineFiatRows(assets[0]
     .filter(
       (a) =>
         a.amount !== 0 && !isHiddenAsset(blacklistedSymbols, a),
-    );
+    ), !!options.groupFiat);
   const backgroundColors = generateRandomColors(latest.length);
 
   const total = latest.reduce((s, a) => s + a.value, 0) + 10 ** -21; // avoid total is 0
@@ -262,7 +267,7 @@ export async function queryLatestAssetsPercentage(
     }));
 }
 
-export async function queryCoinDataByUUID(uuid: string): Promise<Asset[]> {
+export async function queryCoinDataByUUID(uuid: string, options: GroupFiatOption = {}): Promise<Asset[]> {
   const models = await ASSET_HANDLER.listSymbolGroupedAssetsByUUID(uuid);
 
   const res: Asset[] = models
@@ -273,7 +278,7 @@ export async function queryCoinDataByUUID(uuid: string): Promise<Asset[]> {
       value: m.value,
       price: m.price,
     }));
-  return res;
+  return combineFiatRows(res, !!options.groupFiat);
 }
 
 export async function queryAllDataDates(): Promise<
@@ -291,4 +296,48 @@ export async function queryAllDataDates(): Promise<
       date: timeToDateStr(new Date(record.createdAt).getTime()),
       createdAt: record.createdAt,
     }));
+}
+
+export type CombinedFiatDetail = {
+  parts: FiatPart[];
+  total: number;
+  latestAt?: string;
+  firstAt?: string;
+  // from the first to the latest complete snapshot in the range, per currency
+  change?: CombinedFiatChange;
+};
+
+// The rows behind the combined fiat USD row: each currency of the latest complete snapshot in
+// the range, with its own amount, rate and USD value, and the change since the first one.
+export async function queryCombinedFiatDetail(dateRange: TDateRange): Promise<CombinedFiatDetail> {
+  const bounds = [dateRange.start.toISOString(), dateRange.end.toISOString()];
+  const snapshots = await selectFromDatabaseWithSql<{ uuid: string; createdAt: string }>(
+    `SELECT uuid, MAX(createdAt) AS createdAt FROM assets_v2
+     WHERE createdAt >= ? AND createdAt <= ?
+       AND uuid NOT IN (SELECT uuid FROM snapshot_partial)
+     GROUP BY uuid ORDER BY createdAt ASC, uuid ASC`,
+    bounds,
+  );
+  const first = snapshots[0];
+  const latest = snapshots.at(-1);
+  if (!first || !latest) return { parts: [], total: 0 };
+  const rows = await selectFromDatabaseWithSql<{ uuid: string; symbol: string; assetType: AssetType; amount: number; value: number }>(
+    `SELECT uuid, symbol, asset_type AS assetType, amount, value FROM assets_v2
+     WHERE uuid IN (?, ?) AND ${sqlCashCondition()}`,
+    [first.uuid, latest.uuid],
+  );
+  const blacklist = (await getBlacklistCoins()).map((symbol) => symbol.toUpperCase());
+  const visible = rows.filter((row) => !isHiddenAsset(blacklist, row));
+  const latestRows = visible.filter((row) => row.uuid === latest.uuid);
+  const parts = fiatBreakdown(latestRows);
+  if (!parts.length) return { parts: [], total: 0 };
+  return {
+    parts,
+    total: parts.reduce((sum, part) => sum + part.value, 0),
+    latestAt: latest.createdAt,
+    ...(first.uuid !== latest.uuid ? {
+      firstAt: first.createdAt,
+      change: combinedFiatChange(visible.filter((row) => row.uuid === first.uuid), latestRows),
+    } : {}),
+  };
 }
