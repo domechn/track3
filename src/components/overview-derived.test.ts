@@ -96,3 +96,22 @@ describe("overview render data", () => {
     ]);
   });
 });
+
+describe("deriveContributions with combined fiat", () => {
+  it("reports one fiat USD contribution equal to the change in summed USD values", async () => {
+    const { relabelFiatRows } = await import("@/middlelayers/fiat-combine");
+    const { deriveContributions } = await import("./overview-derived");
+    const rows = [
+      { uuid: "a", symbol: "EUR", assetType: "fiat" as const, value: 1100 },
+      { uuid: "a", symbol: "GBP", assetType: "stock" as const, value: 125 },
+      { uuid: "b", symbol: "EUR", assetType: "fiat" as const, value: 1200 },
+      { uuid: "b", symbol: "GBP", assetType: "stock" as const, value: 120 },
+      { uuid: "a", symbol: "USD", assetType: "crypto" as const, value: 1 },
+      { uuid: "b", symbol: "USD", assetType: "crypto" as const, value: 3 },
+    ];
+    expect(deriveContributions(relabelFiatRows(rows, true), "a", "b")).toEqual([
+      { symbol: "USD", assetType: "fiat", value: 95 },
+      { symbol: "USD", assetType: "crypto", value: 2 },
+    ]);
+  });
+});

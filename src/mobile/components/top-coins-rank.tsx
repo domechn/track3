@@ -1,3 +1,4 @@
+import { groupFiatArgs } from "@/middlelayers/fiat-combine";
 import type { AssetType } from "@/middlelayers/datafetch/types";
 import { CurrencyRateDetail, LatestAssetsPercentageData, TDateRange, TopCoinsRankData } from "@/middlelayers/types";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import {
 } from "@/utils/assets";
 import { useTranslation } from "@/mobile/i18n";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
 import { directionClass } from "@/utils/color";
 import { ListRow, useIsMobile } from "@/mobile/components/mobile";
 
@@ -36,16 +38,17 @@ const App = ({ dateRange, currency }: { dateRange: TDateRange; currency?: Curren
     [dateRange.start, dateRange.end],
   );
   const dataChangedVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
 
   const loadGenRef = useRef(0);
   useEffect(() => {
     const gen = ++loadGenRef.current;
     loadData(dateRange, gen);
-  }, [rangeKey, dataChangedVersion]);
+  }, [rangeKey, dataChangedVersion, groupFiat]);
 
   async function loadData(dr: TDateRange, gen: number) {
     const [tcr, holdings] = await Promise.all([
-      queryTopCoinsRank(dr), queryLatestAssetsPercentage(dr).catch(() => [] as LatestAssetsPercentageData),
+      (groupFiat ? queryTopCoinsRank(dr, undefined, { groupFiat }) : queryTopCoinsRank(dr)), queryLatestAssetsPercentage(dr, ...groupFiatArgs(groupFiat)).catch(() => [] as LatestAssetsPercentageData),
     ]);
     if (gen !== loadGenRef.current) {
       return;

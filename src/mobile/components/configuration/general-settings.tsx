@@ -34,6 +34,8 @@ const querySizeOptions = [
 const GeneralSettings = memo(function GeneralSettings({
   groupUSD,
   onGroupUSDChange,
+  groupFiat = false,
+  onGroupFiatChange = () => {},
   querySize,
   onQuerySizeChange,
   preferCurrency,
@@ -51,6 +53,7 @@ const GeneralSettings = memo(function GeneralSettings({
   const [picker, setPicker] = useState<"size" | "currency">();
 
   if (mobile && fidelityLayout) return <FidelityCurrency groupUSD={groupUSD} onGroupUSDChange={onGroupUSDChange}
+    groupFiat={groupFiat} onGroupFiatChange={onGroupFiatChange}
     querySize={querySize} onQuerySizeChange={onQuerySizeChange}
     preferCurrency={preferCurrency} preferCurrencyLoading={preferCurrencyLoading}
     preferCurrencyOptions={preferCurrencyOptions} preferredCurrencyDetail={preferredCurrencyDetail}
@@ -60,6 +63,7 @@ const GeneralSettings = memo(function GeneralSettings({
   if (mobile) return <div className="ios-d3-mobile-general">
     <InsetGroup>
       <ListRow trailing={<Switch id="groupUSD" checked={groupUSD} onCheckedChange={onGroupUSDChange} aria-label={t("config.groupStablecoins")} />}><label htmlFor="groupUSD">{t("config.groupStablecoins")}</label></ListRow>
+      <ListRow trailing={<Switch id="groupFiat" checked={groupFiat} onCheckedChange={onGroupFiatChange} aria-label={t("config.groupFiat")} />}><label htmlFor="groupFiat">{t("config.groupFiat")}</label></ListRow>
       <ListRow onClick={() => setPicker("size")} value={String(querySize)}>{t("config.mobile.countOfResults")}</ListRow>
       <ListRow onClick={() => setPicker("currency")} value={preferCurrencyLoading ? <Skeleton className="h-4 w-12" /> : preferCurrency}>{t("config.mobile.baseCurrency")}</ListRow>
     </InsetGroup>
@@ -96,6 +100,12 @@ const GeneralSettings = memo(function GeneralSettings({
             {t("config.groupStablecoins")}
           </Label>
           <DesktopSwitch id="groupUSD" checked={groupUSD} onCheckedChange={onGroupUSDChange} />
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="groupFiat" className="text-sm touch:flex touch:min-h-11 touch:items-center">
+            {t("config.groupFiat")}
+          </Label>
+          <DesktopSwitch id="groupFiat" checked={groupFiat} onCheckedChange={onGroupFiatChange} />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2 touch:min-w-0">

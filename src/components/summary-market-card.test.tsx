@@ -125,3 +125,36 @@ it("hides the unexplained column when every converted residual rounds to zero", 
   expect(within(table).queryByRole("columnheader", { name: "Unexplained" })).not.toBeInTheDocument();
   expect(within(table).getByRole("row", { name: /^Total/ }).querySelectorAll('[role="cell"]')).toHaveLength(4);
 });
+
+it.each([false, true])("keeps partly known fiat cash out of Summary's gainers (Combine fiat into USD %s)", async (groupFiat) => {
+  const { act } = await import("@testing-library/react");
+  const { setGroupFiatShown } = await import("@/contexts/group-fiat");
+  act(() => setGroupFiatShown(groupFiat));
+  vi.mocked(queryAttribution).mockResolvedValue({
+    attribution: {
+      entries: [
+        { symbol: "EUR", assetType: "stock", wallet: "ibkr", priceEffect: 20, flowEffect: 0, residual: 0, totalChange: 20 },
+        { symbol: "USD", assetType: "stock", wallet: "ibkr", priceEffect: 0, flowEffect: 0, residual: 0, totalChange: 0 },
+      ],
+      totals: { priceEffect: 20, flowEffect: 0, residual: 0, totalChange: 20 },
+      startValue: 100, endValue: 120,
+    },
+    aliases: {},
+  });
+  vi.mocked(queryLatestAssets).mockResolvedValue([]);
+  vi.mocked(calculateTotalProfit).mockResolvedValue({
+    total: null, knownTotal: 0, percentage: null, coins: [],
+    unknownCoins: [{ symbol: "EUR", assetType: "stock" }],
+  });
+  try {
+    render(<SummaryMarketCard mode="leaders"
+      currency={{ currency: "USD", symbol: "$", rate: 1, alias: "usd" }}
+      dateRange={{ start: new Date("2026-10-01T00:00:00Z"), end: new Date("2026-10-31T23:59:59Z") }}
+      quoteColor="green-up-red-down" />);
+    expect(await screen.findByText("Top profit")).toBeInTheDocument();
+    // Off the unknown row is EUR; on it is part of the combined USD row, which is then unknown too.
+    expect(screen.queryByRole("row", { name: groupFiat ? /USD/ : /EUR/ })).not.toBeInTheDocument();
+  } finally {
+    act(() => setGroupFiatShown(false));
+  }
+});

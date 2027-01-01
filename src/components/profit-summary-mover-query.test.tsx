@@ -74,3 +74,37 @@ it("shows the most recent year first in the desktop year view", () => {
   fireEvent.click(screen.getByRole("radio", { name: "Y" }));
   expect(container.querySelector(".analyze-period-grid > div")).toHaveTextContent("2026");
 });
+
+it.each([false, true])("orders Summary movers by their own holding when fiat cash and a USD token share a name (Combine fiat into USD %s)", async (groupFiat) => {
+  const { act } = await import("@testing-library/react");
+  const { setGroupFiatShown } = await import("@/contexts/group-fiat");
+  const { queryLatestAssets } = await import("@/middlelayers/charts");
+  act(() => setGroupFiatShown(groupFiat));
+  profitMock.mockResolvedValue({
+    total: 10, knownTotal: 10, unknownCoins: [], lastRecordDate: new Date(2024, 9, 31),
+    coins: [
+      { symbol: "USD", assetType: "crypto", value: 1, buyAmount: 0, sellAmount: 0, costAvgPrice: 0, sellAvgPrice: 0 },
+      { symbol: "BTC", assetType: "crypto", value: 5, buyAmount: 0, sellAmount: 0, costAvgPrice: 0, sellAvgPrice: 0 },
+      { symbol: "EUR", assetType: "stock", value: 3, buyAmount: 0, sellAmount: 0, costAvgPrice: 0, sellAvgPrice: 0 },
+    ],
+  });
+  // What queryLatestAssets returns: per currency when off, one combined fiat USD row when on.
+  vi.mocked(queryLatestAssets).mockResolvedValue((groupFiat
+    ? [{ symbol: "USD", assetType: "fiat", amount: 1000, value: 1000, price: 1 }]
+    : [{ symbol: "EUR", assetType: "stock", amount: 900, value: 1000, price: 1.1 }]).concat([
+    { symbol: "BTC", assetType: "crypto", amount: 1, value: 500, price: 500 },
+    { symbol: "USD", assetType: "crypto", amount: 20, value: 10, price: 0.5 },
+  ]) as never);
+  const setMoverNames = vi.fn();
+  try {
+    render(<SummaryFidelityYearContext.Provider value={{ year: 2024, setYear: () => {}, moverNames: [], setMoverNames }}>
+      <ProfitSummary fidelity dateRange={{ start: new Date(2024, 0, 1), end: new Date(2024, 9, 31) }}
+        currency={{ currency: "USD", symbol: "$", rate: 1, alias: "USD" }} quoteColor="green-up-red-down" />
+    </SummaryFidelityYearContext.Provider>);
+    await waitFor(() => expect(setMoverNames).toHaveBeenLastCalledWith(groupFiat
+      ? ["USD", "BTC", "USD"] // fiat cash $1,000, BTC $500, the USD token $10
+      : ["EUR", "BTC", "USD"]));
+  } finally {
+    act(() => setGroupFiatShown(false));
+  }
+});

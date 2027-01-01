@@ -1,3 +1,6 @@
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { isCombinedFiatRow } from "@/middlelayers/fiat-combine";
+import CombinedFiatDetail from "@/components/combined-fiat-detail";
 import { persistedTransactionPrice } from "@/middlelayers/ui-state/transaction-price";
 import {
   calculateTotalProfit,
@@ -1223,6 +1226,12 @@ const CoinAnalytics = (props: { currency: CurrencyRateDetail; dateRange: TDateRa
   const [searchParams] = useSearchParams();
   const isMobile = useIsMobile();
   const compact = useSizeClass().width === "compact";
+  const groupFiat = useGroupFiat();
+  const { t, locale } = useTranslation();
+  // The combined fiat USD row opens its per-currency breakdown (no single stored identity).
+  if (groupFiat && isCombinedFiatRow({ symbol, assetType: parseAssetTypeSearchParam(searchParams.get("assetType")) })) {
+    return <CombinedFiatDetail currency={props.currency} dateRange={props.dateRange} t={t} locale={locale} />;
+  }
   if (isMobile && compact) {
     return <CoinFidelity
       symbol={symbol}

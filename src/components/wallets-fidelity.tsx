@@ -7,6 +7,8 @@ import { queryHistoricalPage } from "@/middlelayers/charts";
 import { ASSET_HANDLER } from "@/middlelayers/entities/assets";
 import { WalletAnalyzer } from "@/middlelayers/wallet";
 import { useDataChangedVersion } from "@/contexts/data-changed";
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { combineFiatRows } from "@/middlelayers/fiat-combine";
 import { useTranslation } from "@/i18n";
 import { currencyWrapper } from "@/utils/currency";
 import { directionPhysicalTone } from "@/utils/color";
@@ -56,6 +58,7 @@ export default function WalletsFidelity({ currency, dateRange, quoteColor, selec
 }) {
   const { t } = useTranslation();
   const version = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const walletOrdinals = useLatestWalletOrdinals();
   const [data, setData] = useState<SnapshotData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,8 +85,9 @@ export default function WalletsFidelity({ currency, dateRange, quoteColor, selec
       const baselineEnd = new Date(new Date(latest.createdAt).getTime() - span * 86400000);
       const baseline = (await queryHistoricalPage({ start: beginning, end: baselineEnd }, 1, 0)).rows[0];
       const assets = await ASSET_HANDLER.listAssetsByUUIDs([latest.id, ...(baseline ? [baseline.id] : [])]);
-      const current = assets.filter((asset) => asset.uuid === latest.id);
-      const previous = assets.filter((asset) => asset.uuid === baseline?.id);
+      // With groupFiat each source's fiat and broker cash is one USD row (display only).
+      const current = combineFiatRows(assets.filter((asset) => asset.uuid === latest.id), groupFiat, (asset) => asset.wallet);
+      const previous = combineFiatRows(assets.filter((asset) => asset.uuid === baseline?.id), groupFiat, (asset) => asset.wallet);
       const wallets = [...new Set(assets.map((asset) => asset.wallet).filter((wallet): wallet is string => !!wallet))];
       const aliases: Record<string, { wallet: string; alias: string; type: string } | undefined> =
         await new WalletAnalyzer(async () => []).listWalletAliases(wallets).catch(() => ({}));
@@ -97,7 +101,7 @@ export default function WalletsFidelity({ currency, dateRange, quoteColor, selec
       .catch(() => { if (active) { setData(null); setError(true); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [dateRange.start, dateRange.end, version, t, walletOrdinals]);
+  }, [dateRange.start, dateRange.end, version, t, walletOrdinals, groupFiat]);
   useEffect(() => {
     if (!loading) onLoaded?.();
   }, [loading, onLoaded]);

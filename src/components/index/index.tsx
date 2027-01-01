@@ -70,6 +70,7 @@ import { setCurrentDateRange, readAssistantDateRange, clearAssistantDateRange } 
 import { ChartResizeContext } from "@/App";
 import { useTranslation } from "@/i18n";
 import { DataChangedContext } from "@/contexts/data-changed";
+import { reloadGroupFiat } from "@/contexts/group-fiat";
 import { LatestSourceNamesProvider } from "@/components/source-name-order";
 import { processAlerts } from "@/middlelayers/alerts";
 import { deliverAlerts, formatAlert } from "@/middlelayers/alert-notifications";
@@ -741,6 +742,9 @@ const App = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const retryLoad = useRef<(() => void) | null>(null);
   const [dataChangedVersion, setDataChangedVersion] = useState(0);
+  // Display-only "Combine fiat into USD": read at startup and after every data change, which
+  // includes a sync pull that may bring a new settings row.
+  useEffect(() => { void reloadGroupFiat(); }, [dataChangedVersion]);
   const [autoBackupStatus, setAutoBackupStatus] = useState<
     "idle" | "running"
   >("idle");
@@ -861,6 +865,7 @@ const App = () => {
   );
 
   function loadConfiguration() {
+    void reloadGroupFiat();
     void queryPreferCurrency().then((c) => {
       if (activeRef.current) setCurrentCurrency(c);
     }).catch(() => console.warn("currency settings reload failed"));

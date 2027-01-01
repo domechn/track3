@@ -205,3 +205,37 @@ describe("attribution from consecutive snapshots", () => {
     expect(groups[0].label).toBe("ABC · 股票");
   });
 });
+
+describe("groupAttribution with combined fiat", () => {
+  const entry = (symbol: string, assetType: "crypto" | "stock" | "fiat", priceEffect: number, flowEffect: number) =>
+    ({ symbol, assetType, wallet: "w", priceEffect, flowEffect, residual: 0, totalChange: priceEffect + flowEffect });
+  const entries = [
+    entry("EUR", "fiat", 100, 0), entry("USD", "stock", 0, 50), entry("GBP", "stock", -5, 0),
+    entry("USD", "crypto", 1, 0), entry("USDT", "crypto", 0, 20), entry("AAPL", "stock", 30, 0),
+  ];
+
+  it("sums the per-currency effects into one fiat USD group, keeping the FX move as a price effect", () => {
+    const groups = groupAttribution(entries, "coin", {}, "stock", { groupFiat: true });
+    expect(groups.find((group) => group.key === "fiat:USD")).toEqual({
+      key: "fiat:USD", label: "USD", priceEffect: 95, flowEffect: 50, residual: 0, totalChange: 145,
+    });
+    expect(groups.map((group) => group.key).sort()).toEqual(["crypto:USD", "crypto:USDT", "fiat:USD", "stock:AAPL"]);
+  });
+
+  it("changes nothing when off or for other dimensions", () => {
+    expect(groupAttribution(entries, "coin", {}, "stock", { groupFiat: false })).toEqual(groupAttribution(entries, "coin", {}, "stock"));
+    expect(groupAttribution(entries, "assetType", {}, "stock", { groupFiat: true })).toEqual(groupAttribution(entries, "assetType", {}, "stock"));
+  });
+});
+
+describe("combined fiat attribution for an exchange-rate move", () => {
+  it("shows a pure FX move on held currency as a price effect with no flow", () => {
+    const history = [
+      snapshot(1, [{ ...asset(1, "o", "EUR", 1000, 1100), assetType: "fiat" }, asset(1, "ibkr", "USD", 500, 500, "stock")]),
+      snapshot(2, [{ ...asset(2, "o", "EUR", 1000, 1200), assetType: "fiat" }, asset(2, "ibkr", "USD", 500, 500, "stock")]),
+    ];
+    const [group] = groupAttribution(attributeSnapshots(history).entries, "coin", {}, "stock", { groupFiat: true });
+    expect(group).toMatchObject({ key: "fiat:USD", flowEffect: 0, totalChange: 100 });
+    expect(group.priceEffect).toBeCloseTo(100, 10);
+  });
+});

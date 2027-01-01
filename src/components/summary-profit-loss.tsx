@@ -1,3 +1,5 @@
+import { useGroupFiat } from "@/contexts/group-fiat";
+import { combineProfitCoins, groupFiatArgs } from "@/middlelayers/fiat-combine";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { calculateTotalProfit, queryLatestAssets, queryPNLChartValue, queryTotalValue } from "@/middlelayers/charts";
 import { StableCoinsQuery } from "@/middlelayers/datafetch/coins/stable";
@@ -44,6 +46,7 @@ export default function SummaryProfitLoss({ currency, dateRange, quoteColor, one
   const date = (value: Date) => new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", year: "numeric" }).format(value);
   const { reportLoaded } = useContext(OverviewLoadingContext);
   const dataVersion = useDataChangedVersion();
+  const groupFiat = useGroupFiat();
   const [data, setData] = useState<SummaryData>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -56,7 +59,7 @@ export default function SummaryProfitLoss({ currency, dateRange, quoteColor, one
     Promise.all([
       calculateTotalProfit(dateRange),
       queryPNLChartValue(dateRange),
-      queryLatestAssets(dateRange),
+      queryLatestAssets(dateRange, ...groupFiatArgs(groupFiat)),
       queryTotalValue(dateRange),
     ]).then(async ([profit, snapshots, assets, current]) => {
       const lastByMonth = new Map<string, number>();
@@ -84,7 +87,7 @@ export default function SummaryProfitLoss({ currency, dateRange, quoteColor, one
       });
       points.push(...monthly.filter((point) => point.timestamp !== points[0].timestamp));
       const stableCoins = new Set(await new StableCoinsQuery().listAllStableCoins());
-      const movers = profit.coins.filter((coin) => !stableCoins.has(coin.symbol));
+      const movers = combineProfitCoins(profit.coins, groupFiat).filter((coin) => !stableCoins.has(coin.symbol));
       if (!active) return;
       setData({
         total: profit.total,
@@ -107,7 +110,7 @@ export default function SummaryProfitLoss({ currency, dateRange, quoteColor, one
       if (active) reportLoaded();
     });
     return () => { active = false; };
-  }, [rangeKey, baseline?.getTime(), dataVersion, retry]);
+  }, [rangeKey, baseline?.getTime(), dataVersion, retry, groupFiat]);
 
   const usablePoints = useMemo(() => data?.points.filter((point): point is { timestamp: number; value: number } => point.value !== null) ?? [], [data]);
   const hasLine = hasProfitLine(data?.snapshotTimestamps ?? []) && usablePoints.length >= 2;
