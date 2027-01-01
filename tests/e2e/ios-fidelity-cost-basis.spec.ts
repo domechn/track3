@@ -482,6 +482,7 @@ test("cost basis shows configured sync status", async ({ page }) => {
 });
 
 test("six figure KPI values stay separate on a 320px phone", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await page.setViewportSize({ width: 320, height: 568 });
   await installFidelityRecords(page);
   await page.goto("/#/cost-basis");
@@ -501,6 +502,7 @@ test("six figure KPI values stay separate on a 320px phone", async ({ page }) =>
 });
 
 test("light cost basis keeps the page, selected segments and tab bar legible", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await installFidelityRecords(page);
   await page.goto("/#/cost-basis");
   await expect(page.locator(".fidelity-cost-kpis")).toBeVisible({ timeout: 20_000 });

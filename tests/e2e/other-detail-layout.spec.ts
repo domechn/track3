@@ -16,6 +16,7 @@ test("a short History detail card ends after its content", async ({ page }) => {
 });
 
 test("Cost basis side cards end after their content", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await page.setViewportSize({ width: 1600, height: 900 });
   await installTauriBridge(page, { fidelityRecords: "cost" });
   await page.goto("/#/cost-basis");
@@ -30,6 +31,7 @@ test("Cost basis side cards end after their content", async ({ page }) => {
 });
 
 test("Cost basis cards keep their height with one holding", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await page.setViewportSize({ width: 1600, height: 900 });
   await installTauriBridge(page, { fidelityRecords: "cost" });
   await page.evaluate(() => (window as any).__e2eInvoke("plugin:sql|execute", {

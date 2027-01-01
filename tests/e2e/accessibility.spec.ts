@@ -555,6 +555,7 @@ test.describe("coarse pointer cost basis table", () => {
 test.use({ isMobile: true, hasTouch: true });
 
 test("wide cost basis tables keep their first column visible while scrolling", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-31T09:41:00Z"));
   await page.setViewportSize({ width: 360, height: 740 });
   await installTauriBridge(page, { richPortfolio: true });
   await page.goto("/#/cost-basis");

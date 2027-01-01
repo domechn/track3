@@ -69,6 +69,7 @@ beforeEach(() => {
   vi.mocked(queryTransactionsBySymbolAndDateRange).mockResolvedValue([]);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
 });
@@ -105,6 +106,7 @@ it("shows realized totals and data gaps from the loaded report", async () => {
 });
 
 it("shows an empty row for each phone cost basis section without records", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 12) });
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     matches: query.includes("pointer: coarse"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
