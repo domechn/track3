@@ -15,6 +15,7 @@ import { ASSET_HANDLER } from "@/middlelayers/entities/assets";
 import type { TransactionModel } from "@/middlelayers/types";
 import { useToast } from "./ui/use-toast";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { FinanceChartSkeleton } from "./finance-charts";
 import { CostBasisDesktopView } from "./cost-basis-desktop-view";
 import { buildCostBasisViewReport } from "./cost-basis-view-data";
@@ -23,6 +24,18 @@ import AISetupCard from "./common/ai-setup-card";
 import { InfoCircledIcon } from "@radix-ui/react-icons";
 
 const methods: CostBasisMethod[] = ["FIFO", "LIFO", "HIFO", "AVERAGE"];
+
+/** Tax years from the earliest transaction to the current year, newest first, plus the selected year. */
+export function taxYearOptions(transactions: Pick<TransactionModel, "txnCreatedAt">[], currentYear: number, selected: string) {
+  let earliest = currentYear;
+  for (const { txnCreatedAt } of transactions) {
+    const year = new Date(txnCreatedAt).getFullYear();
+    if (Number.isInteger(year) && year < earliest) earliest = year;
+  }
+  const years = Array.from({ length: currentYear - earliest + 1 }, (_, index) => String(currentYear - index));
+  if (/^\d{4}$/.test(selected) && !years.includes(selected)) years.push(selected);
+  return years.sort((a, b) => Number(b) - Number(a));
+}
 
 function DownloadGlyph() {
   return <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor"
@@ -59,6 +72,8 @@ export default function CostBasisPage({ quoteColor = "green-up-red-down",
   const [loading, setLoading] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsVersion, setSettingsVersion] = useState(0);
+  const [yearOpen, setYearOpen] = useState(false);
+  const yearRef = useRef<HTMLButtonElement>(null);
   const manualFilterEdit = useRef(false);
   const methodSaveQueue = useRef(Promise.resolve());
   const latestMethodChoice = useRef(0);
@@ -203,6 +218,7 @@ export default function CostBasisPage({ quoteColor = "green-up-red-down",
   const exportCount = report?.disposals.length ?? 0;
   const [beforeHoldingDays, afterHoldingDays = ""] = (holdingDaysInput === "365"
     ? t("cost.fidelity.holdingRule").replace("365", "{days}") : t("cost.fidelity.holdingRuleDays")).split("{days}");
+  const yearOptions = taxYearOptions(context?.transactions ?? [], Number(currentYear), year);
   const selectTaxYear = () => {
     const next = from.slice(0, 4) || currentYear;
     setYear(next); setFrom(`${next}-01-01`); setTo(`${next}-12-31`); manualFilterEdit.current = true;
@@ -242,12 +258,12 @@ export default function CostBasisPage({ quoteColor = "green-up-red-down",
           <button type="button" aria-pressed={!!year} onClick={selectTaxYear}>{t("cost.taxYear")}</button>
           <button type="button" aria-pressed={!year} onClick={() => { setYear(""); manualFilterEdit.current = true; }}>{t("cost.fidelity.customRange")}</button>
         </div>
-        {year ? <span className="fidelity-year-input"><input id="cost-year" type="number" min="1970" max="9999" aria-label={t("cost.taxYear")}
-          value={year} onChange={(event) => {
-            const next = event.target.value;
-            setYear(next); manualFilterEdit.current = true;
-            if (/^\d{4}$/.test(next)) { setFrom(`${next}-01-01`); setTo(`${next}-12-31`); }
-          }} /><ChevronGlyph /></span> : <>
+        {year ? <Select value={year} open={yearOpen} onOpenChange={setYearOpen} onValueChange={(next) => {
+          setYear(next); setFrom(`${next}-01-01`); setTo(`${next}-12-31`); manualFilterEdit.current = true;
+        }}>
+          <SelectTrigger id="cost-year" ref={yearRef} aria-label={t("cost.taxYear")} className="fidelity-year-select"><SelectValue /></SelectTrigger>
+          <SelectContent>{yearOptions.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
+        </Select> : <>
           <FidelityDateInput label={t("cost.from")} placeholder={t("cost.from")} invalid={!validRange}
             describedBy={!validRange ? "cost-range-error" : undefined}
             value={from} onChange={(event) => { setFrom(event.target.value); manualFilterEdit.current = true; }} />
@@ -274,7 +290,7 @@ export default function CostBasisPage({ quoteColor = "green-up-red-down",
       from={appliedFilters.from} to={appliedFilters.to} holdingPeriodDays={appliedFilters.holdingPeriodDays}
       holdingValues={context?.holdingValues ?? new Map()} onChooseYear={() => {
         selectTaxYear();
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#cost-year")?.focus());
+        requestAnimationFrame(() => { yearRef.current?.focus(); setYearOpen(true); });
       }} />}
   </div>;
 }

@@ -1,4 +1,5 @@
-import { chooseSelect } from "@/test/radix-select";
+import { chooseSelect, setupRadixSelect } from "@/test/radix-select";
+import userEvent from "@testing-library/user-event";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import CostBasisPage from "./cost-basis";
@@ -92,7 +93,9 @@ beforeEach(() => {
   vi.mocked(loadCostBasisReport).mockResolvedValue(report as never);
   vi.mocked(buildCostBasisViewReport).mockImplementation((_transactions, _assets, options) => loadCostBasisReport(options));
   vi.mocked(exportCostBasisReport).mockResolvedValue(true);
-  vi.mocked(TRANSACTION_HANDLER.listTransactions).mockResolvedValue([]);
+  vi.mocked(TRANSACTION_HANDLER.listTransactions).mockResolvedValue([
+    { id: 9, uuid: "first-buy", assetType: "crypto", symbol: "BTC", wallet: "w", txnType: "buy", amount: 1, price: 100, txnCreatedAt: "2023-03-01T08:00:00Z" },
+  ] as never);
   vi.mocked(ASSET_HANDLER.listAssets).mockResolvedValue([]);
 });
 afterEach(() => vi.useRealTimers());
@@ -135,20 +138,48 @@ it("shows an anniversary sale as short term through the default page report", as
 it("keeps the selected year visible after a filter reload", async () => {
   render(<CostBasisPage />);
   await screen.findAllByText("BTC");
-  fireEvent.change(screen.getByLabelText("Tax year"), { target: { value: "2024" } });
+  await chooseSelect(screen.getByRole("combobox", { name: "Tax year" }), "2024");
   await waitFor(() => expect(loadCostBasisReport).toHaveBeenCalledWith(expect.objectContaining({ from: "2024-01-01" })));
-  expect(screen.getByLabelText("Tax year")).toHaveValue(2024);
+  expect(screen.getByRole("combobox", { name: "Tax year" })).toHaveTextContent("2024");
 });
 
-it("does not present or export the previous report while a tax year is partly typed", async () => {
+it("does not export the previous report while a newly chosen tax year is loading", async () => {
   render(<CostBasisPage />);
   await screen.findAllByText("BTC");
   const saved = readCostBasisSettings();
-  fireEvent.change(screen.getByLabelText("Tax year"), { target: { value: "202" } });
-  expect(screen.getByLabelText("Tax year")).toHaveValue(202);
+  let finishReload!: (next: CostBasisReport) => void;
+  vi.mocked(loadCostBasisReport).mockImplementationOnce(() => new Promise((resolve) => { finishReload = resolve; }));
+  await chooseSelect(screen.getByRole("combobox", { name: "Tax year" }), "2024");
   expect(screen.getByRole("button", { name: /^Export$/ })).toBeDisabled();
-  expect(screen.queryByTestId("cost-desktop-table")).not.toBeInTheDocument();
-  expect(readCostBasisSettings()).toEqual(saved);
+  await waitFor(() => expect(loadCostBasisReport).toHaveBeenCalledWith(expect.objectContaining({ from: "2024-01-01" })));
+  expect(screen.getByRole("button", { name: /^Export$/ })).toBeDisabled();
+  expect(readCostBasisSettings()).not.toEqual(saved);
+  await act(async () => { finishReload(report as never); });
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Export$/ })).toBeEnabled());
+});
+
+it("offers tax years from the earliest transaction to the current year, newest first", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 12) });
+  render(<CostBasisPage />);
+  await screen.findAllByText("BTC");
+  const year = screen.getByRole("combobox", { name: "Tax year" });
+  expect(year).toHaveTextContent("2026");
+  expect(screen.queryByRole("spinbutton", { name: "Tax year" })).not.toBeInTheDocument();
+  setupRadixSelect();
+  await userEvent.setup().click(year);
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["2026", "2025", "2024", "2023"]);
+});
+
+it("keeps a saved tax year outside the transaction years in the dropdown", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 12) });
+  localStorage.setItem(COST_BASIS_SETTINGS_KEY, JSON.stringify({ from: "2019-01-01", to: "2019-12-31" }));
+  render(<CostBasisPage />);
+  await screen.findAllByText("BTC");
+  const year = screen.getByRole("combobox", { name: "Tax year" });
+  expect(year).toHaveTextContent("2019");
+  setupRadixSelect();
+  await userEvent.setup().click(year);
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["2026", "2025", "2024", "2023", "2019"]);
 });
 
 it("saves rapid method choices in click order", async () => {
@@ -240,7 +271,7 @@ it("shows loading while a changed filter reloads an existing report", async () =
   let finishReload!: (next: CostBasisReport) => void;
   const reload = new Promise<CostBasisReport>((resolve) => { finishReload = resolve; });
   vi.mocked(loadCostBasisReport).mockImplementationOnce(() => reload);
-  fireEvent.change(screen.getByLabelText("Tax year"), { target: { value: "2024" } });
+  await chooseSelect(screen.getByRole("combobox", { name: "Tax year" }), "2024");
   await waitFor(() => expect(loadCostBasisReport).toHaveBeenCalledWith(expect.objectContaining({ from: "2024-01-01" })));
   expect(await screen.findByRole("status")).toHaveTextContent("Loading");
   await act(async () => { finishReload(report as never); });
@@ -291,7 +322,7 @@ it("keeps past-year open lots in the selected report and exports that report", a
   const current = { ...selected, openLots: [{ ...selected.openLots[0], id: "future", acquiredAt: "2026-02-01" }] };
   vi.mocked(loadCostBasisReport).mockImplementation(async (options) => options.to ? selected : current);
   render(<CostBasisPage />);
-  fireEvent.change(screen.getByLabelText("Tax year"), { target: { value: "2025" } });
+  await chooseSelect(await screen.findByRole("combobox", { name: "Tax year" }), "2025");
   await waitFor(() => expect(screen.getByTestId("cost-desktop-table")).toHaveTextContent("BTC"));
   await waitFor(() => expect(screen.getByRole("button", { name: /^Export$/ })).toBeEnabled());
   expect(document.querySelector(".fidelity-cost-kpis")).toHaveTextContent("+$50.00");
@@ -512,9 +543,13 @@ it("lets the empty custom range choose another tax year", async () => {
   await screen.findByText("No sales in 2026");
   fireEvent.click(screen.getByRole("button", { name: "Custom range" }));
   await screen.findByText("No sales in selected range");
+  setupRadixSelect();
   fireEvent.click(screen.getByRole("button", { name: "Choose another year" }));
   expect(screen.getByRole("button", { name: "Tax year" })).toHaveAttribute("aria-pressed", "true");
-  await waitFor(() => expect(screen.getByLabelText("Tax year")).toHaveFocus());
+  const year = document.getElementById("cost-year")!;
+  await waitFor(() => expect(year).toHaveAttribute("aria-expanded", "true"));
+  await waitFor(() => expect(screen.getByRole("option", { name: "2026" })).toHaveFocus());
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["2026", "2025", "2024", "2023"]);
 });
 
 it("does not offer to show open lots while the empty open-lots tab is selected", async () => {

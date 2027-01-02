@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { installTauriBridge, seedFidelityCompletedSync } from "./fidelity-bridge-captures";
 
 test.use({ viewport: { width: 1600, height: 1024 }, colorScheme: "dark", timezoneId: "UTC" });
@@ -9,6 +12,8 @@ test.beforeEach(async ({ page }) => {
     JSON.stringify({ from: "2026-01-01", to: "2026-12-31", holdingPeriodDays: 365 })));
 });
 
+const shots = process.env.TRACK3_SHOTS_DIR ?? join(homedir(), "two_shots");
+mkdirSync(shots, { recursive: true });
 const directory = "/tmp/fidelity-desktop/cost-basis";
 const backupDirectory = "/tmp/fidelity-wdb-locked/cost-basis";
 async function capture(page: Page, name: string) {
@@ -87,7 +92,7 @@ test("FIFO report and data gaps table", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Tax year" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".t3-topbar-ranges")).toHaveCount(0);
   await expect(page.locator(".t3-date-trigger")).toHaveCount(0);
-  await expect(page.getByLabel("Tax year")).toHaveValue("2026");
+  await expect(page.getByRole("combobox", { name: "Tax year" })).toHaveText("2026");
   await expect(page.locator(".fidelity-cost-chart .fidelity-card-head")).toContainText("USD, 2026");
   await expect(page.locator(".fidelity-cost-warning")).toContainText("left Binance on");
   await expect(page.getByRole("link", { name: "Review withdrawal" }))
@@ -161,7 +166,8 @@ test("custom range keeps dates and HIFO", async ({ page }) => {
 test("empty tax year retains open lots and chart empty state", async ({ page }) => {
   await openCostBasis(page);
   await page.getByRole("button", { name: "Tax year" }).click();
-  await page.getByLabel("Tax year").fill("2025");
+  await page.getByRole("combobox", { name: "Tax year" }).click();
+  await page.getByRole("option", { name: "2025" }).click();
   await expect(page.getByText("No sales in 2025")).toBeVisible();
   await expect(page.getByTestId("cost-desktop-table")).toContainText("Open lots");
   expect(await page.locator(".fidelity-cost-averages tbody td:first-child").allTextContents())
@@ -186,7 +192,7 @@ test("empty tax year retains open lots and chart empty state", async ({ page }) 
   await expect(page).toHaveURL(/#\/settings/, { timeout: 15_000 });
   await page.getByRole("link", { name: "Cost basis" }).click();
   await expect(page).toHaveURL(/#\/cost-basis/, { timeout: 15_000 });
-  await expect(page.getByLabel("Tax year")).toHaveValue("2025", { timeout: 15_000 });
+  await expect(page.getByRole("combobox", { name: "Tax year" })).toHaveText("2025", { timeout: 15_000 });
 });
 
 test("export popover explains both file formats", async ({ page }) => {
@@ -220,7 +226,7 @@ test("cost table headings align with their data and holding days can be edited",
   const averages = page.locator(".fidelity-cost-averages");
   await expect(averages.locator("th").first()).toHaveCSS("padding-left", "0px");
   await expect(averages.locator("th").nth(1)).toHaveCSS("text-align", "right");
-  await expect(page.getByLabel("Tax year")).toHaveCSS("font-size", "13px");
+  await expect(page.getByRole("combobox", { name: "Tax year" })).toHaveCSS("font-size", "13px");
   await expect(averages.locator("td .zero").first()).toHaveCSS("color", "rgb(155, 157, 163)");
   await expect(page.locator(".fidelity-cost-gaps th").nth(2)).toHaveCSS("text-align", "right");
   await expect(page.locator(".fidelity-cost-gaps tbody tr:not(.fidelity-gap-group) td").nth(2))
@@ -279,7 +285,41 @@ test("a saved full current tax year still shows the tax-year control", async ({ 
   });
   await openCostBasis(page);
   await expect(page.getByRole("button", { name: "Tax year" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("Tax year")).toHaveValue("2026");
+  await expect(page.getByRole("combobox", { name: "Tax year" })).toHaveText("2026");
+});
+
+test("tax year is a dropdown of transaction years that the empty state opens", async ({ page }) => {
+  await openCostBasis(page);
+  const year = page.getByRole("combobox", { name: "Tax year" });
+  await expect(page.getByRole("spinbutton", { name: "Tax year" })).toHaveCount(0);
+  await year.click();
+  const options = page.getByRole("option");
+  await expect(options.first()).toHaveText("2026");
+  const years = await options.allTextContents();
+  const earliest = await page.evaluate(async () => {
+    const [row] = await (window as any).__e2eInvoke("plugin:sql|select",
+      { query: "SELECT MIN(txnCreatedAt) AS first FROM transactions", values: [] });
+    return new Date(row.first).getFullYear();
+  });
+  expect(years).toEqual(Array.from({ length: 2026 - earliest + 1 }, (_, index) => String(2026 - index)));
+  await page.screenshot({ path: join(shots, "cost-basis-year-open.png"), animations: "disabled" });
+  await page.getByRole("option", { name: "2025" }).click();
+  await expect(year).toHaveText("2025");
+  await expect(page.getByText("No sales in 2025")).toBeVisible();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("track3-cost-basis-settings") ?? "{}").from)).toBe("2025-01-01");
+  await page.getByRole("button", { name: "Custom range" }).click();
+  await expect(page.getByRole("combobox", { name: "Tax year" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Choose another year" }).click();
+  // The dropdown opens with focus on the selected year; Escape returns focus to the trigger.
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await expect(page.getByRole("option", { name: "2025" })).toBeFocused();
+  await expect(page.locator("#cost-year")).toHaveAttribute("aria-expanded", "true");
+  await page.screenshot({ path: join(shots, "cost-basis-choose-year-open.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(year).toBeFocused();
+  await expect(year).toHaveAttribute("aria-expanded", "false");
+  await expect(year).toHaveText("2025");
 });
 
 test("Cost basis has one sync status control when sync is enabled", async ({ page }) => {

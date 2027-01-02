@@ -30,6 +30,7 @@ import EmptyState from "./empty-state";
 import SplitTransactionDialog from "./split-transaction-dialog";
 import { TinyTransactionsReview } from "./tiny-transactions-review";
 import { PageActionsSlot } from "@/components/page-actions";
+import { FitText } from "@/components/common/fit-text";
 
 type Props = {
   symbol: string;
@@ -246,7 +247,7 @@ export default function CoinFidelityView({ symbol, assetType, currency, dateRang
   const lastSourcePrefix = sources.length === 2 && sources.some((source) => !isExchangeSource(source.walletType)) && locale !== "zh" ? "a " : "";
   const saleRange = disposals.length === 0 ? t("coin.fidelity.noSalesRange") : disposals.length === 1 ? t("coin.fidelity.saleRangeOne") : t("coin.fidelity.salesRange").replace("{count}", String(disposals.length));
   const saleFifo = disposals.length === 1 ? t("coin.fidelity.saleFifoOne") : t("coin.fidelity.salesFifo").replace("{count}", String(disposals.length));
-  const metric = (label: string, main: string, sub: string, cls = "", note?: string) => <div className="coin-fidelity-metric"><span>{label}</span><strong className={main === "–" ? "zero" : cls}>{main}</strong><small>{sub}</small>{note && <small className="coin-fidelity-warning">{note}</small>}</div>;
+  const metric = (label: string, main: string, sub: string, cls = "", note?: string) => <div className="coin-fidelity-metric"><span>{label}</span><FitText as="strong" className={main === "–" ? "zero" : cls}>{main}</FitText><FitText as="small" minSize={10}>{sub}</FitText>{note && <small className="coin-fidelity-warning">{note}</small>}</div>;
   const editPriceFor = (row: Transaction) => num(row.price * currency.rate, custom ? 4 : 2);
   const openEdit = (row: Transaction) => { setSheet(undefined); setEdit(row); setEditType(row.txnType); setEditPrice(editPriceFor(row)); setEditPriceDirty(false); };
 

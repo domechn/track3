@@ -15,6 +15,7 @@ import { chartThemeColor } from "@/utils/chart-theme";
 import { BarChartIcon } from "@radix-ui/react-icons";
 import EmptyState from "./empty-state";
 import { directionChartColor } from "@/utils/color";
+import { FitText } from "@/components/common/fit-text";
 
 const palette = ["#6366f1", "#06b6d4", "#f59e0b", "#8b5cf6", "#14b8a6", "#f97316", "#ec4899", "#94a3b8"];
 function useResolvedTheme(): "light" | "dark" {
@@ -98,9 +99,9 @@ export function CostCharts({ report, quoteColor }: { report: CostBasisReport; qu
       ].map(({ key, value, rate, rateKey }) => <Card key={key} className="min-w-0">
         <CardContent className="space-y-1 p-3">
           <p className="text-xs text-muted-foreground">{t(key)}</p>
-          <p className="truncate text-lg font-semibold tabular-nums" style={{ color: value === 0 ? undefined : directionChartColor(value, quoteColor, resolvedTheme) }}>
-            {value > 0 ? "+" : ""}{value.toLocaleString(undefined, { maximumFractionDigits: 2 })} USD
-          </p>
+          <FitText as="p" className="whitespace-nowrap text-lg font-semibold tabular-nums" style={{ color: value === 0 ? undefined : directionChartColor(value, quoteColor, resolvedTheme) }}>
+            {`${value > 0 ? "+" : ""}${value.toLocaleString(undefined, { maximumFractionDigits: 2 })} USD`}
+          </FitText>
           <p className="text-[11px] text-muted-foreground tabular-nums">{rate === null ? "—" : `${rate > 0 ? "+" : ""}${rate.toFixed(1)}%`} {t(rateKey)}</p>
         </CardContent>
       </Card>)}
