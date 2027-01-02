@@ -40,6 +40,7 @@ import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, isSameDay, isSameM
 import { useTranslation } from "@/i18n";
 import ComparisonMoversPanel from "./comparison-movers-panel";
 import ComparisonFidelity from "./comparison-fidelity";
+import { FitText } from "@/components/common/fit-text";
 import { ComparisonSortSelect, sortComparisonRows, type ComparisonSort } from "./comparison-sort";
 import { StableCoinsQuery } from "@/middlelayers/datafetch/coins/stable";
 import { getConfiguration, getStableCoins } from "@/middlelayers/configuration";
@@ -688,13 +689,16 @@ const App = ({
                       <p className="text-xs text-muted-foreground">
                         {t("common.changeLabel")}
                       </p>
-                      <p
-                        className={`text-sm font-semibold tabular-nums truncate ${changeClass(totalValue.changePercent)}`}
+                      <FitText
+                        as="p"
+                        className={`block text-sm font-semibold tabular-nums whitespace-nowrap ${changeClass(totalValue.changePercent)}`}
                       >
                         {formatChangePercent(totalValue.changePercent)}
-                      </p>
-                      <p
-                        className={`text-xs tabular-nums truncate ${changeClass(
+                      </FitText>
+                      <FitText
+                        as="p"
+                        minSize={10}
+                        className={`block text-xs tabular-nums whitespace-nowrap ${changeClass(
                           totalValue.changePercent,
                         )}`}
                         title={formatDeltaValue(
@@ -706,7 +710,7 @@ const App = ({
                           totalValue.head - totalValue.base,
                           "value",
                         )}
-                      </p>
+                      </FitText>
                     </div>
                     <div className="text-right min-w-0">
                       <p className="text-xs text-muted-foreground truncate">

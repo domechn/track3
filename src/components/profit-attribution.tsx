@@ -9,6 +9,7 @@ import { useTranslation } from "@/i18n";
 import { directionBackgroundClass, directionClass } from "@/utils/color";
 import { ButtonGroup, ButtonGroupItem } from "./ui/button-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { FitText } from "@/components/common/fit-text";
 import { AttributionPager, useAttributionPage } from "./attribution-pager";
 import { sourceDisplayNames } from "./source-display-name";
 import { useLatestWalletOrdinals } from "./source-name-order";
@@ -94,7 +95,7 @@ export default function ProfitAttribution({ currency, dateRange, quoteColor }: {
       {(["totalChange", "priceEffect", "flowEffect", "residual"] as const).map((key) => (
         <div key={key} className="min-w-0 rounded-md border border-border/50 bg-muted/20 p-2">
           <div className="text-xs text-muted-foreground">{label(key)}</div>
-          <div className={`truncate text-sm font-semibold tabular-nums sm:text-base ${tone(totals[key])}`} title={exact(totals[key])}>{format(totals[key])}</div>
+          <FitText as="div" className={`whitespace-nowrap text-sm font-semibold tabular-nums sm:text-base ${tone(totals[key])}`} title={exact(totals[key])}>{format(totals[key])}</FitText>
         </div>
       ))}
     </div>
