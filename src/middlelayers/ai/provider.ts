@@ -238,14 +238,15 @@ export async function* streamChatCompletion(
   if (req.signal?.aborted) controller.abort();
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const resetTimeout = (duration = 60_000) => {
+  const idleTimeoutMs = req.idleTimeoutMs ?? 60_000;
+  const resetTimeout = (duration = idleTimeoutMs) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       timedOut = true;
       controller.abort();
     }, duration);
   };
-  resetTimeout(180_000);
+  resetTimeout(req.firstByteTimeoutMs ?? 180_000);
   const signal = controller.signal;
   try {
     let resp: Response;

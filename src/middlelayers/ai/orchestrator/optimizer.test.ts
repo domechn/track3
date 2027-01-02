@@ -32,6 +32,14 @@ beforeEach(() => {
 });
 
 describe("orchestrator.optimizer", () => {
+  it("refines through a streamed call so a long rewrite only times out when it stalls", async () => {
+    mockCallLlm.mockResolvedValue({ content: "Improved draft that is long enough", ok: true });
+    await refineOutput(baseParams, { query: "q", tasks: [], requiresRefinement: true, maxOptimizerRounds: 1 },
+      "Original draft text", dummyResults, 1);
+    expect(mockCallLlm.mock.calls[0]![0]).toMatchObject({ stream: true });
+    expect(mockCallLlm.mock.calls[0]![0].onDelta).toBeUndefined();
+  });
+
   it("returns the draft unchanged when maxRounds is 0", async () => {
     const result = await refineOutput(
       baseParams,

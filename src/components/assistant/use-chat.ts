@@ -522,6 +522,8 @@ export function useChat(options: UseChatOptions): UseChatResult {
       let yielded = false;
       const agentActivityMap = new Map<string, AgentActivity>();
       let progressThinkIndex: number | null = null;
+      // The answer block: synthesis streams into it, refinement replaces it.
+      let answerIndex: number | null = null;
 
       for await (const ev of events) {
         if (signal.aborted) break;
@@ -591,14 +593,21 @@ export function useChat(options: UseChatOptions): UseChatResult {
             break;
           }
           case "text": {
-            const last = blocks[blocks.length - 1];
-            if (last?.kind === "text") {
-              blocks[blocks.length - 1] = {
-                kind: "text",
-                text: last.text + ev.delta,
-              };
+            const answer = answerIndex === null ? undefined : blocks[answerIndex];
+            if (answer?.kind === "text") {
+              blocks[answerIndex!] = { kind: "text", text: answer.text + ev.delta };
             } else {
+              answerIndex = blocks.length;
               blocks.push({ kind: "text", text: ev.delta });
+            }
+            break;
+          }
+          case "text_replace": {
+            if (answerIndex !== null && blocks[answerIndex]?.kind === "text") {
+              blocks[answerIndex] = { kind: "text", text: ev.text };
+            } else {
+              answerIndex = blocks.length;
+              blocks.push({ kind: "text", text: ev.text });
             }
             break;
           }

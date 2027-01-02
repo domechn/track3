@@ -27,4 +27,15 @@ describe("splitRequestError", () => {
   it("ignores a marker the model wrote in the middle of a line", () => {
     expect(splitRequestError("Logs that contain [error] lines are skipped.")).toBeNull();
   });
+
+  it("marks a failed synthesis step and whether it timed out", () => {
+    expect(splitRequestError("\n\n[error] Synthesis failed: AI request timed out")).toEqual({
+      before: "", detail: "Synthesis failed: AI request timed out", httpStatus: undefined,
+      stage: "synthesis", timedOut: true,
+    });
+    expect(splitRequestError("[error] Synthesis failed: LLM call failed (400): too long")).toMatchObject({
+      stage: "synthesis", timedOut: false,
+    });
+    expect(splitRequestError("[error] stream timed out")?.stage).toBeUndefined();
+  });
 });

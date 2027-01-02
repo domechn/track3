@@ -14,7 +14,9 @@
 import { analyzeQuery } from "./analyzer";
 import { executePlan } from "./scheduler";
 import { synthesizeResults } from "./synthesizer";
+import type { SynthesisOutput } from "./synthesizer";
 import { refineOutput, shouldOptimize } from "./optimizer";
+import { SYNTHESIS_FAILED_PREFIX } from "./types";
 import type {
   AnalysisPlan,
   LlmCallParams,
@@ -96,22 +98,38 @@ export async function* orchestrateQuery(
     return;
   }
 
-  // ── 3. Synthesize ──
+  // ── 3. Synthesize (streamed into the chat as it arrives) ──
   yield { kind: "synthesizing" };
 
   const llmParams = llmParamsFromOptions(options);
-  const synth = await synthesizeResults(
+  const synthesis = withDeltas<SynthesisOutput>((onDelta) => synthesizeResults(
     llmParams,
     plan,
     collectedResults,
-    { historySnapshot, contextSize: options.contextSize },
-  );
+    { historySnapshot, contextSize: options.contextSize, onDelta },
+  ));
+  let synth: SynthesisOutput;
+  while (true) {
+    const step = await synthesis.next();
+    if (step.done) {
+      synth = step.value;
+      break;
+    }
+    if (!options.signal?.aborted) yield { kind: "text", delta: step.value };
+  }
 
   if (options.signal?.aborted) {
     yield { kind: "done" };
     return;
   }
 
+  if (!synth.ok) {
+    // Keep whatever streamed; the chat turns this into a localized
+    // failure notice with a retry button.
+    yield { kind: "error", message: `${SYNTHESIS_FAILED_PREFIX} ${synth.error ?? "unknown error"}` };
+    yield { kind: "done" };
+    return;
+  }
 
   // ── 4. Optimize (self-critique loop) ──
   const optimize = shouldOptimize(plan);
@@ -141,18 +159,58 @@ export async function* orchestrateQuery(
     }
   }
 
-  // ── 5. Stream final text ──
-  if (finalText.trim()) {
+  if (options.signal?.aborted) {
+    yield { kind: "done" };
+    return;
+  }
+
+  // ── 5. Final text ──
+  if (!finalText.trim()) {
+    const fallback =
+      "I analysed your portfolio but couldn't generate a summary. The data is available in the agent results above.";
+    yield synth.streamed ? { kind: "text_replace", text: fallback } : { kind: "text", delta: fallback };
+  } else if (!synth.streamed) {
     yield { kind: "text", delta: finalText };
-  } else {
-    yield {
-      kind: "text",
-      delta:
-        "I analysed your portfolio but couldn't generate a summary. The data is available in the agent results above.",
-    };
+  } else if (finalText !== synth.text) {
+    yield { kind: "text_replace", text: finalText };
   }
 
   yield { kind: "done" };
+}
+
+/**
+ * Run `run` and yield the text it reports through `onDelta` while it is
+ * still working; pieces that arrive between two reads are joined. The
+ * generator's return value is the result of `run`.
+ */
+async function* withDeltas<T>(
+  run: (onDelta: (delta: string) => void) => Promise<T>,
+): AsyncGenerator<string, T> {
+  const queue: string[] = [];
+  let wake: (() => void) | undefined;
+  let finished = false;
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown } | undefined;
+  run((delta) => {
+    queue.push(delta);
+    wake?.();
+  }).then(
+    (value) => { outcome = { ok: true, value }; },
+    (error) => { outcome = { ok: false, error }; },
+  ).finally(() => {
+    finished = true;
+    wake?.();
+  });
+  while (true) {
+    if (queue.length > 0) {
+      yield queue.splice(0).join("");
+      continue;
+    }
+    if (finished) break;
+    await new Promise<void>((resolve) => { wake = resolve; });
+    wake = undefined;
+  }
+  if (!outcome || !outcome.ok) throw outcome?.error;
+  return outcome.value;
 }
 
 

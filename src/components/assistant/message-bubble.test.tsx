@@ -218,6 +218,22 @@ describe("MessageBubble", () => {
       expect(alert).not.toHaveTextContent("BTC is up.");
       expect(screen.queryByText(/\[error\]/)).toBeNull();
     });
+
+    it("explains a synthesis timeout with its own copy and a Retry button", async () => {
+      const onRetry = vi.fn();
+      failed("\n\n[error] Synthesis failed: AI request timed out", onRetry);
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("fidelity.assistant.synthesisFailed");
+      expect(alert).toHaveTextContent("fidelity.assistant.synthesisTimeout");
+      expect(alert).not.toHaveTextContent("fidelity.assistant.genericRequestError");
+      await userEvent.click(screen.getByRole("button", { name: "fidelity.assistant.retry" }));
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses the general synthesis copy for other synthesis failures", () => {
+      failed("\n\n[error] Synthesis failed: LLM call failed (400): too long");
+      expect(screen.getByRole("alert")).toHaveTextContent("fidelity.assistant.synthesisError");
+    });
   });
 
   describe("agent activity after the turn ended", () => {

@@ -12,7 +12,8 @@ import MarkdownRenderer from "./markdown-renderer";
 import type { AssistantBlock, ChatMessage } from "./use-chat";
 import UsageLabel from "./usage-label";
 import ActionCard from "./action-card";
-import { isRequestError, splitRequestError } from "./request-error";
+import { isRequestError, requestErrorCopyKeys, splitRequestError } from "./request-error";
+import type { RequestError } from "./request-error";
 import type { CurrencyRateDetail } from "@/middlelayers/types";
 
 function stripThinkTags(s: string): string {
@@ -143,7 +144,7 @@ function renderAssistantBlock(block: AssistantBlock, idx: number, isStreaming?: 
     const failure = splitRequestError(block.text);
     if (failure) return <Fragment key={idx}>
       {failure.before && <div className="markdown-content"><MarkdownRenderer content={stripThinkTags(failure.before)} /></div>}
-      <AssistantRequestError detail={failure.detail} status={failure.httpStatus} onRetry={onRetry} />
+      <AssistantRequestError failure={failure} onRetry={onRetry} />
     </Fragment>;
     return (
       <div key={idx} className="markdown-content">
@@ -177,13 +178,15 @@ function renderAssistantBlock(block: AssistantBlock, idx: number, isStreaming?: 
   }
 }
 
-function AssistantRequestError({ detail, status, onRetry }: { detail: string; status?: string; onRetry?: () => void }) {
+function AssistantRequestError({ failure, onRetry }: { failure: RequestError; onRetry?: () => void }) {
   const { t } = useTranslation();
+  const { detail } = failure;
+  const copy = requestErrorCopyKeys(failure);
   return <div className="t3-assistant-request-error" role="alert">
     <ExclamationTriangleIcon aria-hidden="true" />
     <div>
-      <b>{t("fidelity.assistant.requestFailed")}</b>
-      <p>{t(status === "429" ? "fidelity.assistant.rateLimitError" : "fidelity.assistant.genericRequestError")}</p>
+      <b>{t(copy.title)}</b>
+      <p>{t(copy.body)}</p>
       <div className="t3-assistant-request-error-actions">
         <button type="button" onClick={onRetry} disabled={!onRetry}><ReloadIcon aria-hidden="true" />{t("fidelity.assistant.retry")}</button>
         <Link to="/settings/assistant">{t("fidelity.assistant.settings")}</Link>

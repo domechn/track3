@@ -17,7 +17,7 @@ import PhoneActionCard from "@/mobile/components/assistant/phone-action-card";
 import { isIOS } from "@/utils/platform";
 import { FidelityIcon } from "@/mobile/components/fidelity-icon";
 import type { CurrencyRateDetail } from "@/middlelayers/types";
-import { isRequestError, splitRequestError } from "@/components/assistant/request-error";
+import { isRequestError, requestErrorCopyKeys, splitRequestError } from "@/components/assistant/request-error";
 
 function stripThinkTags(s: string): string {
   return s.replace(/<\/?think\s*>/gi, "").trim();
@@ -147,13 +147,14 @@ function renderAssistantBlock(block: AssistantBlock, idx: number, isStreaming?: 
     const failure = isIOS() ? splitRequestError(block.text) : null;
     if (failure) {
       const { before, detail } = failure;
+      const copy = requestErrorCopyKeys(failure, "fidelity.assistant.messageSaved");
       return <div key={idx}>
         {before && <MarkdownRenderer content={stripThinkTags(before)} signedValues />}
         <div className="fidelity-chat-error" role="alert">
           <FidelityIcon name="alert" />
           <div>
-            <strong>{t?.("fidelity.assistant.requestFailed")}</strong>
-            <p>{t?.("fidelity.assistant.messageSaved")}</p>
+            <strong>{t?.(copy.title)}</strong>
+            <p>{t?.(copy.body)}</p>
             <div className="fidelity-chat-error-actions">
               <button type="button" onClick={onRetry}><FidelityIcon name="refresh" />{t?.("fidelity.assistant.retry")}</button>
               <Link to="/settings/assistant">{t?.("fidelity.assistant.aiSettings")}</Link>

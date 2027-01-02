@@ -100,8 +100,12 @@ export async function refineOutput(
 
   for (let round = 0; round < Math.min(maxRounds, 3); round++) {
     const prompt = buildOptimizerPrompt();
+    // Streamed for the idle timeout only; the draft stays on screen and is
+    // replaced once, after the whole improved answer has arrived.
     const llmResult = await callLlm({
       ...params,
+      stream: true,
+      onDelta: undefined,
       temperature: 0.2, // low temperature for reliable improvement
       messages: [
         { role: "system", content: prompt },

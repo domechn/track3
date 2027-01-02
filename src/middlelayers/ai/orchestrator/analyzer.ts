@@ -71,6 +71,11 @@ function buildAnalyzerPrompt(
   ].join("\n");
 }
 
+// The plan is a short JSON reply, so it keeps one total deadline, but a
+// reasoning model may think for a while first. A failed plan falls back
+// to the normal chat loop; the stop button still cancels through `signal`.
+export const PLANNER_TIMEOUT_MS = 90_000;
+
 // ── Public API ──
 
 export async function analyzeQuery(
@@ -86,7 +91,7 @@ export async function analyzeQuery(
       { role: "system", content: prompt },
       { role: "user", content: `Recent conversation context:\n${historySnapshot || "(none)"}\n\nUser query:\n${query}` },
     ],
-  });
+  }, PLANNER_TIMEOUT_MS);
 
   if (!result.ok || !result.content) {
     // Fall back to simplest possible plan: let the model figure it out
