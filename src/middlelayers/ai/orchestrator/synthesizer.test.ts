@@ -90,7 +90,7 @@ describe("orchestrator.synthesizer", () => {
     expect(output.text).toBe("Your portfolio is valued at $10,000 across 5 assets.");
   });
 
-  it("falls through to concatenated summaries when LLM call fails", async () => {
+  it("reports a failed LLM call instead of passing raw tool summaries off as the answer", async () => {
     mockCallLlm.mockResolvedValue({
       content: "",
       ok: false,
@@ -118,8 +118,26 @@ describe("orchestrator.synthesizer", () => {
 
     const output = await synthesizeResults(baseParams, dummyPlan, results);
 
-    expect(output.text).toContain("Summary result A");
-    expect(output.text).toContain("Health score result B");
+    expect(output).toMatchObject({ ok: false, error: "LLM error" });
+    expect(output.text).not.toContain("Summary result A");
+    expect(output.text).not.toContain("Health score result B");
+    expect(output.text).not.toContain("synthesis failed");
+  });
+
+  it("streams synthesis with an idle timeout and forwards each delta", async () => {
+    mockCallLlm.mockImplementation(async (params) => {
+      params.onDelta?.("Hello ");
+      params.onDelta?.("world");
+      return { content: "Hello world", ok: true };
+    });
+    const deltas: string[] = [];
+    const output = await synthesizeResults(baseParams, dummyPlan, [
+      { id: "t1", skillName: "x", status: "completed", description: "d", data: {}, text: "t" },
+    ], { onDelta: (delta) => deltas.push(delta) });
+    expect(mockCallLlm.mock.calls[0]![0]).toMatchObject({ stream: true });
+    expect(mockCallLlm.mock.calls[0]![1]).toBeUndefined();
+    expect(deltas).toEqual(["Hello ", "world"]);
+    expect(output).toMatchObject({ ok: true, text: "Hello world", streamed: true });
   });
 
   it("includes the conversation history in the synthesis prompt", async () => {
@@ -222,14 +240,19 @@ describe("orchestrator.synthesizer", () => {
     expect(prompt.length - dataStart).toBeLessThanOrEqual(8192 * 2.5 * 0.6 + 300);
   });
 
-  it("surfaces the LLM error in the fallback text", async () => {
-    mockCallLlm.mockResolvedValue({ content: "", ok: false, error: "LLM call failed (400): too long" });
+  it("keeps the redacted LLM error and any streamed partial text", async () => {
+    mockCallLlm.mockImplementation(async (params) => {
+      params.onDelta?.("Half an ans");
+      return { content: "Half an ans", ok: false, error: "LLM call failed (400): sk-test too long" };
+    });
     const results: SubTaskResult[] = [
       { id: "t1", skillName: "x", status: "completed", description: "d", data: {}, text: "Summary A" },
     ];
-    const output = await synthesizeResults(baseParams, dummyPlan, results);
-    expect(output.text).toContain("Summary A");
-    expect(output.text).toContain("synthesis failed");
+    const output = await synthesizeResults(baseParams, dummyPlan, results, { onDelta: () => {} });
+    expect(output).toMatchObject({ ok: false, text: "Half an ans", streamed: true });
+    expect(output.error).toContain("too long");
+    expect(output.error).not.toContain("sk-test");
+    expect(output.text).not.toContain("Summary A");
   });
 
   it("keeps tool output out of system instructions", async () => {

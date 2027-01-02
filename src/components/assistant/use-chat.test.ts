@@ -204,6 +204,36 @@ describe("useChat", () => {
     ]));
     expect(streamChatCompletion).not.toHaveBeenCalled();
   });
+  it("streams the orchestrated answer into one block and swaps in the refined version", async () => {
+    vi.mocked(orchestrateQuery).mockImplementation(async function* () {
+      yield { kind: "agent_start", taskId: "t1", skillName: "cost-basis", description: "Cost basis" };
+      yield { kind: "synthesizing" };
+      yield { kind: "text", delta: "Draft " };
+      yield { kind: "text", delta: "answer" };
+      yield { kind: "optimizing", round: 1, totalRounds: 1 };
+      yield { kind: "text_replace", text: "Refined answer" };
+      yield { kind: "done" };
+    });
+    const { result } = renderHook(() => useChat({ config, baseCurrency }));
+    await act(async () => { await result.current.send("gaps"); });
+    const assistant = result.current.messages.at(-1);
+    const texts = assistant?.role === "assistant" ? assistant.blocks.filter((block) => block.kind === "text") : [];
+    expect(texts).toEqual([{ kind: "text", text: "Refined answer" }]);
+  });
+  it("keeps streamed text and adds a synthesis failure marker instead of tool output", async () => {
+    vi.mocked(orchestrateQuery).mockImplementation(async function* () {
+      yield { kind: "synthesizing" };
+      yield { kind: "text", delta: "Partial" };
+      yield { kind: "error", message: "Synthesis failed: AI request timed out" };
+      yield { kind: "done" };
+    });
+    const { result } = renderHook(() => useChat({ config, baseCurrency }));
+    await act(async () => { await result.current.send("gaps"); });
+    const assistant = result.current.messages.at(-1);
+    const texts = assistant?.role === "assistant" ? assistant.blocks.flatMap((block) => block.kind === "text" ? [block.text] : []) : [];
+    expect(texts).toEqual(["Partial", "\n\n[error] Synthesis failed: AI request timed out"]);
+    expect(streamChatCompletion).not.toHaveBeenCalled();
+  });
   it("resumes a saved summary, advances it, and gives the next request the new summary", async () => {
     const initialMessages: ChatMessage[] = Array.from({ length: 12 }, (_, i) => i % 2
       ? { role: "assistant", blocks: [{ kind: "text", text: `${i} answer ${"word ".repeat(30)}` }] }

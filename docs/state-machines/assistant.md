@@ -36,7 +36,8 @@ stateDiagram-v2
 | a newer turn owns `abortRef` | - | - | the older turn's cleanup leaves the flags alone |
 
 `data-state="streaming"` covers `streaming`, `deciding` and `continuation`.
-Timers: provider connect 180 s, stream idle 60 s (`src/middlelayers/ai/provider.ts`); one-shot calls 30 s, summaries 10 s (`orchestrator/llm.ts`).
+Timers: provider connect 180 s, stream idle 60 s (`src/middlelayers/ai/provider.ts`). Orchestrator synthesis and refinement stream with the same connect and idle timers (`callLlm` with `stream: true` in `orchestrator/llm.ts`), so a slow model that keeps sending is never cut off; the planner has 90 s in total, summaries 10 s, other one-shot calls 30 s.
+Synthesis text streams into the answer block as it arrives; a successful refinement replaces that block once (`text_replace`).
 Agent activity rows pulse only while their reply is streaming.
 
 Tests: `use-chat-actions.test.ts`, `use-chat.test.ts`, both `chat-page.test.tsx`.
@@ -60,6 +61,7 @@ stateDiagram-v2
 | no marker | ok | markdown |
 | marker, no 429 | failed | text before the marker, error card with generic copy, Retry |
 | marker, `HTTP 429` or `status 429` | failed (rate limited) | text before the marker, error card with rate-limit copy (desktop), Retry |
+| marker, detail starts `Synthesis failed:` | failed (synthesis) | text streamed before the failure, error card "The answer could not be written" with timeout or general copy, Retry. Tool summaries stay in the agent activity rows and are not copied into the answer. |
 
 The chat header says "Request failed" only when the last reply failed.
 

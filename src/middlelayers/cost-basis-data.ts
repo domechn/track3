@@ -1,4 +1,4 @@
-import type { CostBasisMethod } from "./cost-basis";
+import type { CostBasisEvent, CostBasisMethod } from "./cost-basis";
 import type { CostBasisReport } from "./cost-basis-report";
 import { fromStoredTransactions } from "./cost-basis";
 import { buildCostBasisReport, serializeRealizedGains } from "./cost-basis-report";
@@ -9,9 +9,17 @@ import { format } from "date-fns";
 import { redactForExport, redactSecrets } from "./security/redact";
 import { exportFile } from "@/utils/export-file";
 
-export async function loadCostBasisReport(
-  options: { method: CostBasisMethod; from?: string; to?: string; holdingPeriodDays?: number },
-): Promise<CostBasisReport> {
+type CostBasisReportOptions = { method: CostBasisMethod; from?: string; to?: string; holdingPeriodDays?: number };
+
+export async function loadCostBasisReport(options: CostBasisReportOptions): Promise<CostBasisReport> {
+  return (await loadCostBasisLedger(options)).report;
+}
+
+// The report plus the ledger events it was built from (read-only), so a
+// caller can look up the price, wallet and type behind each warning.
+export async function loadCostBasisLedger(
+  options: CostBasisReportOptions,
+): Promise<{ report: CostBasisReport; events: CostBasisEvent[] }> {
   const [transactions, snapshots] = await Promise.all([
     TRANSACTION_HANDLER.listTransactions(),
     ASSET_HANDLER.listAssets(1),
@@ -35,7 +43,8 @@ export async function loadCostBasisReport(
     !options.to || !Number.isFinite(Date.parse(transaction.txnCreatedAt)) ||
     format(new Date(transaction.txnCreatedAt), "yyyy-MM-dd") <= options.to,
   );
-  return buildCostBasisReport(fromStoredTransactions(included), { ...options, prices });
+  const events = fromStoredTransactions(included);
+  return { report: buildCostBasisReport(events, { ...options, prices }), events };
 }
 
 export async function exportCostBasisReport(

@@ -67,6 +67,17 @@ export interface LlmCallParams {
   advanced?: import("../../types").AIAdvancedOptions;
   signal?: AbortSignal;
   onUsage?: (usage: import("../budget").TokenUsage) => void;
+  /**
+   * Stream the completion and time out only when the response stalls
+   * (no first byte within firstByteTimeoutMs, or no chunk within
+   * idleTimeoutMs), instead of after a fixed total. Endpoints that ignore
+   * `stream` and answer with plain JSON still work.
+   */
+  stream?: boolean;
+  /** Called with each visible text piece while streaming. */
+  onDelta?: (delta: string) => void;
+  firstByteTimeoutMs?: number;
+  idleTimeoutMs?: number;
 }
 
 export interface LlmCallResult {
@@ -86,8 +97,13 @@ export type OrchestratorEvent =
   | { kind: "synthesizing" }
   | { kind: "optimizing"; round: number; totalRounds: number }
   | { kind: "text"; delta: string }
+  /** Replaces the answer text streamed so far (refinement finished). */
+  | { kind: "text_replace"; text: string }
   | { kind: "error"; message: string }
   | { kind: "done" };
+
+/** Error events from the synthesis step start with this; the chat shows a dedicated message. */
+export const SYNTHESIS_FAILED_PREFIX = "Synthesis failed:";
 
 // ── Orchestrator options ──
 

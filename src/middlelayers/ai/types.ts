@@ -53,6 +53,10 @@ export type StreamRequest = {
   // when true, the provider should issue a tiny smoke-test request
   // (used by the Settings → AI "Test Connection" button).
   probe?: boolean;
+  // Time allowed before the response starts (default 180 s) and between
+  // stream chunks once it has (default 60 s). Each chunk resets the idle timer.
+  firstByteTimeoutMs?: number;
+  idleTimeoutMs?: number;
 };
 
 export type StreamOptions = {

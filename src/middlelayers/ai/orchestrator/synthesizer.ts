@@ -23,6 +23,11 @@ export type SynthesisOptions = {
   contextSize?: number;
 };
 
+export type SynthesisStreamOptions = SynthesisOptions & {
+  /** Receives answer text as the model streams it. */
+  onDelta?: (delta: string) => void;
+};
+
 const DEFAULT_CONTEXT_SIZE = 8192;
 const DATA_SHARE_OF_CONTEXT = 0.6;
 const MIN_TOKENS_PER_AGENT = 48;
@@ -96,27 +101,43 @@ function buildSynthesisPrompt(): string {
 // ── Public API ──
 
 export interface SynthesisOutput {
+  /** The answer, or on failure only the part that streamed before it. */
   text: string;
+  ok: boolean;
+  /** Redacted reason when ok is false. */
+  error?: string;
+  /** True when some of `text` already went out through onDelta. */
+  streamed: boolean;
 }
 
 export async function synthesizeResults(
   params: LlmCallParams,
   plan: AnalysisPlan,
   results: SubTaskResult[],
-  options: SynthesisOptions = {},
+  options: SynthesisStreamOptions = {},
 ): Promise<SynthesisOutput> {
   const completed = results.filter((r) => r.status === "completed");
 
   if (completed.length === 0) {
     return {
       text: "I wasn't able to gather any data to answer your question. Please check your portfolio configuration.",
+      ok: true,
+      streamed: false,
     };
   }
 
   const prompt = buildSynthesisPrompt();
   const secrets = [params.apiKey, ...(params.secrets ?? [])];
+  let streamed = false;
+  // Streamed with an idle timeout: a long answer from a slow model is
+  // written into the chat as it arrives instead of failing at a deadline.
   const llmResult = await callLlm({
     ...params,
+    stream: true,
+    onDelta: (delta) => {
+      streamed = true;
+      options.onDelta?.(delta);
+    },
     temperature: 0.3,
     messages: [
       { role: "system", content: prompt },
@@ -125,15 +146,16 @@ export async function synthesizeResults(
   });
 
   if (!llmResult.ok || !llmResult.content) {
-    // Fallback: concatenate agent summaries, and say why so a failing
-    // endpoint is not mistaken for a finished answer.
-    const text = completed
-      .map((r) => sanitizeUntrustedText(r.text ?? "", secrets))
-      .filter(Boolean)
-      .join("\n\n");
-    const reason = llmResult.error ? `\n\n[synthesis failed: ${redactSecrets(llmResult.error, secrets)}]` : "";
-    return { text: (text || "Analysis complete. See data above.") + reason };
+    // Tool summaries are already visible in the agent activity block, so
+    // the caller reports the failure (with retry) instead of presenting
+    // raw English tool text as if it were the answer.
+    return {
+      text: llmResult.content,
+      ok: false,
+      error: redactSecrets(llmResult.error ?? "LLM response did not contain text", secrets),
+      streamed,
+    };
   }
 
-  return { text: llmResult.content };
+  return { text: llmResult.content, ok: true, streamed };
 }

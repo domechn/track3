@@ -42,6 +42,12 @@ afterEach(() => {
 });
 
 describe("orchestrator.analyzer", () => {
+  it("gives a slow planner more than the old 30 second total", async () => {
+    mockCallLlm.mockResolvedValue({ content: "", ok: false, error: "x" });
+    await analyzeQuery({ endpoint: "https://test.com", apiKey: "", model: "m", messages: [] }, "q", "");
+    expect(mockCallLlm.mock.calls[0]![1]).toBeGreaterThanOrEqual(90_000);
+  });
+
   it("returns a fallback plan when LLM call fails", async () => {
     mockCallLlm.mockResolvedValue({
       content: "",
