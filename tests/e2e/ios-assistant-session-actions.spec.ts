@@ -74,6 +74,14 @@ for (const device of devices) {
       await page.addStyleTag({ content: '[data-testid="chat-thread"] table td { padding-block: 20px !important; }' });
       await expect.poll(() => threadGap(page), { timeout: 5_000 }).toBeLessThan(5);
       await page.screenshot({ path: `${shots}/${device.name}-thread.png` });
+
+      // A reader who scrolled up is not pulled back down when content grows.
+      await page.getByTestId("chat-card").locator("[data-radix-scroll-area-viewport]").first()
+        .evaluate((node) => { node.scrollTop = Math.max(0, node.scrollTop - 1500); });
+      await expect.poll(() => threadGap(page)).toBeGreaterThan(1000);
+      await page.addStyleTag({ content: '[data-testid="chat-thread"] table td { padding-block: 26px !important; }' });
+      await page.waitForTimeout(400);
+      expect(await threadGap(page)).toBeGreaterThan(1000);
     } finally {
       await context.close();
     }

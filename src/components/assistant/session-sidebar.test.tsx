@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SessionSidebar from "./session-sidebar";
@@ -221,7 +221,7 @@ describe("SessionSidebar", () => {
 
     // The dialog should open with delete text
     expect(screen.getByText("Delete conversation?")).toBeTruthy();
-    await userEvent.click(screen.getByRole("alertdialog").querySelector("button:last-child") as HTMLElement);
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
     expect(onDelete).toHaveBeenCalledWith("d1");
   });
 

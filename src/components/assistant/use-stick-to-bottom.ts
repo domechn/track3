@@ -16,16 +16,20 @@ function viewportOf(content: HTMLElement | null): HTMLElement | null {
  *   browser's scroll anchoring, which WebKit does not have.
  * - Scrolling away from the end stops following until the reader returns to it or a new turn starts.
  * - While `hold` is true (a reply that is only thinking so far) growth is not followed.
+ * - `followWhile`, checked on each resize, follows growth even after the reader scrolled away
+ *   (the iOS keyboard opening while the reader types).
  *
  * Scrolls are instant: a smooth scroll emits scroll events far from the end, which would read as
  * the reader scrolling away and stop the thread short of its end.
  */
 export function useStickToBottom(contentRef: RefObject<HTMLElement | null>, {
-  turns, revision, hold = false,
-}: { turns: number; revision: unknown; hold?: boolean }) {
+  turns, revision, hold = false, followWhile,
+}: { turns: number; revision: unknown; hold?: boolean; followWhile?: () => boolean }) {
   const stuckRef = useRef(true);
   const holdRef = useRef(hold);
   holdRef.current = hold;
+  const followWhileRef = useRef(followWhile);
+  followWhileRef.current = followWhile;
   const turnsRef = useRef(0);
 
   const toEnd = () => {
@@ -45,7 +49,8 @@ export function useStickToBottom(contentRef: RefObject<HTMLElement | null>, {
     let observer: ResizeObserver | undefined;
     if (typeof ResizeObserver !== "undefined") {
       observer = new ResizeObserver(() => {
-        if (stuckRef.current && !holdRef.current && turnsRef.current > 0) viewport.scrollTop = viewport.scrollHeight;
+        if (turnsRef.current === 0) return;
+        if ((stuckRef.current && !holdRef.current) || followWhileRef.current?.()) viewport.scrollTop = viewport.scrollHeight;
       });
       observer.observe(content);
       observer.observe(viewport);
