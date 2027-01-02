@@ -51,12 +51,20 @@ export function notifySessionUpdate(sessionId: string): void {
   for (const cb of sessionUpdateListeners.get(sessionId) ?? []) cb(sessionId);
 }
 
+/**
+ * `chat_sessions.pinned` holds the list state: 0 = in the list, 1 = pinned, 2 = archived.
+ * Archive reuses the column so it needs no migration and the sync object keeps its shape.
+ * 0.9.34 and older read 2 as 0 (a normal chat) and write 0 back when they next change the row.
+ */
+export const SESSION_ARCHIVED = 2 as const;
+export type SessionListState = 0 | 1 | typeof SESSION_ARCHIVED;
+
 export type ChatSessionMeta = {
   id: string;
   title: string;
   createdAt: string;
   updatedAt: string;
-  pinned: 0 | 1;
+  pinned: SessionListState;
   messageCount: number;
   preview: string;
 };
@@ -109,13 +117,21 @@ function asNumber(v: unknown): number {
   return 0;
 }
 
+function listState(value: number): SessionListState {
+  return value === 1 || value === SESSION_ARCHIVED ? value : 0;
+}
+
+export function isArchivedSession(meta: Pick<ChatSessionMeta, "pinned">): boolean {
+  return meta.pinned === SESSION_ARCHIVED;
+}
+
 function normalizeMeta(row: Record<string, unknown>): ChatSessionMeta {
   return {
     id: asString(row.id),
     title: asString(row.title),
     createdAt: asString(row.createdAt),
     updatedAt: asString(row.updatedAt),
-    pinned: asNumber(row.pinned) === 1 ? 1 : 0,
+    pinned: listState(asNumber(row.pinned)),
     messageCount: asNumber(row.messageCount),
     preview: asString(row.preview),
   };
@@ -359,6 +375,17 @@ export async function togglePin(id: string, pinned: 0 | 1): Promise<void> {
     const meta = normalizeMeta(metaRow);
     await saveModelsToDatabase<ChatSessionMeta>(SESSIONS_TABLE, [
       { ...meta, pinned, updatedAt: nowIso() },
+    ]);
+  });
+}
+
+export async function setSessionArchived(id: string, archived: boolean): Promise<void> {
+  await runWithEncryptionWriteGate(async () => {
+    const rows = await selectFromDatabase<Record<string, unknown>>(SESSIONS_TABLE, { id });
+    if (!rows[0]) return;
+    // Archiving a pinned chat unpins it; unarchiving returns it to the plain list.
+    await saveModelsToDatabase<ChatSessionMeta>(SESSIONS_TABLE, [
+      { ...normalizeMeta(rows[0]), pinned: archived ? SESSION_ARCHIVED : 0, updatedAt: nowIso() },
     ]);
   });
 }

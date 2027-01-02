@@ -9,8 +9,17 @@ import { getRebalanceProfile, loadRebalanceHoldings } from "@/middlelayers/rebal
 import { queryHistoricalPage } from "@/middlelayers/charts";
 import { listAlertRules, listAlertHistory } from "@/middlelayers/alerts";
 
-export function useAssistantAttention(sessions: ChatSessionMeta[]): boolean {
-  const [attention, setAttention] = useState(false);
+export type AssistantAttentionState = {
+  /** An unread alert, or a pending approval that has not expired, in any chat (archived ones included). */
+  attention: boolean;
+  /** Chats holding a pending approval that has not expired, so the chat list can surface them. */
+  pendingSessionIds: ReadonlySet<string>;
+};
+
+const noPending: ReadonlySet<string> = new Set();
+
+export function useAssistantAttentionState(sessions: ChatSessionMeta[]): AssistantAttentionState {
+  const [state, setState] = useState<AssistantAttentionState>({ attention: false, pendingSessionIds: noPending });
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -21,15 +30,19 @@ export function useAssistantAttention(sessions: ChatSessionMeta[]): boolean {
     ]).then(([history, loaded]) => {
       if (cancelled) return;
       const unread = history.some((item) => !item.acknowledgedAt);
-      const expirations = loaded.flatMap((session) => (session?.messages ?? []).flatMap((message) =>
+      const expirations = loaded.flatMap((session, index) => (session?.messages ?? []).flatMap((message) =>
         message.role === "assistant" ? message.blocks.flatMap((block) =>
-          block.kind === "pending_action" && block.status === "pending" ? [Date.parse(block.expiresAt)] : []) : []));
+          block.kind === "pending_action" && block.status === "pending"
+            ? [{ id: recent[index].id, expiry: Date.parse(block.expiresAt) }] : []) : []));
       const refresh = () => {
         if (cancelled) return;
         const now = Date.now();
-        const future = expirations.filter((expiry) => expiry > now);
-        setAttention(unread || future.length > 0);
-        if (future.length) timer = setTimeout(refresh, Math.min(...future) - now + 1);
+        const future = expirations.filter(({ expiry }) => expiry > now);
+        const ids = new Set(future.map(({ id }) => id));
+        setState((previous) => previous.attention === (unread || future.length > 0)
+          && previous.pendingSessionIds.size === ids.size && [...ids].every((id) => previous.pendingSessionIds.has(id))
+          ? previous : { attention: unread || future.length > 0, pendingSessionIds: ids.size ? ids : noPending });
+        if (future.length) timer = setTimeout(refresh, Math.min(...future.map(({ expiry }) => expiry)) - now + 1);
       };
       refresh();
     });
@@ -38,7 +51,11 @@ export function useAssistantAttention(sessions: ChatSessionMeta[]): boolean {
       clearTimeout(timer);
     };
   }, [sessions]);
-  return attention;
+  return state;
+}
+
+export function useAssistantAttention(sessions: ChatSessionMeta[]): boolean {
+  return useAssistantAttentionState(sessions).attention;
 }
 
 export default function AssistantContextPanel({ config, sessions, baseCurrency, onCollapse, collapseRef, controlsId = "assistant-context", translate }: {

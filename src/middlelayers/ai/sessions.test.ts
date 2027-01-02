@@ -623,6 +623,69 @@ describe("chat sessions middlelayer", () => {
     expect(mocks.dbState.rows.find((r) => r.id === "uuid-1").pinned).toBe(0);
   });
 
+  it("archives a chat in the existing pinned column and restores it", async () => {
+    const sessions = await import("./sessions");
+    mocks.dbState.rows.push({
+      id: "uuid-1", title: "", createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z",
+      pinned: 1, messageCount: 0, preview: "",
+    });
+    await sessions.setSessionArchived("uuid-1", true);
+    const archived = mocks.dbState.rows.find((r) => r.id === "uuid-1");
+    // Stored as pinned = 2: no new column and no new key in the row or the sync object.
+    expect(archived).toEqual(expect.objectContaining({ pinned: 2 }));
+    expect(Object.keys(archived).sort()).toEqual(["createdAt", "id", "messageCount", "pinned", "preview", "title", "updatedAt"]);
+    expect(archived.updatedAt > "2024-01-01T00:00:00.000Z").toBe(true);
+    const [listed] = await sessions.listSessions();
+    expect(listed.pinned).toBe(2);
+    expect(sessions.isArchivedSession(listed)).toBe(true);
+    await sessions.setSessionArchived("uuid-1", false);
+    expect(mocks.dbState.rows.find((r) => r.id === "uuid-1").pinned).toBe(0);
+    expect(sessions.isArchivedSession((await sessions.listSessions())[0])).toBe(false);
+  });
+
+  it("keeps the archived flag when other metadata changes", async () => {
+    const sessions = await import("./sessions");
+    mocks.dbState.rows.push({
+      id: "uuid-1", title: "", createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z",
+      pinned: 2, messageCount: 0, preview: "",
+    });
+    mocks.exists.mockResolvedValue(false);
+    mocks.invoke.mockImplementation(async (command: string, args: { data: string }) =>
+      command === "encrypt" ? `enc:${args.data}` : args.data.replace(/^enc:/, ""));
+    await sessions.renameSession("uuid-1", "Renamed");
+    await sessions.touchSession("uuid-1", { messageCount: 2, preview: "Hi" });
+    await sessions.appendMessages("uuid-1", [{ role: "user", content: "Hi" }]);
+    expect(mocks.dbState.rows.find((r) => r.id === "uuid-1").pinned).toBe(2);
+    // Pinning an archived chat brings it back to the list.
+    await sessions.togglePin("uuid-1", 1);
+    expect(mocks.dbState.rows.find((r) => r.id === "uuid-1").pinned).toBe(1);
+  });
+
+  it("reads unknown pinned values as a plain chat", async () => {
+    const sessions = await import("./sessions");
+    mocks.dbState.rows.push({
+      id: "uuid-1", title: "", createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z",
+      pinned: 7, messageCount: 0, preview: "",
+    });
+    expect((await sessions.listSessions())[0].pinned).toBe(0);
+  });
+
+  it("sync keeps an archive over a 0.9.34 copy with the same timestamp, and a later 0.9.34 edit unarchives", async () => {
+    const { mergeSessions } = await vi.importActual<typeof import("../sync/engine")>("../sync/engine");
+    const base = {
+      id: "s1", title: "Chat", createdAt: "2027-01-01T00:00:00.000Z", updatedAt: "2027-01-02T00:00:00.000Z",
+      messageCount: 0, preview: "", messages: [],
+    };
+    const archived = { ...base, pinned: 2 as const };
+    // 0.9.34 reads pinned = 2 as 0 and may publish that copy without changing updatedAt.
+    const oldCopy = { ...base, pinned: 0 as const };
+    expect(mergeSessions(archived, oldCopy).pinned).toBe(2);
+    expect(mergeSessions(oldCopy, archived).pinned).toBe(2);
+    // Any later write on 0.9.34 (a new message, rename or pin) stores pinned = 0 with a newer timestamp.
+    const oldEdit = { ...base, pinned: 0 as const, updatedAt: "2027-01-03T00:00:00.000Z" };
+    expect(mergeSessions(archived, oldEdit).pinned).toBe(0);
+  });
+
   it("deleteSession removes the DB row and the file", async () => {
     const sessions = await import("./sessions");
     mocks.dbState.rows.push({

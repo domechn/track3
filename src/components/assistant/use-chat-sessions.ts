@@ -5,6 +5,7 @@ import {
   deleteSession as deleteSessionApi,
   listSessions as listSessionsApi,
   togglePin as togglePinApi,
+  setSessionArchived as setSessionArchivedApi,
 } from "@/middlelayers/ai";
 import type { ChatSessionMeta } from "@/middlelayers/ai";
 
@@ -15,6 +16,7 @@ export type UseChatSessionsResult = {
   createNew: () => Promise<ChatSessionMeta>;
   remove: (id: string) => Promise<void>;
   pin: (id: string, pinned: boolean) => Promise<void>;
+  archive: (id: string, archived: boolean) => Promise<void>;
 };
 
 export function useChatSessions(): UseChatSessionsResult {
@@ -62,5 +64,14 @@ export function useChatSessions(): UseChatSessionsResult {
     [refresh],
   );
 
-  return { sessions, isLoading, refresh, createNew, remove, pin };
+  const archive = useCallback(
+    async (id: string, archived: boolean) => {
+      await setSessionArchivedApi(id, archived);
+      mutationRef.current++;
+      await refresh();
+    },
+    [refresh],
+  );
+
+  return { sessions, isLoading, refresh, createNew, remove, pin, archive };
 }

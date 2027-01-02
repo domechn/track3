@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SessionSidebar from "./session-sidebar";
@@ -178,6 +178,7 @@ describe("SessionSidebar", () => {
         onPin={onPin}
       />,
     );
+    await userEvent.click(screen.getByTestId("session-menu-p1"));
     const pinBtn = screen.getByTestId("session-pin-p1");
     await userEvent.click(pinBtn);
     expect(onPin).toHaveBeenCalledWith("p1", true);
@@ -196,6 +197,7 @@ describe("SessionSidebar", () => {
         onPin={onPin}
       />,
     );
+    await userEvent.click(screen.getByTestId("session-menu-p2"));
     await userEvent.click(screen.getByTestId("session-pin-p2"));
     expect(onPin).toHaveBeenCalledWith("p2", false);
   });
@@ -213,12 +215,13 @@ describe("SessionSidebar", () => {
         onPin={onPin}
       />,
     );
+    await userEvent.click(screen.getByTestId("session-menu-d1"));
     const delBtn = screen.getByTestId("session-delete-d1");
     await userEvent.click(delBtn);
 
     // The dialog should open with delete text
     expect(screen.getByText("Delete conversation?")).toBeTruthy();
-    await userEvent.click(screen.getByText("Delete"));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
     expect(onDelete).toHaveBeenCalledWith("d1");
   });
 
@@ -235,10 +238,61 @@ describe("SessionSidebar", () => {
         onPin={onPin}
       />,
     );
+    await userEvent.click(screen.getByTestId("session-menu-d2"));
     await userEvent.click(screen.getByTestId("session-delete-d2"));
     expect(screen.getByText("Delete conversation?")).toBeTruthy();
     await userEvent.click(screen.getByText("Cancel"));
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("labels each row's actions menu with the chat title", () => {
+    render(<SessionSidebar sessions={[makeSession({ id: "m1", title: "Budget" })]} activeId="m1" isLoading={false}
+      onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin} onArchive={vi.fn()} />);
+    const trigger = screen.getByTestId("session-menu-m1");
+    expect(trigger.getAttribute("aria-label")).toBe("More actions for Budget");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+  });
+
+  it("archives a chat from its menu and lists archived chats in a collapsed section", async () => {
+    const onArchive = vi.fn();
+    render(<SessionSidebar
+      sessions={[makeSession({ id: "a1", title: "Kept" }), makeSession({ id: "a2", title: "Old one", pinned: 2 })]}
+      activeId={null} isLoading={false} onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin}
+      onArchive={onArchive} />);
+    expect(screen.queryByText("Old one")).toBeNull();
+    const toggle = screen.getByTestId("session-archived-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("Archived");
+    expect(toggle.textContent).toContain("1");
+    await userEvent.click(screen.getByTestId("session-menu-a1"));
+    await userEvent.click(screen.getByTestId("session-archive-a1"));
+    expect(onArchive).toHaveBeenCalledWith("a1", true);
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Old one")).toBeTruthy();
+    await userEvent.click(screen.getByTestId("session-menu-a2"));
+    expect(screen.queryByTestId("session-pin-a2")).toBeNull();
+    expect(screen.getByTestId("session-archive-a2").textContent).toBe("Unarchive");
+    await userEvent.click(screen.getByTestId("session-archive-a2"));
+    expect(onArchive).toHaveBeenCalledWith("a2", false);
+  });
+
+  it("opens the Archived section when the open chat is archived", () => {
+    render(<SessionSidebar sessions={[makeSession({ id: "a2", title: "Old one", pinned: 2 })]}
+      activeId="a2" isLoading={false} onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin}
+      onArchive={vi.fn()} />);
+    expect(screen.getByTestId("session-archived-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Old one")).toBeTruthy();
+  });
+
+  it("opens Archived and marks the row when an archived chat waits for approval", () => {
+    render(<SessionSidebar sessions={[makeSession({ id: "k1", title: "Kept" }), makeSession({ id: "a3", title: "Waiting", pinned: 2 })]}
+      activeId="k1" isLoading={false} onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin}
+      onArchive={vi.fn()} pendingApprovalIds={new Set(["a3"])} />);
+    expect(screen.getByTestId("session-archived-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("session-item-a3").getAttribute("data-attention")).toBe("true");
+    expect(screen.getByTestId("session-item-a3").textContent).toContain("Needs approval");
+    expect(screen.getByTestId("session-item-k1").getAttribute("data-attention")).toBeNull();
   });
 
   it("shows untitled for sessions without a title", () => {

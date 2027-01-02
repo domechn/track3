@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useRef } from "react";
 import InsightsCard from "@/mobile/components/insights-card";
 import type { CurrencyRateDetail } from "@/middlelayers/types";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -19,6 +19,7 @@ import { FidelityIcon } from "@/mobile/components/fidelity-icon";
 import { useSizeClass } from "@/mobile/components/mobile";
 import MessageBubble from "@/mobile/components/assistant/message-bubble";
 import type { ChatMessage } from "@/components/assistant/use-chat";
+import { useStickToBottom } from "@/components/assistant/use-stick-to-bottom";
 
 function precedingApprovedAlert(messages: ChatMessage[], index: number): { symbol: string; threshold: number } | undefined {
   if (index < 2 || messages[index - 1]?.role !== "user") return;
@@ -94,103 +95,16 @@ export default function ChatThread({
 }) {
   const { t, locale } = useTranslation();
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const userScrolledAwayRef = useRef(false);
   const isEmpty = messages.length === 0 && !isStreaming;
-
-  // Set up scroll-position detection on the ScrollArea viewport once on mount.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-
-    // The ScrollArea's Viewport is the actual scrollable parent.
-    // Radix sets data-radix-scroll-area-viewport on the viewport element.
-    const viewport = el.parentElement?.closest(
-      "[data-radix-scroll-area-viewport]",
-    ) as HTMLElement | null;
-    if (!viewport) return;
-
-    const onScroll = () => {
-      const threshold = 100;
-      const isAtBottom =
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <
-        threshold;
-      userScrolledAwayRef.current = !isAtBottom;
-    };
-
-    viewport.addEventListener("scroll", onScroll, { passive: true });
-    return () => viewport.removeEventListener("scroll", onScroll);
-  }, []);
-
-  // When a new message turn starts (messages.length grows), always scroll
-  // to the bottom and reset the scroll-away lock.
-  useEffect(() => {
-    if (messages.length === 0) return;
-    const el = scrollRef.current;
-    if (!el) return;
-
-    const viewport = el.parentElement?.closest(
-      "[data-radix-scroll-area-viewport]",
-    ) as HTMLElement | null;
-    if (!viewport) return;
-
-    userScrolledAwayRef.current = false;
-    requestAnimationFrame(() => {
-      if (typeof viewport.scrollTo === "function") {
-        viewport.scrollTo({ top: viewport.scrollHeight, behavior: isIOS() ? "auto" : "smooth" });
-      }
-    });
-  }, [messages.length]);
-
-  // During streaming, auto-scroll only if the user hasn't manually scrolled
-  // away from the bottom of the conversation. During the think-only phase
-  // (assistant has think blocks but no text blocks yet), skip auto-scroll
-  // so the thinking content stays visible.
-  useEffect(() => {
-    if (messages.length === 0) return;
-    if (userScrolledAwayRef.current) return;
-
-    const el = scrollRef.current;
-    if (!el) return;
-
-    const viewport = el.parentElement?.closest(
-      "[data-radix-scroll-area-viewport]",
-    ) as HTMLElement | null;
-    if (!viewport) return;
-
-    // If the latest assistant message has think blocks but no text blocks
-    // yet, we're in the thinking phase — scrolling to the very bottom would
-    // push the think content above the visible area, making it unreadable.
-    const lastMsg = messages.at(-1);
-    if (
-      lastMsg?.role === "assistant" &&
-      lastMsg.blocks.some(b => b.kind === "think") &&
-      !lastMsg.blocks.some(b => b.kind === "text")
-    ) {
-      return;
-    }
-
-    requestAnimationFrame(() => {
-      if (typeof viewport.scrollTo === "function") {
-        viewport.scrollTo({ top: viewport.scrollHeight, behavior: isIOS() ? "auto" : "smooth" });
-      }
-    });
-  }, [messages, isStreaming]);
-
-  useEffect(() => {
-    if (!isIOS() || messages.length === 0 || !scrollRef.current) return;
-    const viewport = scrollRef.current.parentElement?.closest(
-      "[data-radix-scroll-area-viewport]",
-    ) as HTMLElement | null;
-    if (!viewport) return;
-    const observer = new ResizeObserver(() => {
-      if (!userScrolledAwayRef.current || document.activeElement?.matches('[data-testid="chat-input"]')) {
-        viewport.scrollTop = viewport.scrollHeight;
-      }
-    });
-    observer.observe(scrollRef.current);
-    observer.observe(viewport);
-    return () => observer.disconnect();
-  }, [messages.length]);
+  // While the latest reply has think blocks but no text yet, following it to the end would push
+  // the thinking above the visible area, so the thread holds its position.
+  const lastMsg = messages.at(-1);
+  const thinking = lastMsg?.role === "assistant" &&
+    lastMsg.blocks.some((b) => b.kind === "think") &&
+    !lastMsg.blocks.some((b) => b.kind === "text");
+  // The iOS keyboard shrinks the thread while the reader types; keep the end in view then.
+  useStickToBottom(scrollRef, { turns: messages.length, revision: messages, hold: thinking,
+    followWhile: () => !!document.activeElement?.matches('[data-testid="chat-input"]') });
 
   return (
     <ScrollArea className="flex-1">

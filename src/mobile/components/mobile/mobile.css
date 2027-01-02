@@ -1074,6 +1074,8 @@
 .mobile-split-master, .mobile-split-detail { min-width: 0; }
 .ios-chat-split { width: 100%; height: 100%; flex: 1; min-height: 0; }
 .ios-chat-split .mobile-split-detail { display: flex; height: 100%; min-height: 0; flex-direction: column; }
+/* The chat list scrolls inside the master pane, so the pane needs the split's height, not its content's. */
+.ios-chat-split > .mobile-split-master { height: 100%; min-height: 0; }
 .mobile-split-view[data-selected="false"] > .mobile-split-detail,
 .mobile-split-view[data-selected="true"] > .mobile-split-master { display: none; }
 
@@ -2802,31 +2804,6 @@ body:has(.fidelity-history, .fidelity-history-detail) {
   .ios-d3-chat[data-chat-view="sessions"] { background: #0d0d0e; }
   .ios-d3-chat[data-chat-view="sessions"] .ios-chat-split { width: 100%; }
   .ios-d3-chat[data-chat-view="sessions"] [data-testid="session-sidebar"] { border: 0; background: transparent; }
-  .fidelity-session-list { display: flex; flex: 1; min-width: 0; flex-direction: column; padding: 14px 16px 0; overflow: hidden; }
-  .fidelity-session-page-head h1 { margin: 0; color: white; font-size: 22px; font-weight: 600; line-height: 28px; }
-  .fidelity-session-back { min-height: 44px; min-width: 44px; border: 0; background: transparent; color: #4a8ad6; padding: 0; font-size: 13px; }
-  .fidelity-session-page-head p { margin: 2px 0 0; color: #b4b6bc; font-size: 13px; line-height: 18px; }
-  .fidelity-session-section-head { display: flex; align-items: center; justify-content: space-between; height: 44px; margin-top: 26px; padding-bottom: 8px; }
-  #app-main-content .fidelity-session-section-head h2 { margin: 0; color: white; font-size: 15px; font-weight: 600; line-height: 20px; }
-  .fidelity-session-section-head button { height: 36px; min-height: 36px; gap: 5px; border: 1px solid #3a3a3e; border-radius: 999px; background: transparent; color: #b4b6bc; padding: 0 11px; font-size: 12px; }
-  .fidelity-session-section-head button svg { width: 14px; height: 14px; }
-  .fidelity-session-scroll { flex: none; width: 100%; overflow: visible; }
-  .fidelity-session-scroll > div { overflow: visible !important; }
-  .fidelity-session-group h3 { height: 32px; margin: 0; padding: 10px 10px 4px; color: #9b9da3; font-size: 12px; font-weight: 400; line-height: 18px; }
-  .fidelity-session-row { position: relative; min-height: 64px; margin-bottom: 2px; border-top: 1px solid #1b1a1f; }
-  .fidelity-session-row[data-active="true"] { background: #1a1a1e; }
-  .fidelity-session-pinned { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; color: #9b9da3; font-size: 11px; font-weight: 400; }
-  .fidelity-session-pinned svg { width: 11px; height: 11px; }
-  .fidelity-session-select { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 8px; width: 100%; min-height: 63px; align-content: center; border: 0; background: transparent; padding: 12px 0; text-align: left; }
-  .fidelity-session-title { min-width: 0; overflow: hidden; color: white; font-size: 13px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-  .fidelity-session-date { color: #9b9da3; font-size: 12px; line-height: 18px; }
-  .fidelity-session-preview { grid-column: 1 / -1; min-width: 0; overflow: hidden; color: #f2f2f4; font-size: 11px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-  .fidelity-session-more { position: absolute; top: 11px; right: 0; width: 44px; height: 44px; border: 0; background: transparent; color: #9b9da3; opacity: 0; }
-  .fidelity-session-more:focus-visible, .fidelity-session-row:hover .fidelity-session-more { opacity: 1; }
-  .fidelity-session-actions { position: absolute; z-index: 3; top: 34px; right: 0; display: flex; flex-direction: column; border: 1px solid #3a3a3e; border-radius: 6px; background: #1b1a20; padding: 4px; }
-  .fidelity-session-actions button { min-width: 90px; min-height: 36px; padding: 4px 8px; text-align: left; }
-  .fidelity-session-foot { display: flex; align-items: flex-start; gap: 8px; min-height: 40px; margin: 0; padding: 12px 0; color: #9b9da3; font-size: 12px; line-height: 16px; }
-  .fidelity-session-foot svg { width: 13px; height: 13px; margin-top: 2px; }
   body:has(.fidelity-no-key) #app-top-bar { display: none !important; }
   #app-main-content:has(.fidelity-no-key) {
     padding: var(--mobile-safe-top) max(16px, var(--mobile-safe-right))
@@ -2855,6 +2832,55 @@ body:has(.fidelity-history, .fidelity-history-detail) {
   .fidelity-no-key-composer button { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 50%; background: #26262c; color: #9b9da3; }
   .fidelity-no-key-composer button svg { width: 16px; height: 16px; }
 }
+/* The chat list is the same component on iPhone and iPad (SplitView master), so it is styled at every width. */
+.fidelity-session-list { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; padding: 14px 16px 0; overflow: hidden; }
+.fidelity-session-page-head h1 { margin: 0; color: white; font-size: 22px; font-weight: 600; line-height: 28px; }
+.fidelity-session-back { min-height: 44px; min-width: 44px; border: 0; background: transparent; color: #4a8ad6; padding: 0; font-size: 13px; }
+.fidelity-session-page-head p { margin: 2px 0 0; color: #b4b6bc; font-size: 13px; line-height: 18px; }
+.fidelity-session-section-head { display: flex; align-items: center; justify-content: space-between; height: 44px; margin-top: 26px; padding-bottom: 8px; }
+#app-main-content .fidelity-session-section-head h2 { margin: 0; color: white; font-size: 15px; font-weight: 600; line-height: 20px; }
+.fidelity-session-section-head button { height: 36px; min-height: 36px; gap: 5px; border: 1px solid #3a3a3e; border-radius: 999px; background: transparent; color: #b4b6bc; padding: 0 11px; font-size: 12px; }
+.fidelity-session-section-head button svg { width: 14px; height: 14px; }
+/* The rows scroll inside the list; the list itself is clipped, so the scroll area must take the remaining height. */
+.fidelity-session-scroll { flex: 1 1 0; min-height: 0; width: 100%; }
+.fidelity-session-group h3 { height: 32px; margin: 0; padding: 10px 10px 4px; color: #9b9da3; font-size: 12px; font-weight: 400; line-height: 18px; }
+.fidelity-session-row { position: relative; min-height: 64px; margin-bottom: 2px; border-top: 1px solid #1b1a1f; }
+.fidelity-session-row[data-active="true"] { background: #1a1a1e; }
+.fidelity-session-pinned { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; color: #9b9da3; font-size: 11px; font-weight: 400; }
+.fidelity-session-pinned svg { width: 11px; height: 11px; }
+.fidelity-session-select { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 8px; width: 100%; min-height: 63px; align-content: center; border: 0; background: transparent; padding: 12px 0; text-align: left; }
+.fidelity-session-title { min-width: 0; overflow: hidden; color: white; font-size: 13px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fidelity-session-date { color: #9b9da3; font-size: 12px; line-height: 18px; }
+.fidelity-session-preview { grid-column: 1 / -1; min-width: 0; overflow: hidden; color: #f2f2f4; font-size: 11px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fidelity-session-attention { grid-column: 1 / -1; color: hsl(var(--warning)); font-size: 11px; font-weight: 500; line-height: 16px; }
+/* Always visible: touch screens have no hover to reveal it. */
+.fidelity-session-more { position: absolute; top: 10px; right: -8px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 6px; background: transparent; color: #9b9da3; }
+.fidelity-session-more svg { width: 16px; height: 16px; }
+.fidelity-session-more[aria-expanded="true"] { background: #1b1a20; color: white; }
+.fidelity-session-row .fidelity-session-select { padding-right: 36px; }
+.fidelity-session-archived { margin-top: 8px; }
+.fidelity-session-archived-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; border: 0; border-top: 1px solid #1b1a1f; background: transparent; padding: 0 10px; color: #9b9da3; font-size: 12px; text-align: left; }
+.fidelity-session-archived-toggle svg { width: 14px; height: 14px; }
+.fidelity-session-archived-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.fidelity-session-actions { position: absolute; z-index: 3; top: 52px; right: 0; display: flex; flex-direction: column; border: 1px solid #3a3a3e; border-radius: 6px; background: #1b1a20; padding: 4px; }
+.fidelity-session-actions button { min-width: 90px; min-height: 36px; padding: 4px 8px; text-align: left; }
+.fidelity-session-foot { display: flex; align-items: flex-start; gap: 8px; min-height: 40px; margin: 0; padding: 12px 0; color: #9b9da3; font-size: 12px; line-height: 16px; }
+.fidelity-session-foot svg { width: 13px; height: 13px; margin-top: 2px; }
+html:not(.dark) .fidelity-session-page-head h1,
+html:not(.dark) .fidelity-session-section-head h2,
+html:not(.dark) .fidelity-session-title { color: hsl(var(--foreground)); }
+html:not(.dark) .fidelity-session-page-head p,
+html:not(.dark) .fidelity-session-date,
+html:not(.dark) .fidelity-session-foot,
+html:not(.dark) .fidelity-session-more,
+html:not(.dark) .fidelity-session-archived-toggle { color: hsl(var(--muted-foreground)); }
+html:not(.dark) .fidelity-session-row,
+html:not(.dark) .fidelity-session-archived-toggle { border-color: hsl(var(--border)); }
+html:not(.dark) .fidelity-session-row[data-active="true"],
+html:not(.dark) .fidelity-session-more[aria-expanded="true"] { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
+html:not(.dark) .fidelity-session-actions { border-color: hsl(var(--border)); background: hsl(var(--popover)); }
+html:not(.dark) .fidelity-session-section-head button { border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
+html:not(.dark) .fidelity-session-preview { color: hsl(var(--foreground)); }
 
 @media (max-width: 699px) {
   html:not(.dark) .ios-d3-chat,

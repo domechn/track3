@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ChatThread from "@/mobile/components/assistant/chat-thread";
 import type { ChatMessage } from "@/components/assistant/use-chat";
 import { isIOS } from "@/utils/platform";
@@ -157,5 +157,126 @@ describe("ChatThread insights placement", () => {
     expect(screen.getByTestId("insights-card")).toBeInTheDocument();
     view.rerender(<ChatThread messages={[{ role: "user", content: "hi" } as ChatMessage]} isStreaming={false} />);
     expect(screen.queryByTestId("insights-card")).not.toBeInTheDocument();
+  });
+});
+
+describe.each([false, true])("ChatThread scroll position (iOS %s)", (ios) => {
+  type Observed = { callback: ResizeObserverCallback; targets: Element[] };
+  let observers: Observed[] = [];
+  const OriginalResizeObserver = globalThis.ResizeObserver;
+
+  function install() {
+    vi.mocked(isIOS).mockReturnValue(ios);
+    observers = [];
+    globalThis.ResizeObserver = class {
+      private entry: Observed;
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, targets: [] };
+        observers.push(this.entry);
+      }
+      observe(target: Element) { this.entry.targets.push(target); }
+      unobserve() {}
+      disconnect() { this.entry.targets = []; }
+    } as unknown as typeof ResizeObserver;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { callback(0); return 1; });
+  }
+
+  function layout(viewport: HTMLElement, size: { scrollHeight: number; clientHeight: number }) {
+    Object.defineProperty(viewport, "scrollHeight", { configurable: true, get: () => size.scrollHeight });
+    Object.defineProperty(viewport, "clientHeight", { configurable: true, get: () => size.clientHeight });
+  }
+
+  function grow() {
+    for (const observer of observers) if (observer.targets.length) observer.callback([], {} as ResizeObserver);
+  }
+
+  function userScrollTo(viewport: HTMLElement, top: number) {
+    viewport.scrollTop = top;
+    viewport.dispatchEvent(new Event("scroll"));
+  }
+
+  const viewportOf = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]")!;
+  const chat: ChatMessage[] = [
+    { role: "user", content: "Q1" },
+    { role: "assistant", blocks: [{ kind: "text", text: "A1" }] },
+  ];
+
+  afterEach(() => {
+    globalThis.ResizeObserver = OriginalResizeObserver;
+    vi.restoreAllMocks();
+    vi.mocked(isIOS).mockReturnValue(false);
+  });
+
+  it("opens a saved chat at its end and follows content that grows after render", () => {
+    install();
+    const size = { scrollHeight: 3000, clientHeight: 500 };
+    const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+    const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+    const isViewport = (el: HTMLElement) => el.hasAttribute("data-radix-scroll-area-viewport");
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return isViewport(this) ? size.scrollHeight : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return isViewport(this) ? size.clientHeight : 0; } });
+    try {
+      const { container } = render(<ChatThread messages={chat} isStreaming={false} />);
+      const viewport = viewportOf(container);
+      expect(viewport.scrollTop).toBe(3000);
+      // Tables, fonts and markdown finish layout later; WebKit has no scroll anchoring to help.
+      size.scrollHeight = 5200;
+      grow();
+      expect(viewport.scrollTop).toBe(5200);
+    } finally {
+      if (scrollHeight) Object.defineProperty(HTMLElement.prototype, "scrollHeight", scrollHeight);
+      if (clientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", clientHeight);
+    }
+  });
+
+  it("does not pull back a reader who scrolled up, until the next turn starts", () => {
+    install();
+    const { container, rerender } = render(<ChatThread messages={chat} isStreaming />);
+    const viewport = viewportOf(container);
+    const size = { scrollHeight: 3000, clientHeight: 500 };
+    layout(viewport, size);
+    grow();
+    expect(viewport.scrollTop).toBe(3000);
+    userScrollTo(viewport, 1200);
+    size.scrollHeight = 3400;
+    grow();
+    rerender(<ChatThread messages={[chat[0], { role: "assistant", blocks: [{ kind: "text", text: "A1 more" }] }]} isStreaming />);
+    expect(viewport.scrollTop).toBe(1200);
+    userScrollTo(viewport, 2900);
+    size.scrollHeight = 3600;
+    grow();
+    expect(viewport.scrollTop).toBe(3600);
+    userScrollTo(viewport, 100);
+    rerender(<ChatThread messages={[...chat, { role: "user", content: "Q2" }]} isStreaming />);
+    expect(viewport.scrollTop).toBe(3600);
+  });
+
+  it("keeps a thinking-only reply in view instead of following it", () => {
+    install();
+    const { container, rerender } = render(<ChatThread messages={[chat[0]]} isStreaming />);
+    const viewport = viewportOf(container);
+    const size = { scrollHeight: 1000, clientHeight: 500 };
+    layout(viewport, size);
+    grow();
+    expect(viewport.scrollTop).toBe(1000);
+    rerender(<ChatThread messages={[chat[0], { role: "assistant", blocks: [{ kind: "think", text: "hmm" } as never] }]} isStreaming />);
+    const afterTurn = viewport.scrollTop;
+    size.scrollHeight = 2000;
+    grow();
+    expect(viewport.scrollTop).toBe(afterTurn);
+  });
+
+  it("returns to the end when the keyboard resizes the thread while the reader types", () => {
+    install();
+    const { container } = render(<><ChatThread messages={chat} isStreaming={false} /><textarea data-testid="chat-input" /></>);
+    const viewport = viewportOf(container);
+    const size = { scrollHeight: 3000, clientHeight: 800 };
+    layout(viewport, size);
+    grow();
+    userScrollTo(viewport, 600);
+    screen.getByTestId("chat-input").focus();
+    size.clientHeight = 450;
+    grow();
+    expect(viewport.scrollTop).toBe(3000);
   });
 });

@@ -659,6 +659,7 @@ describe("ChatPage", () => {
     removeSpy.mockRejectedValueOnce(new Error("permission denied"));
     renderAt("/assistant/session-a", true);
     await screen.findByTestId("chat-thread");
+    await userEvent.click(screen.getByTestId("session-menu-session-a"));
     await userEvent.click(screen.getByTestId("session-delete-session-a"));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("permission denied");
@@ -752,7 +753,8 @@ describe("ChatPage", () => {
     it("drops a delete failure when another chat is selected", async () => {
       removeSpy.mockRejectedValueOnce(new Error("permission denied"));
       await ready("/assistant/session-a");
-      if (!screen.queryByTestId("session-delete-session-a")) await userEvent.click(screen.getByTestId("sidebar-toggle"));
+      if (!screen.queryByTestId("session-menu-session-a")) await userEvent.click(screen.getByTestId("sidebar-toggle"));
+      await userEvent.click(screen.getByTestId("session-menu-session-a"));
       await userEvent.click(screen.getByTestId("session-delete-session-a"));
       await userEvent.click(screen.getByRole("button", { name: "Delete" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("permission denied");

@@ -6,6 +6,7 @@ const sessionMocks = vi.hoisted(() => ({
   createSession: vi.fn(),
   deleteSession: vi.fn(),
   togglePin: vi.fn(),
+  setSessionArchived: vi.fn(),
 }));
 
 vi.mock("@/middlelayers/ai", async () => {
@@ -18,6 +19,7 @@ vi.mock("@/middlelayers/ai", async () => {
     createSession: sessionMocks.createSession,
     deleteSession: sessionMocks.deleteSession,
     togglePin: sessionMocks.togglePin,
+    setSessionArchived: sessionMocks.setSessionArchived,
   };
 });
 
@@ -40,6 +42,8 @@ beforeEach(() => {
   });
   sessionMocks.deleteSession.mockResolvedValue(undefined);
   sessionMocks.togglePin.mockResolvedValue(undefined);
+  sessionMocks.setSessionArchived.mockReset();
+  sessionMocks.setSessionArchived.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -129,6 +133,17 @@ describe("useChatSessions", () => {
     });
     expect(sessionMocks.togglePin).toHaveBeenCalledWith("a", 1);
     expect(result.current.sessions[0]?.pinned).toBe(1);
+  });
+
+  it("archive stores the flag and refreshes the list", async () => {
+    const row = { id: "a", title: "A", createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-02T00:00:00.000Z",
+      pinned: 0 as const, messageCount: 0, preview: "" };
+    sessionMocks.listSessions.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ ...row, pinned: 2 }]);
+    const { result } = renderHook(() => useChatSessions());
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1));
+    await act(async () => { await result.current.archive("a", true); });
+    expect(sessionMocks.setSessionArchived).toHaveBeenCalledWith("a", true);
+    expect(result.current.sessions[0].pinned).toBe(2);
   });
 
   it("does not let a stale refresh remove a newly created session", async () => {

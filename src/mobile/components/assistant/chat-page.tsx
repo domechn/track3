@@ -56,7 +56,7 @@ import { takePendingAssistantQuestion } from "@/middlelayers/ai/pending-question
 import { isIOS, usePlatform } from "@/utils/platform";
 import { SplitView, useSizeClass } from "@/mobile/components/mobile";
 import { ModalPage } from "@/mobile/components/mobile/overlays";
-import AssistantContextPanel, { useAssistantAttention } from "@/components/assistant/context-panel";
+import AssistantContextPanel, { useAssistantAttentionState } from "@/components/assistant/context-panel";
 
 type LoadState =
   | { status: "loading" }
@@ -186,9 +186,9 @@ function ReadyChat({
   const secrets = useMemo(() => configuredSecretValues(config), [config]);
   const navigate = useNavigate();
   const [processingSessionId, setProcessingSessionId] = useState<string | null>(null);
-  const { sessions, isLoading, refresh, createNew, remove, pin } =
+  const { sessions, isLoading, refresh, createNew, remove, pin, archive } =
     useChatSessions();
-  const contextAttention = useAssistantAttention(sessions);
+  const { attention: contextAttention, pendingSessionIds } = useAssistantAttentionState(sessions);
   const [initialMsgs, setInitialMsgs] = useState<ChatMessage[]>([]);
   const [initialTimes, setInitialTimes] = useState<Array<string | undefined>>([]);
   const [initialSummary, setInitialSummary] = useState<ConversationSummary | undefined>();
@@ -436,6 +436,8 @@ function ReadyChat({
           onNew={handleNewChat}
           onDelete={handleDeleteSession}
           onPin={pin}
+          onArchive={archive}
+          pendingApprovalIds={pendingSessionIds}
           processingId={processingSessionId}
         />
       </div> : null}
@@ -475,6 +477,8 @@ function ReadyChat({
         onNew={handleNewChat}
         onDelete={handleDeleteSession}
         onPin={pin}
+          onArchive={archive}
+          pendingApprovalIds={pendingSessionIds}
           processingId={processingSessionId}
        />
         </div>
