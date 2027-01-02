@@ -139,7 +139,17 @@ unchanged sessions in memory based on SQLite metadata, avoiding repeated
 file reads and decryption in each round. Session deletions publish
 their own tombstones, and the manifest retains only the current session
 revision. After a deletion is published, `sync_state` drops the session's
-old content hash and tracked-session marker. Payloads above the single-object
+old content hash and tracked-session marker.
+
+A chat's list state travels in the existing `pinned` field: 0 = listed,
+1 = pinned, 2 = archived (added after 0.9.34). Archive needs no migration and adds no key
+to the row or the sync object. Session metadata merges by `updatedAt`, then by
+canonical content, so an archive survives a copy from 0.9.34 that carries the
+same timestamp with `pinned` 0. Limits on 0.9.34 and older: an archived chat
+shows as a normal chat in the list (it sorts first within its day group,
+because SQL orders by `pinned DESC`), and any later write there (a new message,
+rename, pin or unpin) stores `pinned` 0 with a newer `updatedAt`, which
+unarchives the chat on every device. Payloads above the single-object
 plaintext limit are split into
 encrypted 8 MiB parts referenced by their encrypted root object; each part
 has its own checksum. A published revision supersedes old copies, which are

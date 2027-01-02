@@ -1843,6 +1843,23 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .sync-settings-page[data-mode="locked"] > .t3-sync-top-right { order: -1; }
 }
 .t3-assistant-action-design { display: none; }
+/* Chat row actions: a menu button that stays reachable without hover (open chat, focus, touch). */
+.t3-assistant-session-menu { position: absolute; z-index: 2; top: 22px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 5px; color: hsl(var(--muted-foreground)); opacity: 0; }
+.t3-assistant-session-menu svg { width: 16px; height: 16px; }
+.t3-assistant-session-item[data-active="true"] .t3-assistant-session-menu,
+.t3-assistant-session-item[data-menu-open="true"] .t3-assistant-session-menu,
+.t3-assistant-session-item:hover .t3-assistant-session-menu,
+.t3-assistant-session-item:focus-within .t3-assistant-session-menu { opacity: 1; }
+.t3-assistant-session-menu:hover, .t3-assistant-session-menu[data-state="open"] { background: hsl(var(--accent)); color: hsl(var(--foreground)); }
+.t3-assistant-session-menu:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+@media (hover: none), (pointer: coarse) { .t3-assistant-session-menu { opacity: 1; } }
+.t3-assistant-session-item [data-testid^="session-select-"] > span:last-child { padding-right: 30px; }
+.t3-assistant-archived-toggle { display: flex; align-items: center; gap: 6px; width: calc(100% - 16px); min-height: 32px; margin: 4px 8px 0; padding: 6px 10px; border-radius: 6px; color: hsl(var(--muted-foreground)); font-size: 12px; text-align: left; }
+.t3-assistant-archived-toggle:hover { background: hsl(var(--accent) / .6); color: hsl(var(--foreground)); }
+.t3-assistant-archived-toggle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.t3-assistant-archived-toggle svg { width: 14px; height: 14px; }
+.t3-assistant-archived-count { margin-left: auto; color: hsl(var(--faint)); font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .t3-assistant-session-menu { width: 36px; height: 36px; top: 14px; } .t3-assistant-archived-toggle { min-height: 44px; } }
 .t3-assistant-composer-hint, .t3-assistant-composer-context, .t3-assistant-design-prompts, .t3-assistant-recent-label { display: none; }
 .t3-assistant-day-label, .t3-assistant-message-time { display: none; }
 .t3-assistant-usage-design { display: none; }
@@ -1887,10 +1904,9 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-assistant-page [data-testid^="session-item-"][data-active="true"]::before { content: ""; position: absolute; top: 10px; bottom: 10px; left: 0; width: 2px; border-radius: 1px; background: hsl(var(--accent-data)); }
   .t3-assistant-page [data-testid^="session-select-"] { width: 100%; min-height: 40px; }
   .t3-assistant-page [data-testid^="session-select-"] .truncate:first-child { padding-right: 54px; color: hsl(var(--foreground)); font-size: 13px; font-weight: 500; }
-  .t3-assistant-page [data-testid^="session-select-"] > span:last-child { margin-top: 2px; color: hsl(var(--muted-foreground)); font-size: 12px; }
-  .t3-assistant-page [data-testid^="session-item-"] > div > span:last-child { position: absolute; z-index: 2; top: 8px; right: 8px; visibility: hidden; background: hsl(var(--secondary)); }
-  .t3-assistant-page [data-testid^="session-item-"]:hover > div > span:last-child,
-  .t3-assistant-page [data-testid^="session-item-"]:focus-within > div > span:last-child { visibility: visible; }
+  .t3-assistant-page [data-testid^="session-select-"] > span:last-child { padding-right: 30px; margin-top: 2px; color: hsl(var(--muted-foreground)); font-size: 12px; }
+  .t3-assistant-page .t3-assistant-session-menu { top: 26px; right: 6px; }
+  .t3-assistant-page .t3-assistant-archived { margin-top: 6px; border-top: 1px solid hsl(var(--border)); }
   .t3-assistant-session-time { position: absolute; top: 10px; right: 12px; color: hsl(var(--faint)); font-size: 12px; }
   .t3-assistant-session-foot { display: flex; gap: 8px; align-items: flex-start; min-height: 57px; padding: 12px 16px; border-top: 1px solid hsl(var(--border)); color: hsl(var(--faint)); font-size: 12px; line-height: 16px; }
   .t3-assistant-page [data-testid="chat-card"] { min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--card)); box-shadow: var(--shadow-card); }

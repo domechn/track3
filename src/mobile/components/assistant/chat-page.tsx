@@ -186,7 +186,7 @@ function ReadyChat({
   const secrets = useMemo(() => configuredSecretValues(config), [config]);
   const navigate = useNavigate();
   const [processingSessionId, setProcessingSessionId] = useState<string | null>(null);
-  const { sessions, isLoading, refresh, createNew, remove, pin } =
+  const { sessions, isLoading, refresh, createNew, remove, pin, archive } =
     useChatSessions();
   const contextAttention = useAssistantAttention(sessions);
   const [initialMsgs, setInitialMsgs] = useState<ChatMessage[]>([]);
@@ -436,6 +436,7 @@ function ReadyChat({
           onNew={handleNewChat}
           onDelete={handleDeleteSession}
           onPin={pin}
+          onArchive={archive}
           processingId={processingSessionId}
         />
       </div> : null}
@@ -475,6 +476,7 @@ function ReadyChat({
         onNew={handleNewChat}
         onDelete={handleDeleteSession}
         onPin={pin}
+          onArchive={archive}
           processingId={processingSessionId}
        />
         </div>

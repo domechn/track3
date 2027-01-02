@@ -292,7 +292,7 @@ test("pane shortcuts do not change panes behind a delete confirmation", async ({
   await expect(page.getByTestId("chat-card")).toBeVisible({ timeout: 120_000 });
   await expect(page.getByTestId("chats-pane")).toHaveAttribute("data-collapsed", "false");
   await expect(page.getByTestId("context-pane")).toHaveAttribute("data-collapsed", "false");
-  await page.getByTestId("session-item-panes-e2e").hover();
+  await page.getByTestId("session-menu-panes-e2e").click();
   await page.getByTestId("session-delete-panes-e2e").click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="alertdialog"]') !== null)).toBe(true);

@@ -46,15 +46,22 @@ test("composer has one visible focus style that clears on blur", async ({ page }
   await expect.poll(() => box.evaluate((node) => getComputedStyle(node).boxShadow)).not.toContain("0px 0px 0px 2px");
 });
 
-test("mouse session actions keep their compact size and hover reveal", async ({ page }) => {
+test("mouse session actions keep a compact menu button that hover and focus reveal", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await installTauriBridge(page, undefined, true);
   await page.goto("/#/assistant");
   await page.getByRole("button", { name: "Expand chats" }).click();
-  const pin = page.getByTestId("session-pin-pinned-e2e");
-  await expect(pin).toBeAttached();
-  expect((await pin.boundingBox())!.height).toBe(24);
-  expect(await pin.locator("xpath=..").evaluate((node) => getComputedStyle(node).opacity)).toBe("0");
+  const menu = page.getByTestId("session-menu-pinned-e2e");
+  await expect(menu).toBeAttached();
+  expect((await menu.boundingBox())!.height).toBe(28);
+  // An inactive row keeps the list quiet until the pointer or focus reaches it.
+  await page.mouse.move(590, 790);
+  await expect.poll(() => menu.evaluate((node) => getComputedStyle(node).opacity)).toBe("0");
+  await page.getByTestId("session-item-pinned-e2e").hover();
+  await expect.poll(() => menu.evaluate((node) => getComputedStyle(node).opacity)).toBe("1");
+  await page.mouse.move(590, 790);
+  await menu.focus();
+  await expect.poll(() => menu.evaluate((node) => getComputedStyle(node).opacity)).toBe("1");
 });
 
 test("mouse date popover opens with the overview end alignment", async ({ page }) => {

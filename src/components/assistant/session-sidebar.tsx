@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation, type Locale } from "@/i18n";
 import { cn } from "@/lib/utils";
 import ConfirmDeleteDialog from "@/components/common/confirm-delete-dialog";
@@ -6,15 +6,20 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
+  ArchiveIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DotsHorizontalIcon,
   DrawingPinIcon,
   PinTopIcon,
-  Cross2Icon,
   PlusIcon,
   LockClosedIcon,
   ChevronLeftIcon,
+  TrashIcon,
 } from "@radix-ui/react-icons";
-import type { ChatSessionMeta } from "@/middlelayers/ai";
+import { isArchivedSession, type ChatSessionMeta } from "@/middlelayers/ai";
 
 export type SessionSidebarProps = {
   sessions: ChatSessionMeta[];
@@ -25,6 +30,7 @@ export type SessionSidebarProps = {
   onNew: () => void;
   onDelete: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
+  onArchive?: (id: string, archived: boolean) => void;
   onCollapse?: () => void;
   collapseRef?: React.Ref<HTMLButtonElement>;
   controlsId?: string;
@@ -49,6 +55,7 @@ export default function SessionSidebar({
   onNew,
   onDelete,
   onPin,
+  onArchive,
   onCollapse,
   collapseRef,
   controlsId = "assistant-chats",
@@ -57,8 +64,29 @@ export default function SessionSidebar({
 
   const pinned = useMemo(() => sessions.filter((s) => s.pinned === 1), [sessions]);
   const recent = useMemo(() => sessions.filter((s) => s.pinned === 0), [sessions]);
+  const archived = useMemo(() => sessions.filter(isArchivedSession), [sessions]);
   const today = useMemo(() => recent.filter((s) => new Date(s.updatedAt).toDateString() === new Date().toDateString()), [recent]);
   const earlier = useMemo(() => recent.filter((s) => new Date(s.updatedAt).toDateString() !== new Date().toDateString()), [recent]);
+  const activeArchived = archived.some((s) => s.id === activeId);
+  const [archivedOpen, setArchivedOpen] = useState(activeArchived);
+  useEffect(() => {
+    if (activeArchived) setArchivedOpen(true);
+  }, [activeArchived]);
+
+  const item = (s: ChatSessionMeta) => (
+    <SessionItem
+      key={s.id}
+      session={s}
+      isActive={s.id === activeId}
+      isProcessing={s.id === processingId}
+      onSelect={onSelect}
+      onDelete={onDelete}
+      onPin={onPin}
+      onArchive={onArchive}
+      t={t}
+      locale={locale}
+    />
+  );
 
   return (
     <div
@@ -90,7 +118,7 @@ export default function SessionSidebar({
 
       {/* Session list */}
       <ScrollArea className="flex-1">
-        {isLoading ? (
+        {isLoading && sessions.length === 0 ? (
           <div className="space-y-2 p-3">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-[52px] w-full rounded-md" />
@@ -103,73 +131,49 @@ export default function SessionSidebar({
         ) : (
           <div className="py-1">
             {pinned.length > 0 && (
-              <div>
+              <div data-section="pinned">
                 <div className="px-3 pb-0.5 pt-2.5">
                   <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
                     {t("ai.session.pinned")}
                   </span>
                 </div>
-                {pinned.map((s) => (
-                  <SessionItem
-                    key={s.id}
-                    session={s}
-                    isActive={s.id === activeId}
-                    isProcessing={s.id === processingId}
-                    onSelect={onSelect}
-                    onDelete={onDelete}
-                    onPin={onPin}
-                    t={t}
-                    locale={locale}
-                  />
-                ))}
+                {pinned.map(item)}
               </div>
             )}
             {pinned.length > 0 && recent.length > 0 && (
               <Separator className="mx-3 my-1" />
             )}
             {today.length > 0 && (
-              <div>
+              <div data-section="today">
                 <div className="px-3 pb-0.5 pt-2.5">
                   <span className="text-xs text-muted-foreground">
                     {t("fidelity.assistant.today")}
                   </span>
                 </div>
-                {today.map((s) => (
-                  <SessionItem
-                    key={s.id}
-                    session={s}
-                    isActive={s.id === activeId}
-                    isProcessing={s.id === processingId}
-                    onSelect={onSelect}
-                    onDelete={onDelete}
-                    onPin={onPin}
-                    t={t}
-                    locale={locale}
-                  />
-                ))}
+                {today.map(item)}
               </div>
             )}
             {earlier.length > 0 && (
-              <div>
+              <div data-section="earlier">
                 <div className="px-3 pb-0.5 pt-2.5">
                   <span className="text-xs text-muted-foreground">
                     <span className="t3-assistant-earlier-label">{t("fidelity.assistant.earlier")}</span>
                     <span className="t3-assistant-recent-label">{t("ai.session.recent")}</span>
                   </span>
                 </div>
-                {earlier.map((s) => (
-                  <SessionItem
-                    key={s.id}
-                    session={s}
-                    isActive={s.id === activeId}
-                    isProcessing={s.id === processingId}
-                    onSelect={onSelect}
-                    onDelete={onDelete}
-                    onPin={onPin}
-                    t={t}
-                    locale={locale}
-                  />
-                ))}
+                {earlier.map(item)}
+              </div>
+            )}
+            {archived.length > 0 && (
+              <div data-section="archived" className="t3-assistant-archived">
+                <button type="button" className="t3-assistant-archived-toggle"
+                  aria-expanded={archivedOpen} aria-controls="assistant-archived-chats"
+                  onClick={() => setArchivedOpen((open) => !open)} data-testid="session-archived-toggle">
+                  {archivedOpen ? <ChevronDownIcon aria-hidden="true" /> : <ChevronRightIcon aria-hidden="true" />}
+                  <span>{t("ai.session.archived")}</span>
+                  <span className="t3-assistant-archived-count">{archived.length}</span>
+                </button>
+                {archivedOpen && <div id="assistant-archived-chats">{archived.map(item)}</div>}
               </div>
             )}
           </div>
@@ -187,6 +191,7 @@ function SessionItem({
   onSelect,
   onDelete,
   onPin,
+  onArchive,
   t,
   locale,
 }: {
@@ -196,27 +201,26 @@ function SessionItem({
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
+  onArchive?: (id: string, archived: boolean) => void;
   t: (key: string) => string;
   locale: Locale;
 }) {
-  const handlePin = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      onPin(session.id, session.pinned === 1 ? false : true);
-    },
-    [session.id, session.pinned, onPin],
-  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const archived = isArchivedSession(session);
+  const title = session.title || t("ai.session.untitled");
 
   return (
       <div
         className={cn(
-          "group relative mx-2 rounded-md px-3 py-2 text-left transition-colors border-l-2",
+          "t3-assistant-session-item group relative mx-2 rounded-md px-3 py-2 text-left transition-colors border-l-2",
           "hover:bg-accent/60",
           isActive && "bg-accent border-primary",
           !isActive && "border-transparent",
         )}
         data-testid={`session-item-${session.id}`}
         data-active={isActive ? "true" : undefined}
+        data-menu-open={menuOpen || confirmOpen ? "true" : undefined}
       >
         <div className="flex items-start gap-1">
           <button
@@ -234,47 +238,56 @@ function SessionItem({
                 </span>
               )}
               <span className="truncate text-sm font-medium leading-snug text-foreground/90">
-                {session.title || t("ai.session.untitled")}
+                {title}
               </span>
             </span>
             <span className="mt-0.5 block truncate text-xs text-muted-foreground">{session.preview || relativeTime(session.updatedAt, t, locale)}</span>
           </button>
           <span className="t3-assistant-session-time">{relativeTime(session.updatedAt, t, locale)}</span>
-          {/* Hover actions */}
-          <span className="mt-0.5 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100 motion-reduce:opacity-100">
-            <button
-              type="button"
-              onClick={handlePin}
-              title={session.pinned === 1 ? t("ai.session.unpin") : t("ai.session.pin")}
-              className="inline-flex h-6 w-6 touch:h-11 touch:w-11 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              data-testid={`session-pin-${session.id}`}
+          {/* Always reachable: shown on the open chat, on hover and focus, and on touch screens. */}
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger
+              aria-haspopup="menu"
+              aria-label={t("ai.session.moreActionsFor").replace("{title}", title)}
+              title={t("ai.session.moreActionsFor").replace("{title}", title)}
+              className="t3-assistant-session-menu"
+              data-testid={`session-menu-${session.id}`}
             >
-              {session.pinned === 1 ? (
-                <PinTopIcon className="h-3.5 w-3.5" />
-              ) : (
-                <DrawingPinIcon className="h-3.5 w-3.5" />
+              <DotsHorizontalIcon aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-36" data-testid={`session-menu-content-${session.id}`}>
+              {!archived && (
+                <DropdownMenuItem className="gap-2" data-testid={`session-pin-${session.id}`}
+                  onClick={() => onPin(session.id, session.pinned !== 1)}>
+                  {session.pinned === 1 ? <PinTopIcon aria-hidden="true" /> : <DrawingPinIcon aria-hidden="true" />}
+                  {session.pinned === 1 ? t("ai.session.unpin") : t("ai.session.pin")}
+                </DropdownMenuItem>
               )}
-            </button>
-            <ConfirmDeleteDialog
-              trigger={
-                <button
-                  type="button"
-                  title={t("ai.session.delete")}
-                  className="inline-flex h-6 w-6 touch:h-11 touch:w-11 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"
-                  data-testid={`session-delete-${session.id}`}
-                >
-                  <Cross2Icon className="h-3.5 w-3.5" />
-                </button>
-              }
-              title={t("ai.session.confirmDeleteTitle")}
-              description={t("ai.session.confirmDeleteBody")}
-              cancelLabel={t("ai.session.cancel")}
-              actions={[{
-                label: t("ai.session.delete"),
-                onClick: () => onDelete(session.id),
-              }]}
-            />
-          </span>
+              {onArchive && (
+                <DropdownMenuItem className="gap-2" data-testid={`session-archive-${session.id}`}
+                  onClick={() => onArchive(session.id, !archived)}>
+                  <ArchiveIcon aria-hidden="true" />
+                  {archived ? t("ai.session.unarchive") : t("ai.session.archive")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem className="gap-2 text-destructive" data-testid={`session-delete-${session.id}`}
+                onClick={() => setConfirmOpen(true)}>
+                <TrashIcon aria-hidden="true" />
+                {t("ai.session.delete")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <ConfirmDeleteDialog
+            open={confirmOpen}
+            onOpenChange={setConfirmOpen}
+            title={t("ai.session.confirmDeleteTitle")}
+            description={t("ai.session.confirmDeleteBody")}
+            cancelLabel={t("ai.session.cancel")}
+            actions={[{
+              label: t("ai.session.delete"),
+              onClick: () => onDelete(session.id),
+            }]}
+          />
         </div>
       </div>
   );

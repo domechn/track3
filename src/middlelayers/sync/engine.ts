@@ -21,7 +21,8 @@ export type Snapshot = {
 export type SyncMessage = { id: string; at: string; role: string; [key: string]: unknown };
 export type SyncSession = {
   id: string; title: string; createdAt: string; updatedAt: string;
-  pinned: 0 | 1; messageCount: number; preview: string;
+  // 2 = archived (see ai/sessions.ts); 0.9.34 reads it as 0.
+  pinned: 0 | 1 | 2; messageCount: number; preview: string;
   messages: SyncMessage[]; summary?: unknown;
 };
 type Kind = "snapshot" | "config" | "session" | "tombstone" | "session-delete" | "edit";

@@ -176,7 +176,7 @@ function ReadyChat({
   const contextRailRef = useRef<HTMLButtonElement>(null);
   const focusPaneRef = useRef<keyof AssistantPanes | null>(null);
   const [processingSessionId, setProcessingSessionId] = useState<string | null>(null);
-  const { sessions, isLoading, refresh, createNew, remove, pin } =
+  const { sessions, isLoading, refresh, createNew, remove, pin, archive } =
     useChatSessions();
   const contextAttention = useAssistantAttention(sessions);
   const setPane = useCallback((pane: keyof AssistantPanes) => {
@@ -504,6 +504,7 @@ function ReadyChat({
         onNew={handleNewChat}
         onDelete={handleDeleteSession}
         onPin={pin}
+        onArchive={archive}
           processingId={processingSessionId}
           onCollapse={() => setPane("chats")}
           collapseRef={chatsHeaderRef}
