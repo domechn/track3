@@ -20,8 +20,11 @@ test("assistant remains readable in light theme at desktop widths", async ({ pag
     await expect(page.locator(".t3-assistant-page-heading h1")).toBeVisible();
     await expect(page.locator(".t3-assistant-page-heading h1")).not.toHaveCSS("color", "rgb(255, 255, 255)");
     await expect(page.locator('[data-testid="chat-card"]')).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    if (width >= 1400) await expect(page.locator(".t3-assistant-context")).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await capture(page, `assistant-${width}`);
+    await page.getByTestId("context-toggle").click();
+    await expect(page.locator(".t3-assistant-context")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".t3-assistant-context")).toHaveCount(0);
   }
 });
 

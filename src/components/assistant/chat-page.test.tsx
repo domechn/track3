@@ -96,6 +96,12 @@ vi.mock("@/middlelayers/configuration", async () => {
   };
 });
 
+const alertHistory = vi.hoisted(() => ({ current: [] as Array<{ id: number; acknowledgedAt: string | null }> }));
+vi.mock("@/middlelayers/alerts", async () => {
+  const actual = await vi.importActual<typeof import("@/middlelayers/alerts")>("@/middlelayers/alerts");
+  return { ...actual, listAlertHistory: vi.fn(async () => alertHistory.current), listAlertRules: vi.fn(async () => []) };
+});
+
 import { loadAIConfig, queryPreferCurrency } from "@/middlelayers/configuration";
 import ChatPage from "./chat-page";
 import { appendMessages, loadSession, orchestrateQuery, streamChatCompletion } from "@/middlelayers/ai";
@@ -136,6 +142,8 @@ const config: AIConfig = {
 
 beforeEach(() => {
   localStorage.removeItem("track3.ui.assistant.panes");
+  localStorage.removeItem("track3.ui.assistant.chatsWidth");
+  alertHistory.current = [];
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   chatOptions.current = null;
   useActualChat.current = false;
@@ -171,29 +179,88 @@ beforeEach(() => {
 });
 
 describe("ChatPage", () => {
-  it("collapses both desktop panes into accessible rails and restores focus on expand", async () => {
+  it("collapses the chat list into an accessible rail and restores focus on expand", async () => {
     vi.mocked(loadAIConfig).mockResolvedValue(config);
     vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
     renderAt("/assistant", true);
     const chats = await screen.findByTestId("chats-pane");
-    const context = screen.getByTestId("context-pane");
     expect(chats).toHaveAttribute("data-collapsed", "false");
-    expect(context).toHaveAttribute("data-collapsed", "false");
+    expect(screen.queryByTestId("context-pane")).toBeNull();
     const collapseChats = screen.getByRole("button", { name: "Collapse chats" });
     expect(collapseChats).toHaveAttribute("aria-expanded", "true");
     expect(collapseChats).toHaveAttribute("aria-controls", "assistant-chats");
     await userEvent.click(collapseChats);
     expect(chats).toHaveAttribute("data-collapsed", "true");
+    expect(screen.queryByRole("separator", { name: "Resize chat list" })).toBeNull();
     const expandChats = screen.getByRole("button", { name: "Expand chats" });
     expect(expandChats).toHaveFocus();
     expect(expandChats).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "New chat" })).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Collapse context" }));
-    expect(context).toHaveAttribute("data-collapsed", "true");
-    expect(screen.getByRole("button", { name: "Expand context" })).toHaveFocus();
     await userEvent.click(expandChats);
     expect(screen.getByRole("button", { name: "Collapse chats" })).toHaveFocus();
-    expect(JSON.parse(localStorage.getItem("track3.ui.assistant.panes")!)).toEqual({ chats: true, context: false });
+    expect(JSON.parse(localStorage.getItem("track3.ui.assistant.panes")!)).toEqual({ chats: true });
+  });
+
+  it("opens Context as a right-side drawer from the chat header without taking a layout column", async () => {
+    vi.mocked(loadAIConfig).mockResolvedValue(config);
+    vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
+    renderAt("/assistant", true);
+    const layout = await screen.findByTestId("chat-session-layout");
+    const button = screen.getByTestId("context-toggle");
+    expect(button).toHaveAccessibleName("Context");
+    expect(screen.getByTestId("chat-card")).toContainElement(button);
+    expect(button).toHaveAttribute("aria-haspopup", "dialog");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".t3-assistant-context")).toBeNull();
+
+    await userEvent.click(button);
+    const drawer = await screen.findByRole("dialog", { name: "Context" });
+    expect(layout).not.toContainElement(drawer);
+    expect(drawer).toHaveAttribute("data-testid", "context-drawer");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(button).toHaveAttribute("aria-controls", drawer.id);
+    for (const text of ["Holdings", "Usage this month", "Actions", "Tools"]) expect(drawer).toHaveTextContent(text);
+    await waitFor(() => expect(drawer).toContainElement(document.activeElement as HTMLElement));
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(button);
+    await userEvent.click(await screen.findByRole("button", { name: "Close context" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button).toHaveFocus();
+    expect(localStorage.getItem("track3.ui.assistant.panes") ?? "").not.toContain("context");
+  });
+
+  it("closes the Context drawer on an outside click and starts closed after a remount", async () => {
+    vi.mocked(loadAIConfig).mockResolvedValue(config);
+    vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
+    const view = renderAt("/assistant", true);
+    await userEvent.click(await screen.findByTestId("context-toggle"));
+    await screen.findByRole("dialog", { name: "Context" });
+    await userEvent.click(screen.getByTestId("context-drawer-scrim"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(screen.getByTestId("context-toggle"));
+    await screen.findByRole("dialog", { name: "Context" });
+    view.unmount();
+    renderAt("/assistant", true);
+    expect(await screen.findByTestId("context-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows pending approvals or unread alerts on the Context button", async () => {
+    alertHistory.current = [{ id: 1, acknowledgedAt: null }];
+    vi.mocked(loadAIConfig).mockResolvedValue(config);
+    vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
+    renderAt("/assistant", true);
+    const button = await screen.findByTestId("context-toggle");
+    await waitFor(() => expect(button).toHaveAttribute("aria-description", "needs attention"));
+    expect(button.querySelector(".t3-assistant-attention")).not.toBeNull();
+    expect(button.title).toContain("needs attention");
+    expect(button).toHaveAccessibleName("Context");
   });
 
   it("uses responsive defaults until a stored choice wins and supports pane shortcuts", async () => {
@@ -202,14 +269,13 @@ describe("ChatPage", () => {
     vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
     renderAt("/assistant", true);
     expect(await screen.findByTestId("chats-pane")).toHaveAttribute("data-collapsed", "true");
-    expect(screen.getByTestId("context-pane")).toHaveAttribute("data-collapsed", "true");
     fireEvent.keyDown(window, { key: "[", ctrlKey: true, shiftKey: true });
     expect(screen.getByTestId("chats-pane")).toHaveAttribute("data-collapsed", "false");
     expect(screen.getByRole("button", { name: "Collapse chats" })).toHaveFocus();
     fireEvent.keyDown(window, { key: "]", metaKey: true, shiftKey: true });
     expect(screen.getByTestId("chats-pane")).toHaveAttribute("data-collapsed", "true");
-    expect(screen.getByTestId("context-pane")).toHaveAttribute("data-collapsed", "false");
-    expect(screen.getByRole("button", { name: "Collapse context" })).toHaveFocus();
+    expect(await screen.findByRole("dialog", { name: "Context" })).toBeVisible();
+    expect(screen.getByTestId("context-toggle")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("allows pane shortcuts when an unrelated dialog is mounted but unfocused", async () => {
@@ -228,24 +294,80 @@ describe("ChatPage", () => {
     }
   });
 
-  it("recomputes responsive defaults on resize until the user chooses a pane state", async () => {
+  it("recomputes the responsive chat list default on resize until the user chooses", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 800 });
     vi.mocked(loadAIConfig).mockResolvedValue(config);
     vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
     renderAt("/assistant", true);
     expect(await screen.findByTestId("chats-pane")).toHaveAttribute("data-collapsed", "true");
-    expect(screen.getByTestId("context-pane")).toHaveAttribute("data-collapsed", "true");
 
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1400 });
     fireEvent.resize(window);
     expect(screen.getByTestId("chats-pane")).toHaveAttribute("data-collapsed", "false");
-    expect(screen.getByTestId("context-pane")).toHaveAttribute("data-collapsed", "false");
 
-    await userEvent.click(screen.getByRole("button", { name: "Collapse context" }));
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 800 });
+    await userEvent.click(screen.getByRole("button", { name: "Collapse chats" }));
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1400 });
     fireEvent.resize(window);
     expect(screen.getByTestId("chats-pane")).toHaveAttribute("data-collapsed", "true");
-    expect(screen.getByTestId("context-pane")).toHaveAttribute("data-collapsed", "true");
+  });
+
+  it("resizes the chat list with the keyboard within 220-480px and persists the width", async () => {
+    vi.mocked(loadAIConfig).mockResolvedValue(config);
+    vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
+    renderAt("/assistant", true);
+    const pane = await screen.findByTestId("chats-pane");
+    const handle = screen.getByRole("separator", { name: "Resize chat list" });
+    expect(handle).toHaveAttribute("aria-orientation", "vertical");
+    expect(handle).toHaveAttribute("aria-controls", "assistant-chats");
+    expect(handle).toHaveAttribute("tabindex", "0");
+    expect(handle).toHaveAttribute("aria-valuenow", "300");
+    expect(handle).toHaveAttribute("aria-valuemin", "220");
+    expect(handle).toHaveAttribute("aria-valuemax", "480");
+    expect(pane.style.width).toBe("300px");
+
+    handle.focus();
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(handle).toHaveAttribute("aria-valuenow", "310");
+    expect(pane.style.width).toBe("310px");
+    fireEvent.keyDown(handle, { key: "ArrowLeft", shiftKey: true });
+    expect(handle).toHaveAttribute("aria-valuenow", "260");
+    fireEvent.keyDown(handle, { key: "Home" });
+    expect(handle).toHaveAttribute("aria-valuenow", "220");
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(handle).toHaveAttribute("aria-valuenow", "220");
+    fireEvent.keyDown(handle, { key: "End" });
+    expect(handle).toHaveAttribute("aria-valuenow", "480");
+    expect(pane.style.width).toBe("480px");
+    expect(localStorage.getItem("track3.ui.assistant.chatsWidth")).toBe("480");
+
+    fireEvent.doubleClick(handle);
+    expect(handle).toHaveAttribute("aria-valuenow", "300");
+    expect(localStorage.getItem("track3.ui.assistant.chatsWidth")).toBe("300");
+  });
+
+  it("drags the chat list width without selecting text and restores a stored width", async () => {
+    localStorage.setItem("track3.ui.assistant.chatsWidth", "260");
+    vi.mocked(loadAIConfig).mockResolvedValue(config);
+    vi.mocked(queryPreferCurrency).mockResolvedValue(baseCurrency);
+    const view = renderAt("/assistant", true);
+    const pane = await screen.findByTestId("chats-pane");
+    const handle = screen.getByRole("separator", { name: "Resize chat list" });
+    expect(pane.style.width).toBe("260px");
+    fireEvent.pointerDown(handle, { clientX: 400, button: 0, pointerId: 1 });
+    expect(document.body.style.userSelect).toBe("none");
+    expect(screen.getByTestId("chat-session-layout")).toHaveAttribute("data-resizing", "true");
+    fireEvent.pointerMove(handle, { clientX: 460, pointerId: 1 });
+    expect(pane.style.width).toBe("320px");
+    fireEvent.pointerMove(handle, { clientX: 1000, pointerId: 1 });
+    expect(pane.style.width).toBe("480px");
+    expect(localStorage.getItem("track3.ui.assistant.chatsWidth")).toBe("260");
+    fireEvent.pointerUp(handle, { clientX: 1000, pointerId: 1 });
+    expect(document.body.style.userSelect).toBe("");
+    expect(screen.getByTestId("chat-session-layout")).not.toHaveAttribute("data-resizing");
+    expect(localStorage.getItem("track3.ui.assistant.chatsWidth")).toBe("480");
+    view.unmount();
+    renderAt("/assistant", true);
+    expect((await screen.findByTestId("chats-pane")).style.width).toBe("480px");
   });
 
   it("auto-sends a setup question with its page and safe settings context in a new session", async () => {

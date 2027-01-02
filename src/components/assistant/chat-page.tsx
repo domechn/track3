@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   Card,
@@ -56,7 +57,40 @@ export * from "@/middlelayers/ui-state/chat-persist";
 import { takePendingAssistantQuestion } from "@/middlelayers/ai/pending-question";
 import { queryLastRefreshAt } from "@/middlelayers/charts";
 import AssistantContextPanel, { useAssistantAttentionState } from "./context-panel";
-import { readAssistantPanes, writeAssistantPanes, type AssistantPanes } from "@/middlelayers/ui-state/assistant-panes";
+import {
+  ASSISTANT_CHATS_WIDTH,
+  clampChatsWidth,
+  maxChatsWidth,
+  readAssistantChatsWidth,
+  readAssistantPanes,
+  writeAssistantChatsWidth,
+  writeAssistantPanes,
+} from "@/middlelayers/ui-state/assistant-panes";
+
+/** Below this window width the chat list opens as a drawer over the chat. */
+const INLINE_CHATS_MIN_WINDOW = 880;
+
+/**
+ * Records where the reader is in the thread (at its end, or which paragraph is at the top) and
+ * returns a function that puts them back there after the chat's width changed.
+ */
+function captureThreadPosition(layout: HTMLElement | null): (() => void) | null {
+  const viewport = layout?.querySelector<HTMLElement>('[data-testid="chat-card"] [data-radix-scroll-area-viewport]');
+  if (!viewport) return null;
+  const atBottom = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 5;
+  const top = viewport.getBoundingClientRect().top;
+  const message = [...viewport.querySelectorAll<HTMLElement>('[data-testid="user-bubble"], [data-testid="assistant-bubble"]')]
+    .find((item) => item.getBoundingClientRect().bottom > top + 1);
+  const anchor = [...(message?.querySelectorAll<HTMLElement>("p, li, pre, table") ?? [])]
+    .find((item) => item.getBoundingClientRect().bottom > top + 1) ?? message;
+  const offset = anchor ? anchor.getBoundingClientRect().top - top : 0;
+  return () => {
+    if (atBottom) viewport.scrollTop = viewport.scrollHeight;
+    else if (anchor?.isConnected) {
+      viewport.scrollTop += anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
+    }
+  };
+}
 
 type LoadState =
   | { status: "loading" }
@@ -164,39 +198,36 @@ function ReadyChat({
   const navigate = useNavigate();
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [panes, setPanes] = useState(() => readAssistantPanes(window.innerWidth));
-  const [drawer, setDrawer] = useState<keyof AssistantPanes | null>(null);
-  const chatsOpen = drawer === "chats" || (windowWidth >= 880 && panes.chats);
-  const contextOpen = drawer === "context" || (windowWidth >= 1120 && panes.context);
+  const [chatsDrawer, setChatsDrawer] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
+  const inlineChats = windowWidth >= INLINE_CHATS_MIN_WINDOW;
+  const chatsOpen = chatsDrawer || (inlineChats && panes.chats);
   const sidebarOpen = chatsOpen;
   const layoutRef = useRef<HTMLDivElement>(null);
+  const [layoutWidth, setLayoutWidth] = useState(0);
+  const [storedChatsWidth, setStoredChatsWidth] = useState(readAssistantChatsWidth);
+  const [resizing, setResizing] = useState(false);
+  // An unmeasured layout (first render, tests without layout) does not limit the width.
+  const chatsWidthMax = layoutWidth ? maxChatsWidth(layoutWidth) : ASSISTANT_CHATS_WIDTH.max;
+  const chatsWidth = chatsDrawer && layoutWidth
+    ? Math.max(ASSISTANT_CHATS_WIDTH.min, Math.min(storedChatsWidth, layoutWidth - 60))
+    : Math.min(chatsWidthMax, storedChatsWidth);
+  const restoreThreadRef = useRef<(() => void) | null>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startWidth: number; width: number; restore: (() => void) | null } | null>(null);
   const stopScrollRestoreRef = useRef<(() => void) | null>(null);
   const chatsHeaderRef = useRef<HTMLButtonElement>(null);
   const chatsRailRef = useRef<HTMLButtonElement>(null);
-  const contextHeaderRef = useRef<HTMLButtonElement>(null);
-  const contextRailRef = useRef<HTMLButtonElement>(null);
-  const focusPaneRef = useRef<keyof AssistantPanes | null>(null);
+  const focusChatsRef = useRef(false);
   const [processingSessionId, setProcessingSessionId] = useState<string | null>(null);
   const { sessions, isLoading, refresh, createNew, remove, pin, archive } =
     useChatSessions();
   const { attention: contextAttention, pendingSessionIds } = useAssistantAttentionState(sessions);
-  const setPane = useCallback((pane: keyof AssistantPanes) => {
+  const toggleChats = useCallback(() => {
     stopScrollRestoreRef.current?.();
-    const viewport = layoutRef.current?.querySelector<HTMLElement>('[data-testid="chat-card"] [data-radix-scroll-area-viewport]');
-    if (viewport) {
-      const atBottom = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 5;
-      const top = viewport.getBoundingClientRect().top;
-      const message = [...viewport.querySelectorAll<HTMLElement>('[data-testid="user-bubble"], [data-testid="assistant-bubble"]')]
-        .find((item) => item.getBoundingClientRect().bottom > top + 1);
-      const anchor = [...(message?.querySelectorAll<HTMLElement>("p, li, pre, table") ?? [])]
-        .find((item) => item.getBoundingClientRect().bottom > top + 1) ?? message;
-      const offset = anchor ? anchor.getBoundingClientRect().top - top : 0;
-      const restore = () => {
-        if (atBottom) viewport.scrollTop = viewport.scrollHeight;
-        else if (anchor?.isConnected) {
-          viewport.scrollTop += anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
-        }
-      };
-      const element = layoutRef.current?.querySelector<HTMLElement>(`#assistant-${pane}`);
+    const restore = captureThreadPosition(layoutRef.current);
+    if (restore) {
+      // Follow the reflow through the pane's width transition.
+      const element = layoutRef.current?.querySelector<HTMLElement>("#assistant-chats");
       let frame = 0;
       const stop = () => {
         restore();
@@ -206,7 +237,6 @@ function ReadyChat({
       };
       const onEnd = (event: TransitionEvent) => {
         if (event.target !== element || event.propertyName !== "width") return;
-        restore();
         stop();
       };
       const started = performance.now();
@@ -219,51 +249,117 @@ function ReadyChat({
       frame = requestAnimationFrame(tick);
       stopScrollRestoreRef.current = stop;
     }
-    focusPaneRef.current = pane;
-    if (windowWidth < (pane === "chats" ? 880 : 1120)) {
-      setDrawer((previous) => previous === pane ? null : pane);
+    focusChatsRef.current = true;
+    if (windowWidth < INLINE_CHATS_MIN_WINDOW) {
+      setChatsDrawer((previous) => !previous);
       return;
     }
     setPanes((previous) => {
-      const next = { ...previous, [pane]: !previous[pane] };
+      const next = { chats: !previous.chats };
       writeAssistantPanes(next);
       return next;
     });
   }, [windowWidth]);
+  const toggleContext = useCallback(() => {
+    setChatsDrawer(false);
+    setContextOpen((previous) => !previous);
+  }, []);
   useEffect(() => () => stopScrollRestoreRef.current?.(), []);
   useEffect(() => {
     const onResize = () => {
       setWindowWidth(window.innerWidth);
-      setDrawer(null);
+      setChatsDrawer(false);
       const next = readAssistantPanes(window.innerWidth);
-      setPanes((previous) => previous.chats === next.chats && previous.context === next.context ? previous : next);
+      setPanes((previous) => previous.chats === next.chats ? previous : next);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
+  useLayoutEffect(() => {
+    const layout = layoutRef.current;
+    if (!layout) return;
+    setLayoutWidth(layout.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setLayoutWidth(layout.clientWidth));
+    observer.observe(layout);
+    return () => observer.disconnect();
+  }, []);
+  // Keep the reader's place in the thread while the chat list width changes.
+  useLayoutEffect(() => {
+    restoreThreadRef.current?.();
+    restoreThreadRef.current = null;
+  }, [chatsWidth]);
+  const setChatsWidth = useCallback((width: number, persist: boolean) => {
+    const next = clampChatsWidth(width, layoutWidth || Infinity);
+    if (next !== chatsWidth) restoreThreadRef.current = dragRef.current?.restore ?? captureThreadPosition(layoutRef.current);
+    setStoredChatsWidth(next);
+    if (persist) writeAssistantChatsWidth(next);
+  }, [layoutWidth, chatsWidth]);
+  const endResize = useCallback(() => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    document.body.style.userSelect = "";
+    document.body.style.cursor = "";
+    setResizing(false);
+    writeAssistantChatsWidth(drag.width);
+    drag.restore?.();
+  }, []);
+  useEffect(() => () => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    document.body.style.userSelect = "";
+    document.body.style.cursor = "";
+  }, []);
+  const onResizePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId, startX: event.clientX, startWidth: chatsWidth, width: chatsWidth,
+      restore: captureThreadPosition(layoutRef.current),
+    };
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+    setResizing(true);
+  };
+  const onResizePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.width = clampChatsWidth(drag.startWidth + event.clientX - drag.startX, layoutWidth || Infinity);
+    setChatsWidth(drag.width, false);
+  };
+  const onResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 50 : 10;
+    const next = event.key === "ArrowLeft" ? chatsWidth - step
+      : event.key === "ArrowRight" ? chatsWidth + step
+        : event.key === "Home" ? ASSISTANT_CHATS_WIDTH.min
+          : event.key === "End" ? ASSISTANT_CHATS_WIDTH.max
+            : null;
+    if (next === null) return;
+    event.preventDefault();
+    setChatsWidth(next, true);
+  };
   useEffect(() => {
-    if (!focusPaneRef.current) return;
-    const target = focusPaneRef.current === "chats"
-      ? chatsOpen ? chatsHeaderRef : chatsRailRef
-      : contextOpen ? contextHeaderRef : contextRailRef;
-    target.current?.focus({ preventScroll: true });
-    focusPaneRef.current = null;
-  }, [chatsOpen, contextOpen]);
+    if (!focusChatsRef.current) return;
+    (chatsOpen ? chatsHeaderRef : chatsRailRef).current?.focus({ preventScroll: true });
+    focusChatsRef.current = false;
+  }, [chatsOpen]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return;
       if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) return;
       if (event.key === "[" || event.code === "BracketLeft") {
         event.preventDefault();
-        setPane("chats");
+        toggleChats();
       } else if (event.key === "]" || event.code === "BracketRight") {
         event.preventDefault();
-        setPane("context");
+        toggleContext();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [setPane]);
+  }, [toggleChats, toggleContext]);
   const [initialMsgs, setInitialMsgs] = useState<ChatMessage[]>([]);
   const [initialTimes, setInitialTimes] = useState<Array<string | undefined>>([]);
   const [initialSummary, setInitialSummary] = useState<ConversationSummary | undefined>();
@@ -435,9 +531,7 @@ function ReadyChat({
 
   // Hooks must be before the conditional early return so hook ordering
   // is consistent across renders.
-  const handleToggleSidebar = useCallback(() => {
-    setPane("chats");
-  }, [setPane]);
+  const handleToggleSidebar = toggleChats;
 
   const handleStreamingChange = useCallback(
     (streaming: boolean) => {
@@ -481,6 +575,7 @@ function ReadyChat({
       ref={layoutRef}
       className="t3-manage-assistant relative flex h-[calc(100vh-88px)] min-h-[560px] gap-4 overflow-hidden"
       data-testid="chat-session-layout"
+      data-resizing={resizing ? "true" : undefined}
       data-state={sessionLoadError ? "load-error" : !sessionId ? "blank"
         : loadedSessionId !== sessionId && createdSessionIdRef.current !== sessionId ? "loading" : "ready"}
     >
@@ -489,30 +584,30 @@ function ReadyChat({
           {t("assistant.chat.deleteFailed")}: {deleteError}
         </p>
       )}
-      {drawer && <button type="button" className="absolute inset-0 z-[4] bg-black/40"
+      {chatsDrawer && <button type="button" className="absolute inset-0 z-[4] bg-black/40"
         data-testid="assistant-pane-scrim" aria-label={t("common.close")}
-        onClick={() => setPane(drawer)} />}
+        onClick={toggleChats} />}
       <div className="t3-assistant-pane t3-assistant-chats-pane" id="assistant-chats"
-        data-testid="chats-pane" data-collapsed={!chatsOpen} data-drawer={drawer === "chats"}
-        style={{ width: chatsOpen ? 300 : 44 }}>
-        {chatsOpen ? <div className="w-[300px] h-full">
+        data-testid="chats-pane" data-collapsed={!chatsOpen} data-drawer={chatsDrawer}
+        style={{ width: chatsOpen ? chatsWidth : 44 }}>
+        {chatsOpen ? <div className="h-full" style={{ width: chatsWidth }}>
           <SessionSidebar
             sessions={sessions}
             activeId={sessionId ?? null}
             isLoading={isLoading}
-        onSelect={handleSelectSession}
-        onNew={handleNewChat}
-        onDelete={handleDeleteSession}
-        onPin={pin}
-        onArchive={archive}
-        pendingApprovalIds={pendingSessionIds}
-          processingId={processingSessionId}
-          onCollapse={() => setPane("chats")}
-          collapseRef={chatsHeaderRef}
-          controlsId="assistant-chats"
-       />
+            onSelect={handleSelectSession}
+            onNew={handleNewChat}
+            onDelete={handleDeleteSession}
+            onPin={pin}
+            onArchive={archive}
+            pendingApprovalIds={pendingSessionIds}
+            processingId={processingSessionId}
+            onCollapse={toggleChats}
+            collapseRef={chatsHeaderRef}
+            controlsId="assistant-chats"
+          />
         </div> : <div className="t3-assistant-pane-rail">
-          <button type="button" onClick={() => setPane("chats")} ref={chatsRailRef}
+          <button type="button" onClick={toggleChats} ref={chatsRailRef}
             aria-label={t("assistant.panes.expandChats")} aria-expanded="false" aria-controls="assistant-chats"
             title={`${t("assistant.panes.expandChats")} (Ctrl/⌘+Shift+[)`} data-testid="chats-rail-toggle">
             <ChatBubbleIcon aria-hidden="true" />
@@ -521,6 +616,14 @@ function ReadyChat({
             title={t("ai.session.newChat")}><PlusIcon aria-hidden="true" /></button>
         </div>}
       </div>
+      {chatsOpen && !chatsDrawer && <div className="t3-assistant-resize" role="separator" tabIndex={0}
+        aria-orientation="vertical" aria-label={t("assistant.panes.resizeChats")} aria-controls="assistant-chats"
+        aria-valuenow={chatsWidth} aria-valuemin={ASSISTANT_CHATS_WIDTH.min} aria-valuemax={chatsWidthMax}
+        title={t("assistant.panes.resizeChatsHint")} data-testid="chats-resize-handle"
+        onPointerDown={onResizePointerDown} onPointerMove={onResizePointerMove}
+        onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}
+        onKeyDown={onResizeKeyDown}
+        onDoubleClick={() => setChatsWidth(ASSISTANT_CHATS_WIDTH.default, true)} />}
      {sessionLoadError ? (
        <div role="alert" className="flex-1 p-6 text-sm text-destructive">
          {t("assistant.chat.sessionLoadFailed")}: {sessionLoadError}
@@ -540,22 +643,28 @@ function ReadyChat({
         onStreamingChange={handleStreamingChange}
        sidebarOpen={sidebarOpen}
         onToggleSidebar={handleToggleSidebar}
+        contextOpen={contextOpen}
+        contextAttention={contextAttention}
+        onToggleContext={toggleContext}
      />}
-     <div className="t3-assistant-pane t3-assistant-context-pane" id="assistant-context" data-testid="context-pane"
-       data-collapsed={!contextOpen} data-drawer={drawer === "context"} style={{ width: contextOpen ? 296 : 44 }}>
-       {contextOpen ? <AssistantContextPanel config={config} sessions={sessions} baseCurrency={baseCurrency}
-         onCollapse={() => setPane("context")} collapseRef={contextHeaderRef} controlsId="assistant-context" />
-         : <div className="t3-assistant-pane-rail">
-           <button type="button" onClick={() => setPane("context")} ref={contextRailRef}
-             aria-label={t("assistant.panes.expandContext")} aria-expanded="false" aria-controls="assistant-context"
-             aria-description={contextAttention ? t("assistant.panes.attention") : undefined}
-             title={`${t("assistant.panes.expandContext")} (Ctrl/⌘+Shift+])${contextAttention ? ` · ${t("assistant.panes.attention")}` : ""}`}
-             data-testid="context-rail-toggle">
-             <DashboardIcon aria-hidden="true" />
-             {contextAttention && <span className="t3-assistant-attention" aria-hidden="true" />}
-           </button>
-         </div>}
-     </div>
+      <DialogPrimitive.Root open={contextOpen} onOpenChange={setContextOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="t3-assistant-context-scrim" data-testid="context-drawer-scrim" />
+          <DialogPrimitive.Content id="assistant-context" className="t3-assistant-context-drawer"
+            data-testid="context-drawer" aria-describedby={undefined}
+            onCloseAutoFocus={(event) => {
+              // Return focus to the header button, also when a shortcut opened the drawer.
+              const toggle = layoutRef.current?.querySelector<HTMLElement>('[data-testid="context-toggle"]');
+              if (!toggle) return;
+              event.preventDefault();
+              toggle.focus({ preventScroll: true });
+            }}>
+            <AssistantContextPanel config={config} sessions={sessions} baseCurrency={baseCurrency}
+              onClose={() => setContextOpen(false)}
+              renderHeading={(heading) => <DialogPrimitive.Title asChild>{heading}</DialogPrimitive.Title>} />
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </div>
   );
 }
@@ -573,6 +682,9 @@ function ChatContent({
   onStreamingChange,
   sidebarOpen,
   onToggleSidebar,
+  contextOpen,
+  contextAttention,
+  onToggleContext,
 }: {
   config: AIConfig;
   baseCurrency: CurrencyRateDetail;
@@ -586,6 +698,9 @@ function ChatContent({
   onStreamingChange?: (streaming: boolean) => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
+  contextOpen: boolean;
+  contextAttention: boolean;
+  onToggleContext: () => void;
 }) {
   const { t } = useTranslation();
   const chat = useChat({
@@ -634,7 +749,8 @@ function ChatContent({
     >
       <ChatHeader config={config} contextTokens={chat.contextTokens} sessionUsage={chat.sessionUsage} sessionTitle={sessionTitle} replyCount={chat.messages.filter((message) => message.role === "assistant").length}
         requestFailed={lastMessage?.role === "assistant" && lastMessage.blocks.some(isRequestError)}
-        sidebarOpen={sidebarOpen} onToggleSidebar={onToggleSidebar} />
+        sidebarOpen={sidebarOpen} onToggleSidebar={onToggleSidebar}
+        contextOpen={contextOpen} contextAttention={contextAttention} onToggleContext={onToggleContext} />
       {saveError && (
         <p role="alert" className="px-4 py-2 text-sm text-destructive">
           {t("assistant.chat.saveFailed")}: {saveError}
@@ -685,6 +801,7 @@ function ChatContent({
 
 function ChatHeader({
   config, contextTokens, sessionUsage, sessionTitle, replyCount, requestFailed, sidebarOpen, onToggleSidebar,
+  contextOpen, contextAttention, onToggleContext,
 }: {
   config: AIConfig;
   contextTokens: number;
@@ -694,6 +811,9 @@ function ChatHeader({
   requestFailed: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
+  contextOpen: boolean;
+  contextAttention: boolean;
+  onToggleContext: () => void;
 }) {
   const { t } = useTranslation();
   const percent = Math.min(100, Math.round(contextTokens / config.contextSize * 100));
@@ -747,6 +867,15 @@ function ChatHeader({
           <UsageLabel usage={sessionUsage} pricePerMillionTokens={config.pricePerMillionTokens} inputPricePerMillionTokens={config.inputPricePerMillionTokens} outputPricePerMillionTokens={config.outputPricePerMillionTokens} />
         )}
       </div>
+      <button type="button" onClick={onToggleContext} className="t3-assistant-context-toggle"
+        aria-haspopup="dialog" aria-expanded={contextOpen} aria-controls={contextOpen ? "assistant-context" : undefined}
+        aria-description={contextAttention ? t("assistant.panes.attention") : undefined}
+        title={`${t("fidelity.assistant.context")} (Ctrl/⌘+Shift+])${contextAttention ? ` · ${t("assistant.panes.attention")}` : ""}`}
+        data-testid="context-toggle" data-attention={contextAttention ? "true" : undefined}>
+        <DashboardIcon aria-hidden="true" />
+        <span>{t("fidelity.assistant.context")}</span>
+        {contextAttention && <span className="t3-assistant-attention" aria-hidden="true" />}
+      </button>
       <Button
         asChild
         variant="ghost"

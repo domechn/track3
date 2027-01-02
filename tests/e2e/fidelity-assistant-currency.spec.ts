@@ -15,7 +15,8 @@ test("assistant context converts holdings and cost into the base currency", asyn
     );
   });
   await page.goto("/#/assistant");
-  const context = page.locator(".t3-assistant-context");
+  await page.getByTestId("context-toggle").click();
+  const context = page.getByRole("dialog", { name: "Context" }).locator(".t3-assistant-context");
   await expect(context).toContainText("€687,428.34");
   await expect(context).not.toContainText("$763,809.27");
   await expect(context).toContainText("€0.00");

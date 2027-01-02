@@ -1889,11 +1889,22 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-assistant-page .t3-assistant-pane-toggle { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 5px; color: hsl(var(--muted-foreground)); }
   .t3-assistant-page .t3-assistant-sidebar-actions { display: flex; align-items: center; gap: 4px; }
   .t3-assistant-page .t3-assistant-attention { position: absolute; top: 4px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: hsl(var(--warning)); }
-  .t3-assistant-page .t3-assistant-context-pane > .t3-assistant-context { width: 296px; }
+  .t3-assistant-page [data-testid="chat-session-layout"][data-resizing="true"] .t3-assistant-pane { transition: none; }
+  .t3-assistant-page .t3-assistant-resize { position: relative; z-index: 2; flex: none; width: 12px; margin: 0 -14px; cursor: col-resize; touch-action: none; outline: none; }
+  .t3-assistant-page .t3-assistant-resize::after { position: absolute; top: 8px; bottom: 8px; left: 5px; width: 2px; border-radius: 1px; background: transparent; content: ""; transition: background-color 120ms ease; }
+  .t3-assistant-page .t3-assistant-resize:hover::after,
+  .t3-assistant-page [data-resizing="true"] > .t3-assistant-resize::after { background: hsl(var(--muted-foreground) / .5); }
+  .t3-assistant-page .t3-assistant-resize:focus-visible::after { background: hsl(var(--ring)); }
+  .t3-assistant-page .t3-assistant-context-toggle { position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid hsl(var(--input)); color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 500; }
+  .t3-assistant-page .t3-assistant-context-toggle:hover,
+  .t3-assistant-page .t3-assistant-context-toggle[aria-expanded="true"] { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
+  .t3-assistant-page .t3-assistant-context-toggle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  .t3-assistant-page .t3-assistant-context-toggle svg { width: 14px; height: 14px; }
+  .t3-assistant-page .t3-assistant-context-toggle .t3-assistant-attention { top: -2px; right: -2px; width: 8px; height: 8px; box-shadow: 0 0 0 2px hsl(var(--card)); }
   .t3-assistant-page [data-testid="chat-session-layout"] > div:has([data-testid="session-sidebar"]),
   .t3-assistant-page [data-testid="chat-session-layout"] > div:has([data-testid="session-sidebar"]) > div { flex: none; height: 100%; border-radius: 6px; }
   .t3-assistant-page [data-testid="chat-session-layout"] > div:has([data-testid="session-sidebar"]) { border: 1px solid hsl(var(--border)); background: hsl(var(--card)); box-shadow: var(--shadow-card); }
-  .t3-assistant-page [data-testid="session-sidebar"] { height: 100%; width: 298px; border: 0; background: transparent; }
+  .t3-assistant-page [data-testid="session-sidebar"] { height: 100%; width: calc(100% - 2px); border: 0; background: transparent; }
   .t3-assistant-page [data-testid="session-sidebar"] > div:first-child { height: 54px; padding: 16px 16px 10px; border: 0; }
   .t3-assistant-page [data-testid="session-sidebar"] h2 { font: 600 15px/20px "Public Sans Variable", sans-serif; }
   .t3-assistant-page [data-testid="session-new-chat"] { height: 28px; padding: 0 11px; border: 1px solid hsl(var(--input)); border-radius: 999px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 500; }
@@ -2062,12 +2073,24 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
   .t3-assistant-context-tools { margin-top: 16px; }
   .t3-assistant-context > a { display: inline-flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 14px; color: hsl(var(--accent-data)); font-size: 12px; }
   .t3-assistant-context > a svg { width: 12px; height: 12px; }
+.t3-assistant-context-scrim { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / .4); }
+.t3-assistant-context-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; display: flex; width: min(340px, calc(100vw - 48px)); padding: 12px; outline: none; }
+.t3-assistant-context-drawer > .t3-assistant-context { width: 100%; box-shadow: var(--shadow-overlay, var(--shadow-card)); }
+@media (prefers-reduced-motion: no-preference) {
+  .t3-assistant-context-drawer[data-state="open"] { animation: t3-assistant-drawer-in 160ms ease-out; }
+  .t3-assistant-context-scrim[data-state="open"] { animation: t3-assistant-scrim-in 160ms ease-out; }
+}
+@keyframes t3-assistant-drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes t3-assistant-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+/* Desktop Assistant Context drawer: portaled to the body, so it does not use the page scope. */
+.t3-assistant-context-drawer .t3-assistant-context-heading { align-items: center; }
+.t3-assistant-context-drawer .t3-assistant-pane-toggle { display: grid; flex: none; place-items: center; width: 32px; height: 32px; margin: -6px -7px -6px 0; border-radius: 5px; color: hsl(var(--muted-foreground)); }
+.t3-assistant-context-drawer .t3-assistant-pane-toggle:hover { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
+.t3-assistant-context-drawer .t3-assistant-pane-toggle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.t3-assistant-context-drawer .t3-assistant-pane-toggle svg { width: 16px; height: 16px; }
 @media (max-width: 1439px) {
   .t3-assistant-earlier-label { display: none; }
   .t3-assistant-recent-label { display: inline; }
-}
-@media (min-width: 761px) and (max-width: 1119px) {
-  .t3-assistant-page .t3-assistant-context-pane[data-drawer="true"] { position: absolute; z-index: 5; top: 0; right: 0; }
 }
 @media (min-width: 761px) and (max-width: 879px) {
   .t3-assistant-page .t3-assistant-chats-pane[data-drawer="true"] { position: absolute; z-index: 5; top: 0; left: 0; }
@@ -2075,6 +2098,10 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
 @media (pointer: coarse) {
   .t3-assistant-page .t3-assistant-pane-rail button,
   .t3-assistant-page .t3-assistant-pane-toggle { width: 44px; height: 44px; }
+  .t3-assistant-page .t3-assistant-context-toggle { height: 44px; }
+  .t3-assistant-page .t3-assistant-resize { width: 24px; margin: 0 -20px; }
+  .t3-assistant-page .t3-assistant-resize::after { left: 11px; }
+  .t3-assistant-context-drawer .t3-assistant-pane-toggle { width: 44px; height: 44px; margin: -12px -12px -12px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .t3-assistant-page .t3-assistant-pane { transition: none; }

@@ -166,6 +166,10 @@ for (const state of ["new", "thread", "chat", "approved", "error", "nokey"] as c
       await expect(page.locator(state === "nokey" ? '[data-testid="assistant-not-configured"]' : '[data-testid="chat-session-layout"]')).toBeVisible({ timeout: 30_000 });
       if (state !== "nokey") {
         await expect(page.locator('[data-testid="chat-card"]')).toBeVisible({ timeout: 30_000 });
+        // Context is a drawer opened from the chat header.
+        await expect(page.locator(".t3-assistant-context")).toHaveCount(0);
+        await page.getByTestId("context-toggle").click();
+        await expect(page.getByRole("dialog", { name: "Context" })).toBeVisible();
         await expect(page.locator(".t3-assistant-context-source").first()).toContainText("$763,809.27", { timeout: 30_000 });
         await expect(page.locator(".t3-assistant-context-section").getByText("Ask first", { exact: true }).first()).toHaveCSS("color", "rgb(255, 255, 255)");
         await expect(page.locator(".t3-assistant-context-source").nth(1)).toHaveCSS("border-top-style", "solid");
@@ -179,7 +183,6 @@ for (const state of ["new", "thread", "chat", "approved", "error", "nokey"] as c
           .t3-assistant-page [data-radix-scroll-area-root],
           .t3-assistant-page [data-radix-scroll-area-viewport] { height: auto !important; overflow: visible !important; }
           .t3-assistant-page [data-testid="session-sidebar"] { position: sticky; top: 20px; height: auto; }
-          .t3-assistant-page .t3-assistant-context { position: sticky; top: 20px; height: 817px; }
         ` });
       }
       if (state === "chat" || state === "approved") {
@@ -190,12 +193,15 @@ for (const state of ["new", "thread", "chat", "approved", "error", "nokey"] as c
       await expect(page.locator('nav[aria-label="Main navigation"] a[aria-current="page"] svg path'))
         .toHaveAttribute("d", "M3 4h12v8H8l-3.5 3v-3H3z");
       if (state !== "nokey") {
-        await expect(page.locator('[data-testid="session-sidebar"]')).toBeVisible();
         await expect(page.locator(".t3-assistant-context")).toBeVisible();
-        await expect(page.locator(".t3-assistant-session-time").first()).toHaveText(state === "error" ? "09:51" : "09:42");
         await expect(page.locator(".t3-assistant-context")).toContainText("7 rules, 2 unread");
         await expect(page.locator(".t3-assistant-context")).toContainText("118,420");
         await expect(page.locator(".t3-assistant-context")).toContainText("16,905");
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".t3-assistant-context")).toHaveCount(0);
+        await expect(page.getByTestId("context-toggle")).toHaveAttribute("aria-description", "needs attention");
+        await expect(page.locator('[data-testid="session-sidebar"]')).toBeVisible();
+        await expect(page.locator(".t3-assistant-session-time").first()).toHaveText(state === "error" ? "09:51" : "09:42");
       }
       if (state === "new") {
         await expect(page.locator(".t3-insights-card")).toBeVisible();
