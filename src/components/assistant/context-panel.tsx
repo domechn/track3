@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRightIcon } from "@radix-ui/react-icons";
+import { ChevronRightIcon, Cross2Icon } from "@radix-ui/react-icons";
 import { useTranslation } from "@/i18n";
 import type { AIConfig, CurrencyRateDetail } from "@/middlelayers/types";
 import type { ChatSessionMeta } from "@/middlelayers/ai";
@@ -58,9 +58,14 @@ export function useAssistantAttention(sessions: ChatSessionMeta[]): boolean {
   return useAssistantAttentionState(sessions).attention;
 }
 
-export default function AssistantContextPanel({ config, sessions, baseCurrency, onCollapse, collapseRef, controlsId = "assistant-context", translate }: {
+export default function AssistantContextPanel({ config, sessions, baseCurrency, onCollapse, onClose, renderHeading, controlsId = "assistant-context", translate }: {
   config: AIConfig; sessions: ChatSessionMeta[]; baseCurrency: CurrencyRateDetail;
-  onCollapse?: () => void; collapseRef?: React.Ref<HTMLButtonElement>; controlsId?: string;
+  /** iOS sheet: a collapse control in the heading. */
+  onCollapse?: () => void; controlsId?: string;
+  /** Desktop drawer: a close control in the heading. */
+  onClose?: () => void;
+  /** Wraps the panel heading, e.g. to make it the drawer's accessible title. */
+  renderHeading?: (heading: React.ReactElement) => React.ReactNode;
   translate?: (key: string) => string;
 }) {
   const { t: desktopT } = useTranslation();
@@ -118,9 +123,14 @@ export default function AssistantContextPanel({ config, sessions, baseCurrency, 
   const month = new Date().toLocaleDateString(undefined, { month: "short" });
   const cost = ((data?.tokensIn ?? 0) * (config.inputPricePerMillionTokens ?? config.pricePerMillionTokens ?? 0)
     + (data?.tokensOut ?? 0) * (config.outputPricePerMillionTokens ?? config.pricePerMillionTokens ?? 0)) / 1_000_000;
+  const heading = <h2>{t("fidelity.assistant.context")}</h2>;
   return <aside className="t3-assistant-context">
-      <div className="t3-assistant-context-heading"><h2>{t("fidelity.assistant.context")}</h2><span>{t("fidelity.assistant.contextHint")}</span>
-        {onCollapse && <button ref={collapseRef} type="button" onClick={onCollapse}
+      <div className="t3-assistant-context-heading">{renderHeading ? renderHeading(heading) : heading}<span>{t("fidelity.assistant.contextHint")}</span>
+        {onClose && <button type="button" onClick={onClose} aria-label={t("assistant.panes.closeContext")}
+          title={`${t("assistant.panes.closeContext")} (Esc)`} className="t3-assistant-pane-toggle" data-testid="context-close">
+          <Cross2Icon aria-hidden="true" />
+        </button>}
+        {!onClose && onCollapse && <button type="button" onClick={onCollapse}
           aria-label={t("assistant.panes.collapseContext")} aria-expanded="true" aria-controls={controlsId}
           title={`${t("assistant.panes.collapseContext")} (Ctrl/⌘+Shift+])`}
           className="t3-assistant-pane-toggle" data-testid="context-header-toggle">

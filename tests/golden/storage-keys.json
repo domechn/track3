@@ -55,6 +55,7 @@
     "src/middlelayers/privacy-preferences.ts:updateInstallModeStorageKey": "track3-update-install-mode",
     "src/middlelayers/refresh-retry-scheduler.ts:RETRY_ENABLED_KEY": "track3-auto-retry-failed-sources",
     "src/middlelayers/ui-state/assistant-panes.ts:assistantPanesStorageKey": "track3.ui.assistant.panes",
+    "src/middlelayers/ui-state/assistant-panes.ts:assistantChatsWidthStorageKey": "track3.ui.assistant.chatsWidth",
     "src/utils/app.ts:APTABASE_APP_KEY": "A-EU-6972874637",
     "src/utils/wallet-treemap.ts:OTHERS_AGGREGATED_KEY": "__others_aggregated__"
   },
