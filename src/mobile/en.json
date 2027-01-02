@@ -1036,6 +1036,7 @@
   "ai.session.archive": "Archive",
   "ai.session.unarchive": "Unarchive",
   "ai.session.archived": "Archived",
+  "ai.session.needsApproval": "Needs approval",
   "ai.session.moreActionsFor": "More actions for {title}",
   "ai.session.confirmDeleteTitle": "Delete conversation?",
   "ai.session.confirmDeleteBody": "This will permanently remove the conversation history.",

@@ -275,6 +275,44 @@ describe("SessionSidebar", () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
+  it("keeps archived chats reachable in the non-iOS layout", async () => {
+    const onArchive = vi.fn();
+    render(<SessionSidebar sessions={[makeSession({ id: "k1", title: "Kept" }), makeSession({ id: "a2", title: "Synced archive", pinned: 2 })]}
+      activeId={null} isLoading={false} onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin}
+      onArchive={onArchive} />);
+    expect(screen.queryByText("Synced archive")).toBeNull();
+    const toggle = screen.getByTestId("session-archived-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("Archived");
+    await userEvent.click(screen.getByTestId("session-archive-k1"));
+    expect(onArchive).toHaveBeenCalledWith("k1", true);
+    await userEvent.click(toggle);
+    expect(screen.getByText("Synced archive")).toBeTruthy();
+    expect(screen.queryByTestId("session-pin-a2")).toBeNull();
+    expect(screen.getByTestId("session-archive-a2").getAttribute("title")).toBe("Unarchive");
+    await userEvent.click(screen.getByTestId("session-archive-a2"));
+    expect(onArchive).toHaveBeenCalledWith("a2", false);
+  });
+
+  it("opens Archived in the non-iOS layout when the open chat is archived", () => {
+    render(<SessionSidebar sessions={[makeSession({ id: "a2", title: "Synced archive", pinned: 2 })]}
+      activeId="a2" isLoading={false} onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin} />);
+    expect(screen.getByTestId("session-archived-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Synced archive")).toBeTruthy();
+  });
+
+  for (const mobile of [true, false]) {
+    it(`opens Archived and marks an archived chat that waits for approval (${mobile ? "iOS" : "non-iOS"})`, () => {
+      render(<SessionSidebar mobile={mobile} sessions={[makeSession({ id: "k1", title: "Kept" }), makeSession({ id: "a3", title: "Waiting", pinned: 2 })]}
+        activeId="k1" isLoading={false} onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin}
+        onArchive={vi.fn()} pendingApprovalIds={new Set(["a3"])} />);
+      expect(screen.getByTestId("session-archived-toggle").getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByTestId("session-item-a3").getAttribute("data-attention")).toBe("true");
+      expect(screen.getByTestId("session-item-a3").textContent).toContain("Needs approval");
+      expect(screen.getByTestId("session-item-k1").getAttribute("data-attention")).toBeNull();
+    });
+  }
+
   it("shows untitled for sessions without a title", () => {
     const sessions = [makeSession({ id: "u1", title: "" })];
     render(

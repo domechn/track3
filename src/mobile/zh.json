@@ -1036,6 +1036,7 @@
   "ai.session.archive": "归档",
   "ai.session.unarchive": "取消归档",
   "ai.session.archived": "已归档",
+  "ai.session.needsApproval": "待批准",
   "ai.session.moreActionsFor": "更多操作：{title}",
   "ai.session.confirmDeleteTitle": "删除对话？",
   "ai.session.confirmDeleteBody": "将永久删除该对话的所有记录",

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { installTauriBridge } from "./fidelity-scenes";
 
-export const shots = "/opt/data/home/chat_shots";
+export const shots = "test-results/assistant-session";
 // The tests run in 2027; session dates below are relative to this instant.
 const now = new Date("2027-01-02T09:52:00.000Z");
 
@@ -39,7 +39,8 @@ export function longChat(tag: string) {
   ]).flat();
 }
 
-export async function openAssistant(page: Page, route = "/#/assistant") {
+/** `olderChats` adds that many short chats from December and `archivedChats` adds archived ones, to fill the list past one screen. */
+export async function openAssistant(page: Page, route = "/#/assistant", { olderChats = 0, archivedChats = 0 } = {}) {
   await page.clock.install({ time: now });
   await page.addInitScript(() => {
     localStorage.setItem("track3-ui-theme", "dark");
@@ -60,6 +61,13 @@ export async function openAssistant(page: Page, route = "/#/assistant") {
   await seedSession(page, "alpha", "Alpha chat", "2027-01-02T09:40:00.000Z", longChat("Alpha"));
   await seedSession(page, "beta", "Beta chat", "2027-01-02T09:30:00.000Z", longChat("Beta"));
   await seedSession(page, "gamma", "Gamma chat", "2026-12-20T09:30:00.000Z", longChat("Gamma"));
+  const short = (tag: string) => [{ role: "user", content: `${tag} question`, at: "2026-12-01T09:00:00.000Z" }];
+  for (let i = 0; i < olderChats; i++) {
+    await seedSession(page, `old-${i}`, `Old chat ${i}`, new Date(Date.parse("2026-12-19T09:00:00.000Z") - i * 3_600_000).toISOString(), short(`Old ${i}`));
+  }
+  for (let i = 0; i < archivedChats; i++) {
+    await seedSession(page, `archived-${i}`, `Archived chat ${i}`, new Date(Date.parse("2026-11-30T09:00:00.000Z") - i * 3_600_000).toISOString(), short(`Archived ${i}`), 2);
+  }
   await page.goto(route);
   await expect(page.getByTestId("chat-session-layout")).toBeVisible({ timeout: 60_000 });
 }

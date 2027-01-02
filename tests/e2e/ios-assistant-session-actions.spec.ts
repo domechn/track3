@@ -78,4 +78,48 @@ for (const device of devices) {
       await context.close();
     }
   });
+
+}
+
+const listDevices = [...devices,
+  { name: "ipad-landscape", viewport: { width: 1180, height: 820 }, userAgent: "Track3 iPad" }] as const;
+
+for (const device of listDevices) {
+  test(`${device.name} chat list scrolls to its oldest chat and the Archived section`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({ viewport: device.viewport, userAgent: device.userAgent,
+      hasTouch: true, isMobile: true, colorScheme: "dark" });
+    const page = await context.newPage();
+    try {
+      await openAssistant(page, "/#/assistant/alpha", { olderChats: 32, archivedChats: 6 });
+      await page.getByTestId("sidebar-toggle").first().tap();
+      await expect(page.getByTestId("session-item-old-31")).toHaveCount(1);
+      const list = page.getByTestId("session-sidebar");
+      const box = (await list.boundingBox())!;
+      // Scroll like a reader would, with the wheel over the list; never scrollIntoView, which also moves clipped boxes.
+      const wheelUntilHittable = async (testId: string) => {
+        await expect.poll(async () => {
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.wheel(0, 600);
+          return page.getByTestId(testId).evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            return !!top && (top === node || node.contains(top));
+          });
+        }, { message: `${testId} reachable by scrolling`, timeout: 20_000 }).toBe(true);
+      };
+      await wheelUntilHittable("session-select-old-31");
+      await wheelUntilHittable("session-archived-toggle");
+      await page.getByTestId("session-archived-toggle").tap();
+      await wheelUntilHittable("session-select-archived-5");
+      await expectHittable(page, "session-menu-archived-5");
+      // The list header stays put: the rows scroll, not the whole page.
+      await expect(page.getByTestId("session-new-chat")).toBeInViewport();
+      await page.screenshot({ path: `${shots}/${device.name}-long-list-end.png` });
+      await page.getByTestId("session-select-archived-5").tap();
+      await expect(page.getByTestId("chat-thread")).toContainText("Archived 5 question");
+    } finally {
+      await context.close();
+    }
+  });
 }

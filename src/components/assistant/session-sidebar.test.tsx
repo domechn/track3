@@ -285,6 +285,16 @@ describe("SessionSidebar", () => {
     expect(screen.getByText("Old one")).toBeTruthy();
   });
 
+  it("opens Archived and marks the row when an archived chat waits for approval", () => {
+    render(<SessionSidebar sessions={[makeSession({ id: "k1", title: "Kept" }), makeSession({ id: "a3", title: "Waiting", pinned: 2 })]}
+      activeId="k1" isLoading={false} onSelect={onSelect} onNew={onNew} onDelete={onDelete} onPin={onPin}
+      onArchive={vi.fn()} pendingApprovalIds={new Set(["a3"])} />);
+    expect(screen.getByTestId("session-archived-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("session-item-a3").getAttribute("data-attention")).toBe("true");
+    expect(screen.getByTestId("session-item-a3").textContent).toContain("Needs approval");
+    expect(screen.getByTestId("session-item-k1").getAttribute("data-attention")).toBeNull();
+  });
+
   it("shows untitled for sessions without a title", () => {
     const sessions = [makeSession({ id: "u1", title: "" })];
     render(

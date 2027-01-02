@@ -15,6 +15,7 @@ import {
   LockClosedIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ArchiveIcon,
 } from "@radix-ui/react-icons";
 import { isArchivedSession, type ChatSessionMeta } from "@/middlelayers/ai";
 
@@ -28,6 +29,8 @@ export type SessionSidebarProps = {
   onDelete: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onArchive?: (id: string, archived: boolean) => void;
+  /** Chats with a pending approval that has not expired; an archived one opens the Archived section. */
+  pendingApprovalIds?: ReadonlySet<string>;
   onBack?: () => void;
   mobile?: boolean;
 };
@@ -63,6 +66,7 @@ export default function SessionSidebar({
   onDelete,
   onPin,
   onArchive,
+  pendingApprovalIds,
   onBack,
   mobile = false,
 }: SessionSidebarProps) {
@@ -71,11 +75,11 @@ export default function SessionSidebar({
   const pinned = useMemo(() => sessions.filter((s) => s.pinned === 1), [sessions]);
   const recent = useMemo(() => sessions.filter((s) => s.pinned === 0), [sessions]);
   const archived = useMemo(() => sessions.filter(isArchivedSession), [sessions]);
-  const activeArchived = archived.some((s) => s.id === activeId);
-  const [archivedOpen, setArchivedOpen] = useState(activeArchived);
+  const mustShowArchived = archived.some((s) => s.id === activeId || !!pendingApprovalIds?.has(s.id));
+  const [archivedOpen, setArchivedOpen] = useState(mustShowArchived);
   useEffect(() => {
-    if (activeArchived) setArchivedOpen(true);
-  }, [activeArchived]);
+    if (mustShowArchived) setArchivedOpen(true);
+  }, [mustShowArchived]);
 
   if (mobile) {
     const today = new Date();
@@ -87,6 +91,7 @@ export default function SessionSidebar({
     ];
     const row = (session: ChatSessionMeta) => <PhoneSessionRow key={session.id} session={session}
       date={phoneSessionDate(session.updatedAt, t, locale)} active={session.id === activeId}
+      needsApproval={!!pendingApprovalIds?.has(session.id)}
       onSelect={onSelect} onDelete={onDelete} onPin={onPin} onArchive={onArchive} t={t} />;
     return <div className="fidelity-session-list" data-testid="session-sidebar">
       <div className="fidelity-session-page-head relative">
@@ -119,6 +124,22 @@ export default function SessionSidebar({
       <p className="fidelity-session-foot"><LockClosedIcon aria-hidden="true" />{t("fidelity.assistant.sessionsPrivacy")}</p>
     </div>;
   }
+
+  const item = (s: ChatSessionMeta) => (
+    <SessionItem
+      key={s.id}
+      session={s}
+      isActive={s.id === activeId}
+      isProcessing={s.id === processingId}
+      needsApproval={!!pendingApprovalIds?.has(s.id)}
+      onSelect={onSelect}
+      onDelete={onDelete}
+      onPin={onPin}
+      onArchive={onArchive}
+      mobile={mobile}
+      t={t}
+    />
+  );
 
   return (
     <div
@@ -163,19 +184,7 @@ export default function SessionSidebar({
                     {t("ai.session.pinned")}
                   </span>
                 </div>
-                {pinned.map((s) => (
-                  <SessionItem
-                    key={s.id}
-                    session={s}
-                    isActive={s.id === activeId}
-                    isProcessing={s.id === processingId}
-                    onSelect={onSelect}
-                    onDelete={onDelete}
-                    onPin={onPin}
-                    mobile={mobile}
-                    t={t}
-                  />
-                ))}
+                {pinned.map(item)}
               </div>
             )}
             {pinned.length > 0 && recent.length > 0 && (
@@ -188,19 +197,19 @@ export default function SessionSidebar({
                     {t("ai.session.recent")}
                   </span>
                 </div>
-                {recent.map((s) => (
-                  <SessionItem
-                    key={s.id}
-                    session={s}
-                    isActive={s.id === activeId}
-                    isProcessing={s.id === processingId}
-                    onSelect={onSelect}
-                    onDelete={onDelete}
-                    onPin={onPin}
-                    mobile={mobile}
-                    t={t}
-                  />
-                ))}
+                {recent.map(item)}
+              </div>
+            )}
+            {archived.length > 0 && (
+              <div data-section="archived">
+                <button type="button" className="mx-2 flex min-h-8 touch:min-h-11 w-[calc(100%-1rem)] items-center gap-1.5 rounded px-3 pt-2.5 text-left text-[10px] font-semibold uppercase tracking-widest text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-expanded={archivedOpen} aria-controls="assistant-archived-chats"
+                  onClick={() => setArchivedOpen((open) => !open)} data-testid="session-archived-toggle">
+                  {archivedOpen ? <ChevronDownIcon aria-hidden="true" className="h-3.5 w-3.5" /> : <ChevronRightIcon aria-hidden="true" className="h-3.5 w-3.5" />}
+                  <span>{t("ai.session.archived")}</span>
+                  <span className="ml-auto tabular-nums">{archived.length}</span>
+                </button>
+                {archivedOpen && <div id="assistant-archived-chats">{archived.map(item)}</div>}
               </div>
             )}
           </div>
@@ -210,10 +219,11 @@ export default function SessionSidebar({
   );
 }
 
-function PhoneSessionRow({ session, date, active, onSelect, onDelete, onPin, onArchive, t }: {
+function PhoneSessionRow({ session, date, active, needsApproval, onSelect, onDelete, onPin, onArchive, t }: {
   session: ChatSessionMeta;
   date: string;
   active: boolean;
+  needsApproval: boolean;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
@@ -226,6 +236,7 @@ function PhoneSessionRow({ session, date, active, onSelect, onDelete, onPin, onA
   const touchStart = useRef<{ x: number; y: number }>();
   return <div className="fidelity-session-row" data-testid={`session-item-${session.id}`}
     data-active={active ? "true" : undefined}
+    data-attention={needsApproval ? "true" : undefined}
     data-actions-open={String(actionsOpen)}
     onTouchStart={(event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }}
     onTouchEnd={(event) => {
@@ -242,6 +253,7 @@ function PhoneSessionRow({ session, date, active, onSelect, onDelete, onPin, onA
         {session.pinned === 1 && <span className="fidelity-session-pinned"><DrawingPinIcon aria-hidden="true" />{t("ai.session.pinned")}</span>}</span>
       <span className="fidelity-session-date">{date}</span>
       <span className="fidelity-session-preview">{session.preview}</span>
+      {needsApproval && <span className="fidelity-session-attention">{t("ai.session.needsApproval")}</span>}
     </button>
     <button type="button" className="fidelity-session-more" onClick={() => setActionsOpen((open) => !open)}
       aria-label={t("ai.session.moreActionsFor").replace("{title}", title)} aria-expanded={actionsOpen}
@@ -268,23 +280,28 @@ function SessionItem({
   session,
   isActive,
   isProcessing = false,
+  needsApproval = false,
   onSelect,
   onDelete,
   onPin,
+  onArchive,
   mobile = false,
   t,
 }: {
   session: ChatSessionMeta;
   isActive: boolean;
   isProcessing?: boolean;
+  needsApproval?: boolean;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
+  onArchive?: (id: string, archived: boolean) => void;
   mobile?: boolean;
   t: (key: string) => string;
 }) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const touchStart = useRef<{ x: number; y: number }>();
+  const archived = isArchivedSession(session);
   const handlePin = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -305,6 +322,7 @@ function SessionItem({
         data-testid={`session-item-${session.id}`}
         data-active={isActive ? "true" : undefined}
         data-actions-open={mobile ? String(actionsOpen) : undefined}
+        data-attention={needsApproval ? "true" : undefined}
         onTouchStart={mobile ? (event) => {
           touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
         } : undefined}
@@ -338,6 +356,9 @@ function SessionItem({
                 {session.title || t("ai.session.untitled")}
               </span>
             </span>
+            {needsApproval && <span className="mt-0.5 block text-[11px] font-medium text-[hsl(var(--warning))]">
+              {t("ai.session.needsApproval")}
+            </span>}
             <span className="mt-0.5 block text-[11px] text-muted-foreground">
               {relativeTime(session.updatedAt, t)}
             </span>
@@ -350,7 +371,7 @@ function SessionItem({
           ><DotsHorizontalIcon className="h-5 w-5" /></button>}
           {/* Hover actions */}
           <span className={cn("mt-0.5 flex shrink-0 items-center gap-0.5 transition-opacity", mobile ? (actionsOpen ? "opacity-100" : "hidden") : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100 motion-reduce:opacity-100")}>
-            <button
+            {!archived && <button
               type="button"
               onClick={handlePin}
               title={session.pinned === 1 ? t("ai.session.unpin") : t("ai.session.pin")}
@@ -362,7 +383,21 @@ function SessionItem({
               ) : (
                 <DrawingPinIcon className="h-3.5 w-3.5" />
               )}
-            </button>
+            </button>}
+            {onArchive && <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onArchive(session.id, !archived);
+                setActionsOpen(false);
+              }}
+              title={archived ? t("ai.session.unarchive") : t("ai.session.archive")}
+              aria-label={archived ? t("ai.session.unarchive") : t("ai.session.archive")}
+              className="inline-flex h-6 w-6 touch:h-11 touch:w-11 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              data-testid={`session-archive-${session.id}`}
+            >
+              <ArchiveIcon className="h-3.5 w-3.5" />
+            </button>}
             <ConfirmDeleteDialog
               trigger={
                 <button

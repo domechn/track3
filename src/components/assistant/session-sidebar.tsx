@@ -31,6 +31,8 @@ export type SessionSidebarProps = {
   onDelete: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onArchive?: (id: string, archived: boolean) => void;
+  /** Chats with a pending approval that has not expired; an archived one opens the Archived section. */
+  pendingApprovalIds?: ReadonlySet<string>;
   onCollapse?: () => void;
   collapseRef?: React.Ref<HTMLButtonElement>;
   controlsId?: string;
@@ -56,6 +58,7 @@ export default function SessionSidebar({
   onDelete,
   onPin,
   onArchive,
+  pendingApprovalIds,
   onCollapse,
   collapseRef,
   controlsId = "assistant-chats",
@@ -67,11 +70,11 @@ export default function SessionSidebar({
   const archived = useMemo(() => sessions.filter(isArchivedSession), [sessions]);
   const today = useMemo(() => recent.filter((s) => new Date(s.updatedAt).toDateString() === new Date().toDateString()), [recent]);
   const earlier = useMemo(() => recent.filter((s) => new Date(s.updatedAt).toDateString() !== new Date().toDateString()), [recent]);
-  const activeArchived = archived.some((s) => s.id === activeId);
-  const [archivedOpen, setArchivedOpen] = useState(activeArchived);
+  const mustShowArchived = archived.some((s) => s.id === activeId || !!pendingApprovalIds?.has(s.id));
+  const [archivedOpen, setArchivedOpen] = useState(mustShowArchived);
   useEffect(() => {
-    if (activeArchived) setArchivedOpen(true);
-  }, [activeArchived]);
+    if (mustShowArchived) setArchivedOpen(true);
+  }, [mustShowArchived]);
 
   const item = (s: ChatSessionMeta) => (
     <SessionItem
@@ -79,6 +82,7 @@ export default function SessionSidebar({
       session={s}
       isActive={s.id === activeId}
       isProcessing={s.id === processingId}
+      needsApproval={!!pendingApprovalIds?.has(s.id)}
       onSelect={onSelect}
       onDelete={onDelete}
       onPin={onPin}
@@ -188,6 +192,7 @@ function SessionItem({
   session,
   isActive,
   isProcessing = false,
+  needsApproval = false,
   onSelect,
   onDelete,
   onPin,
@@ -198,6 +203,7 @@ function SessionItem({
   session: ChatSessionMeta;
   isActive: boolean;
   isProcessing?: boolean;
+  needsApproval?: boolean;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
@@ -221,6 +227,7 @@ function SessionItem({
         data-testid={`session-item-${session.id}`}
         data-active={isActive ? "true" : undefined}
         data-menu-open={menuOpen || confirmOpen ? "true" : undefined}
+        data-attention={needsApproval ? "true" : undefined}
       >
         <div className="flex items-start gap-1">
           <button
@@ -241,6 +248,7 @@ function SessionItem({
                 {title}
               </span>
             </span>
+            {needsApproval && <span className="t3-assistant-session-attention">{t("ai.session.needsApproval")}</span>}
             <span className="mt-0.5 block truncate text-xs text-muted-foreground">{session.preview || relativeTime(session.updatedAt, t, locale)}</span>
           </button>
           <span className="t3-assistant-session-time">{relativeTime(session.updatedAt, t, locale)}</span>

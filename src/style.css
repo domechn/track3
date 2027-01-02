@@ -1859,6 +1859,7 @@ body:has(.desktop-toast-viewport):not(:has(.desktop-toast-viewport > li[data-sta
 .t3-assistant-archived-toggle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
 .t3-assistant-archived-toggle svg { width: 14px; height: 14px; }
 .t3-assistant-archived-count { margin-left: auto; color: hsl(var(--faint)); font-variant-numeric: tabular-nums; }
+.t3-assistant-session-attention { display: block; margin-top: 2px; color: hsl(var(--warning)); font-size: 11px; font-weight: 500; line-height: 16px; }
 @media (pointer: coarse) { .t3-assistant-session-menu { width: 36px; height: 36px; top: 14px; } .t3-assistant-archived-toggle { min-height: 44px; } }
 .t3-assistant-composer-hint, .t3-assistant-composer-context, .t3-assistant-design-prompts, .t3-assistant-recent-label { display: none; }
 .t3-assistant-day-label, .t3-assistant-message-time { display: none; }

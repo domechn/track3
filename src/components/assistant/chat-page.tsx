@@ -55,7 +55,7 @@ import { takeInsightQuestion, persistedToRuntime, runtimeToPersisted } from "@/m
 export * from "@/middlelayers/ui-state/chat-persist";
 import { takePendingAssistantQuestion } from "@/middlelayers/ai/pending-question";
 import { queryLastRefreshAt } from "@/middlelayers/charts";
-import AssistantContextPanel, { useAssistantAttention } from "./context-panel";
+import AssistantContextPanel, { useAssistantAttentionState } from "./context-panel";
 import { readAssistantPanes, writeAssistantPanes, type AssistantPanes } from "@/middlelayers/ui-state/assistant-panes";
 
 type LoadState =
@@ -178,7 +178,7 @@ function ReadyChat({
   const [processingSessionId, setProcessingSessionId] = useState<string | null>(null);
   const { sessions, isLoading, refresh, createNew, remove, pin, archive } =
     useChatSessions();
-  const contextAttention = useAssistantAttention(sessions);
+  const { attention: contextAttention, pendingSessionIds } = useAssistantAttentionState(sessions);
   const setPane = useCallback((pane: keyof AssistantPanes) => {
     stopScrollRestoreRef.current?.();
     const viewport = layoutRef.current?.querySelector<HTMLElement>('[data-testid="chat-card"] [data-radix-scroll-area-viewport]');
@@ -505,6 +505,7 @@ function ReadyChat({
         onDelete={handleDeleteSession}
         onPin={pin}
         onArchive={archive}
+        pendingApprovalIds={pendingSessionIds}
           processingId={processingSessionId}
           onCollapse={() => setPane("chats")}
           collapseRef={chatsHeaderRef}
